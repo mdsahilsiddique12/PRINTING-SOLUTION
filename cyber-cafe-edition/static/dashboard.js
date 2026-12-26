@@ -5,6 +5,11 @@
 
   const state = {
     role: null,
+    staffId: "",
+    staffName: "",
+    allowRemote: false,
+    isHostPc: false,
+    loginMode: location.pathname.startsWith("/staff") || location.pathname.startsWith("/s") ? "staff" : "owner",
     filter: "",
     jobs: [],
     printers: [],
@@ -58,22 +63,52 @@
     } catch (_) {}
   }
 
+  function setLoginMode(mode) {
+    state.loginMode = mode === "staff" ? "staff" : "owner";
+    $("#modeOwnerBtn").classList.toggle("active", state.loginMode === "owner");
+    $("#modeStaffBtn").classList.toggle("active", state.loginMode === "staff");
+    $("#staffIdInput").classList.toggle("hidden", state.loginMode !== "staff");
+    if (state.loginMode === "staff") {
+      $("#loginPortalTag").textContent = "STAFF COUNTER PORTAL";
+      $("#loginHeading").textContent = "Staff Sign-In";
+      $("#loginSub").innerHTML = "Enter your <strong>Staff ID</strong> and PIN (leave Staff ID blank for shared staff PIN).";
+    } else {
+      $("#loginPortalTag").textContent = "OWNER ADMINISTRATION PORTAL";
+      $("#loginHeading").textContent = "Owner Counter Login";
+      $("#loginSub").innerHTML = "Enter your <strong>Owner PIN</strong> for full shop administration.";
+    }
+    $("#loginErr").textContent = "";
+  }
+
   function showLogin() {
     $("#appView").classList.add("hidden");
     $("#loginView").classList.remove("hidden");
-    $("#pinInput").focus();
+    setLoginMode(state.loginMode);
+    if (state.loginMode === "staff") $("#staffIdInput").focus();
+    else $("#pinInput").focus();
   }
 
-  function showApp(role) {
-    state.role = role;
+  function showApp(me) {
+    state.role = typeof me === "string" ? me : me.role;
+    state.staffId = (typeof me === "object" && me.staff_id) || (state.role === "owner" ? "OWNER" : "STAFF");
+    state.staffName = (typeof me === "object" && me.staff_name) || (state.role === "owner" ? "Owner" : "Staff");
+    state.allowRemote = typeof me === "object" ? Boolean(me.allow_remote) : state.role === "owner";
+    state.isHostPc = typeof me === "object" ? Boolean(me.is_host_pc) : false;
+
     $("#loginView").classList.add("hidden");
     $("#appView").classList.remove("hidden");
-    $("#roleBadge").textContent = role.toUpperCase();
-    $$(".owner-only").forEach((el) => el.classList.toggle("hidden", role !== "owner"));
+    $("#roleBadge").textContent = state.role === "owner"
+      ? "OWNER PROFILE"
+      : `STAFF · ${state.staffName} (${state.staffId})`;
+
+    $$(".owner-only").forEach((el) => el.classList.toggle("hidden", state.role !== "owner"));
+    $$(".remote-perm").forEach((el) => el.classList.toggle("hidden", !(state.role === "owner" || state.allowRemote)));
+    if ($("#hostSelfNotice")) $("#hostSelfNotice").classList.toggle("hidden", !state.isHostPc);
+
     connectWs();
     loadPrinters();
     loadJobs();
-    loadPoster();
+    if (state.role === "owner") loadPoster();
   }
 
   function switchTab(tab) {
@@ -96,15 +131,15 @@
     clearInterval(window._hpTimer);
     if (tab === "orders") loadJobs();
     if (tab === "printers") loadPrinters();
-    if (tab === "poster") loadPoster();
-    if (tab === "revenue" && state.role === "owner") loadRevenue();
+    if (tab === "poster" && state.role === "owner") loadPoster();
+    if (tab === "revenue") loadRevenue();
     if (tab === "health" && state.role === "owner") {
       loadHealth();
       window._hpTimer = setInterval(loadHealth, 3500);
     }
-    if (tab === "files" && state.role === "owner") loadDropzone();
-    if (tab === "clip" && state.role === "owner") loadClipboard();
-    if (tab === "settings" && state.role === "owner") loadSettings();
+    if (tab === "files") loadDropzone();
+    if (tab === "clip") loadClipboard();
+    if (tab === "settings" && state.role === "owner") { loadSettings(); loadStaffAccounts(); }
     if (tab === "audit" && state.role === "owner") loadAudit();
   }
 
@@ -286,7 +321,6 @@
           <strong>${esc(p.name)}</strong> ${p.is_virtual ? '<span class="badge">Virtual</span>' : '<span class="badge b-paid">Physical</span>'}
           <div class="jmeta">${esc(p.statuses.join(", "))} • Queue: ${p.jobs} job(s)</div>
         </div>
-        ${state.role === "owner" ? `
         <div class="row-btns">
           <select class="select" style="width:120px;padding:5px" data-prole="${esc(p.name)}">
             <option value="both" ${p.role === "both" ? "selected" : ""}>B&amp;W + Color</option>
@@ -295,7 +329,7 @@
           </select>
           <label class="chk" style="margin:0"><input type="checkbox" data-pen="${esc(p.name)}" ${p.enabled ? "checked" : ""} /> Active</label>
           <button class="btn btn-sm btn-hot" data-psave="${esc(p.name)}">Save</button>
-        </div>` : `<span class="badge">${esc(p.role)}</span>`}
+        </div>
       </div>`).join("") || `<div class="empty">No printers detected.</div>`;
 
     wrap.querySelectorAll("[data-psave]").forEach((b) => b.addEventListener("click", async () => {
@@ -388,13 +422,78 @@
     ).join("") || `<div class="empty">No audit events recorded yet.</div>`;
   }
 
+  // ---------- Multi-Staff Accounts (Owner Only) ----------
+  async function loadStaffAccounts() {
+    if (state.role !== "owner") return;
+    const { staff } = await api("/api/admin/staff");
+    const wrap = $("#staffAccountsList");
+    wrap.innerHTML = (staff || []).map((st) => `
+      <div class="row-item">
+        <div>
+          <strong>${esc(st.display_name)}</strong> <span class="badge">${esc(st.staff_id)}</span>
+          ${st.active ? `<span class="badge b-paid">ACTIVE</span>` : `<span class="badge b-unpaid">DISABLED</span>`}
+          <div class="jmeta">Remote PC: ${st.allow_remote ? "Allowed ✓" : "Blocked"}</div>
+        </div>
+        <div class="row-btns">
+          <button class="btn btn-sm ${st.allow_remote ? "btn-ok" : ""}" data-st-rem="${esc(st.staff_id)}" data-val="${st.allow_remote ? 0 : 1}">${st.allow_remote ? "Remote ON" : "Remote OFF"}</button>
+          <button class="btn btn-sm" data-st-act="${esc(st.staff_id)}" data-val="${st.active ? 0 : 1}">${st.active ? "Disable" : "Enable"}</button>
+          <button class="btn btn-danger btn-sm" data-st-del="${esc(st.staff_id)}">Delete</button>
+        </div>
+      </div>`).join("") || `<div class="empty">No individual Staff IDs created yet.</div>`;
+
+    wrap.querySelectorAll("[data-st-rem]").forEach((b) => b.addEventListener("click", async () => {
+      await api(`/api/admin/staff/${encodeURIComponent(b.dataset.stRem)}`, { method: "PATCH", body: JSON.stringify({ allow_remote: b.dataset.val === "1" }) });
+      toast("Updated Remote PC permission!"); loadStaffAccounts();
+    }));
+    wrap.querySelectorAll("[data-st-act]").forEach((b) => b.addEventListener("click", async () => {
+      await api(`/api/admin/staff/${encodeURIComponent(b.dataset.stAct)}`, { method: "PATCH", body: JSON.stringify({ active: b.dataset.val === "1" }) });
+      toast("Updated Staff status!"); loadStaffAccounts();
+    }));
+    wrap.querySelectorAll("[data-st-del]").forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm(`Delete Staff ID ${b.dataset.stDel}?`)) return;
+      await api(`/api/admin/staff/${encodeURIComponent(b.dataset.stDel)}`, { method: "DELETE" });
+      toast("Staff account deleted."); loadStaffAccounts();
+    }));
+  }
+
   // ---------- Bindings ----------
+  $("#modeOwnerBtn").addEventListener("click", () => setLoginMode("owner"));
+  $("#modeStaffBtn").addEventListener("click", () => setLoginMode("staff"));
+  $("#stAddBtn").addEventListener("click", async () => {
+    try {
+      await api("/api/admin/staff", {
+        method: "POST",
+        body: JSON.stringify({
+          staff_id: $("#stNewId").value.trim(),
+          display_name: $("#stNewName").value.trim(),
+          pin: $("#stNewPin").value.trim(),
+          allow_remote: $("#stNewRemote").checked,
+        }),
+      });
+      $("#stNewId").value = ""; $("#stNewName").value = ""; $("#stNewPin").value = ""; $("#stNewRemote").checked = false;
+      toast("Staff account saved!"); loadStaffAccounts();
+    } catch (e) { toast(e.message); }
+  });
+  $("#remForceSelfBtn").addEventListener("click", () => startOwnerScreen());
+  $("#remOpenPeerBtn").addEventListener("click", () => {
+    const u = $("#remPeerTargetUrl").value.trim();
+    if (u.startsWith("http")) window.open(u, "_blank");
+    else toast("Enter a valid peer PC URL.");
+  });
+
   $("#loginBtn").addEventListener("click", async () => {
     try {
-      const res = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ pin: $("#pinInput").value }) });
+      const res = await api("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          pin: $("#pinInput").value,
+          mode: state.loginMode,
+          staff_id: state.loginMode === "staff" ? $("#staffIdInput").value.trim() : "",
+        }),
+      });
       $("#pinInput").value = "";
       $("#loginErr").textContent = "";
-      showApp(res.role);
+      showApp(res);
     } catch (e) {
       $("#loginErr").textContent = e.message;
     }
@@ -685,7 +784,7 @@
   $("#pvNext").addEventListener("click", () => { if (state.pvJob && state.pvPage < state.pvJob.total_pages - 1) { state.pvPage++; renderPvPage(); } });
 
   api("/api/auth/me").then((me) => {
-    if (me.authenticated) showApp(me.role);
+    if (me.authenticated) showApp(me);
     else showLogin();
   }).catch(() => showLogin());
 })();

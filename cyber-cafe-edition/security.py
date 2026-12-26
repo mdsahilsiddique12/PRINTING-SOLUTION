@@ -249,12 +249,49 @@ class RoleAuthManager:
                 return False, max(1, int(300 - (now - hist[0])))
             return True, 0
 
-    def login_with_pin(self, pin: str, ip: str, user_agent: str) -> tuple[str | None, str | None]:
+    def hash_new_pin(self, pin: str) -> tuple[str, str]:
+        return _hash_pin(pin)
+
+    def verify_staff_account(self, pin: str, salt: str, expected_hash: str) -> bool:
+        return _verify_pin_hash(str(pin).strip(), salt, expected_hash)
+
+    def create_session_for_staff(self, staff_id: str, display_name: str, allow_remote: bool, ip: str, user_agent: str) -> str:
+        token = secrets.token_urlsafe(32)
+        with self._lock:
+            self.failed_attempts.pop(ip, None)
+            self.sessions[token] = {
+                "role": "staff",
+                "staff_id": staff_id,
+                "staff_name": display_name,
+                "allow_remote": bool(allow_remote),
+                "ip": ip,
+                "device": _friendly_device(user_agent),
+                "created_at": time.time(),
+                "last_seen": time.time(),
+                "expires_at": time.time() + 7 * 86400,
+            }
+        return token
+
+    def revoke_staff_sessions(self, staff_id: str) -> None:
+        sid = staff_id.strip().upper()
+        with self._lock:
+            for k in [k for k, s in self.sessions.items() if s.get("staff_id") == sid]:
+                self.sessions.pop(k, None)
+
+    def update_live_staff_remote(self, staff_id: str, allow_remote: bool) -> None:
+        sid = staff_id.strip().upper()
+        with self._lock:
+            for s in self.sessions.values():
+                if s.get("staff_id") == sid:
+                    s["allow_remote"] = bool(allow_remote)
+
+    def login_with_pin(self, pin: str, ip: str, user_agent: str, mode: str = "auto") -> tuple[str | None, str | None]:
         candidate = str(pin).strip()
         with self._lock:
-            if _verify_pin_hash(candidate, self.data["owner_pin_salt"], self.data["owner_pin_hash"]):
+            role: str | None = None
+            if mode in {"auto", "owner"} and _verify_pin_hash(candidate, self.data["owner_pin_salt"], self.data["owner_pin_hash"]):
                 role = "owner"
-            elif _verify_pin_hash(candidate, self.data["staff_pin_salt"], self.data["staff_pin_hash"]):
+            elif mode in {"auto", "staff"} and _verify_pin_hash(candidate, self.data["staff_pin_salt"], self.data["staff_pin_hash"]):
                 role = "staff"
             else:
                 self.failed_attempts.setdefault(ip, []).append(time.time())
@@ -263,6 +300,9 @@ class RoleAuthManager:
             token = secrets.token_urlsafe(32)
             self.sessions[token] = {
                 "role": role,
+                "staff_id": "STAFF" if role == "staff" else "OWNER",
+                "staff_name": "Shared Staff" if role == "staff" else "Owner",
+                "allow_remote": role == "owner",
                 "ip": ip,
                 "device": _friendly_device(user_agent),
                 "created_at": time.time(),

@@ -139,6 +139,16 @@ class CafeDatabase:
                     ts REAL NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS staff_accounts (
+                    staff_id TEXT PRIMARY KEY,
+                    display_name TEXT NOT NULL,
+                    pin_salt TEXT NOT NULL,
+                    pin_hash TEXT NOT NULL,
+                    allow_remote INTEGER NOT NULL DEFAULT 0,
+                    active INTEGER NOT NULL DEFAULT 1,
+                    created_at REAL NOT NULL
+                );
+
                 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
                 CREATE INDEX IF NOT EXISTS idx_jobs_created ON jobs(created_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_jobs_ticket ON jobs(ticket_no);
@@ -475,3 +485,81 @@ class CafeDatabase:
                 (limit,),
             ).fetchall()
             return [dict(r) for r in rows]
+
+    # ---------- Multi-Staff Accounts (Owner Managed) ----------
+    def create_or_update_staff(
+        self,
+        staff_id: str,
+        display_name: str,
+        pin_salt: str,
+        pin_hash: str,
+        allow_remote: bool = False,
+        active: bool = True,
+    ) -> dict[str, Any]:
+        sid = staff_id.strip().upper()[:24]
+        name = display_name.strip()[:48] or sid
+        with self._lock, self._conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO staff_accounts(staff_id, display_name, pin_salt, pin_hash, allow_remote, active, created_at)
+                VALUES(?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(staff_id) DO UPDATE SET
+                    display_name=excluded.display_name,
+                    pin_salt=excluded.pin_salt,
+                    pin_hash=excluded.pin_hash,
+                    allow_remote=excluded.allow_remote,
+                    active=excluded.active
+                """,
+                (sid, name, pin_salt, pin_hash, 1 if allow_remote else 0, 1 if active else 0, time.time()),
+            )
+            conn.commit()
+        return self.get_staff(sid) or {}
+
+    def update_staff_flags(self, staff_id: str, allow_remote: bool | None = None, active: bool | None = None, display_name: str | None = None) -> dict[str, Any] | None:
+        sid = staff_id.strip().upper()
+        cols, vals = [], []
+        if allow_remote is not None:
+            cols.append("allow_remote = ?")
+            vals.append(1 if allow_remote else 0)
+        if active is not None:
+            cols.append("active = ?")
+            vals.append(1 if active else 0)
+        if display_name is not None and display_name.strip():
+            cols.append("display_name = ?")
+            vals.append(display_name.strip()[:48])
+        if not cols:
+            return self.get_staff(sid)
+        vals.append(sid)
+        with self._lock, self._conn() as conn:
+            conn.execute(f"UPDATE staff_accounts SET {', '.join(cols)} WHERE staff_id = ?", vals)
+            conn.commit()
+        return self.get_staff(sid)
+
+    def get_staff(self, staff_id: str) -> dict[str, Any] | None:
+        sid = staff_id.strip().upper()
+        with self._lock, self._conn() as conn:
+            r = conn.execute("SELECT * FROM staff_accounts WHERE staff_id = ?", (sid,)).fetchone()
+            if not r:
+                return None
+            d = dict(r)
+            d["allow_remote"] = bool(d["allow_remote"])
+            d["active"] = bool(d["active"])
+            return d
+
+    def list_staff(self) -> list[dict[str, Any]]:
+        with self._lock, self._conn() as conn:
+            rows = conn.execute("SELECT staff_id, display_name, allow_remote, active, created_at FROM staff_accounts ORDER BY created_at ASC").fetchall()
+            out = []
+            for r in rows:
+                d = dict(r)
+                d["allow_remote"] = bool(d["allow_remote"])
+                d["active"] = bool(d["active"])
+                out.append(d)
+            return out
+
+    def delete_staff(self, staff_id: str) -> bool:
+        sid = staff_id.strip().upper()
+        with self._lock, self._conn() as conn:
+            cur = conn.execute("DELETE FROM staff_accounts WHERE staff_id = ?", (sid,))
+            conn.commit()
+            return cur.rowcount > 0

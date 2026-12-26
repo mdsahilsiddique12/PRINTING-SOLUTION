@@ -11,9 +11,14 @@
   <!-- Login Gate -->
   <div id="loginView" class="login-wrap hidden">
     <div class="login-card">
-      <div class="tag">CYBER CAFE &amp; PRINT SHOP EDITION</div>
-      <h1>LANPulse Counter</h1>
-      <p>Enter your <strong>Owner PIN</strong> (full control) or <strong>Staff PIN</strong> (orders &amp; print only).</p>
+      <div class="tag" id="loginPortalTag">CYBER CAFE &amp; PRINT SHOP EDITION</div>
+      <h1 id="loginHeading">LANPulse Counter</h1>
+      <div class="filters" style="justify-content:center;margin:14px 0 12px">
+        <button type="button" class="chip active" id="modeOwnerBtn">Owner</button>
+        <button type="button" class="chip" id="modeStaffBtn">Staff</button>
+      </div>
+      <p id="loginSub">Enter your <strong>Owner PIN</strong> for full administration.</p>
+      <input id="staffIdInput" class="input hidden" style="text-transform:uppercase;text-align:center;font-weight:800;margin-bottom:10px" maxlength="24" placeholder="Staff ID (e.g. S101)" />
       <input id="pinInput" class="input pin-box" type="password" inputmode="numeric" maxlength="8" placeholder="••••••" />
       <div id="loginErr" class="err-text"></div>
       <button id="loginBtn" class="btn btn-hot btn-block">Sign In to Counter</button>
@@ -34,13 +39,13 @@
       <nav class="nav">
         <button class="nbtn active" data-tab="orders">🧾 Orders &amp; Queue</button>
         <button class="nbtn" data-tab="printers">🖨 Printers &amp; Routing</button>
-        <button class="nbtn" data-tab="poster">📱 Customer &amp; Staff QR</button>
-        <button class="nbtn owner-only" data-tab="revenue">📊 Revenue &amp; Reports</button>
-        <button class="nbtn owner-only" data-tab="remote">🖥 Remote PC Control</button>
+        <button class="nbtn" data-tab="revenue">📊 Revenue &amp; Reports</button>
+        <button class="nbtn" data-tab="files">📁 File Dropzone</button>
+        <button class="nbtn" data-tab="clip">📋 Clipboard &amp; Beam</button>
+        <button class="nbtn remote-perm" data-tab="remote">🖥 Remote PC Control</button>
+        <button class="nbtn owner-only" data-tab="poster">📱 Customer &amp; Staff QR</button>
         <button class="nbtn owner-only" data-tab="health">📈 PC Health &amp; Tasks</button>
-        <button class="nbtn owner-only" data-tab="files">📁 File Dropzone</button>
-        <button class="nbtn owner-only" data-tab="clip">📋 Clipboard &amp; Beam</button>
-        <button class="nbtn owner-only" data-tab="settings">⚙ Shop &amp; Pricing</button>
+        <button class="nbtn owner-only" data-tab="settings">⚙ Shop, Pricing &amp; Staff</button>
         <button class="nbtn owner-only" data-tab="audit">🛡 Audit Log</button>
       </nav>
 
@@ -119,12 +124,15 @@
         <div class="card poster-card mt">
           <img id="staffQrImg" class="qr-img" src="" alt="Staff Login QR Code" />
           <div class="poster-info">
-            <div class="tag">STAFF QUICK-CONNECT QR (NO URL TYPING)</div>
-            <h3>Staff Counter Sign-In</h3>
-            <p class="muted">Staff members scan this once on their phone or tablet to jump straight to the counter login — enter the <strong>Staff PIN</strong> to approve orders and print. Admin features stay strictly locked.</p>
-            <code id="staffUrlBox" class="url-box">—</code>
+            <div class="tag">STAFF COMPUTER PORTAL LINK (COPY FOR PCs)</div>
+            <h3>Staff Sign-In Link</h3>
+            <p class="muted">Staff using computers don't need to scan a QR — just copy this bold link and bookmark it on each staff PC. They sign in with their own <strong>Staff ID + PIN</strong>.</p>
+            <div style="margin:10px 0 14px">
+              <strong id="staffUrlBox" class="url-box" style="font-size:1.02rem;font-weight:900;user-select:all;display:inline-block">—</strong>
+            </div>
             <div class="row-btns">
-              <button id="copyStaffUrlBtn" class="btn btn-hot">Copy Staff Link</button>
+              <button id="copyStaffUrlBtn" class="btn btn-hot">📋 Copy Staff Link</button>
+              <a href="/staff" target="_blank" class="btn">Open Staff Portal ↗</a>
             </div>
           </div>
         </div>
@@ -207,6 +215,23 @@
             </div>
 
             <div class="card">
+              <div class="card-h"><h3>Manage Staff IDs &amp; Remote Access</h3></div>
+              <p class="muted" style="margin-top:-6px">Create individual Staff IDs. Toggle <strong>Remote PC</strong> per staff member to choose who is allowed to control the host PC.</p>
+              <div class="grid2">
+                <div class="field"><label>Staff ID</label><input id="stNewId" class="input" placeholder="e.g. S101 or RAHUL" maxlength="20" /></div>
+                <div class="field"><label>Full Name</label><input id="stNewName" class="input" placeholder="e.g. Rahul Verma" maxlength="40" /></div>
+              </div>
+              <div class="grid2">
+                <div class="field"><label>Staff PIN (4–8 digits)</label><input id="stNewPin" class="input" type="password" inputmode="numeric" placeholder="e.g. 5678" /></div>
+                <div class="field" style="display:flex;align-items:flex-end;padding-bottom:6px">
+                  <label class="chk" style="margin:0"><input type="checkbox" id="stNewRemote" /> Allow Remote PC</label>
+                </div>
+              </div>
+              <button id="stAddBtn" class="btn btn-hot btn-block">Add / Update Staff Account</button>
+              <div id="staffAccountsList" class="list mt"></div>
+            </div>
+
+            <div class="card">
               <div class="card-h"><h3>Customer File Privacy</h3></div>
               <p class="muted">Immediately overwrite &amp; delete all completed, rejected, or cancelled customer files still sitting on disk.</p>
               <button id="wipeExpiredBtn" class="btn btn-danger btn-block">Shred All Finished Customer Files</button>
@@ -223,8 +248,18 @@
         </div>
       </section>
 
-      <!-- TAB: REMOTE PC CONTROL (OWNER ONLY) -->
+      <!-- TAB: REMOTE PC CONTROL (OWNER + AUTHORIZED STAFF) -->
       <section id="tab-remote" class="tab">
+        <div id="hostSelfNotice" class="card hidden" style="margin-bottom:14px;border-left:4px solid #ff4d1c">
+          <div class="tag">HOST PC DETECTED — SELF-MIRROR PREVENTED</div>
+          <h3 style="margin:0 0 6px">You are viewing this dashboard ON the host computer itself.</h3>
+          <p class="muted" style="margin:0 0 12px">Opening Remote Screen on the same PC would mirror this screen inside itself. To control this PC remotely, open your dashboard URL from your <strong>phone</strong> or <strong>another laptop</strong> on the same Wi-Fi — or switch to control a different peer PC below.</p>
+          <div class="row-btns">
+            <button id="remForceSelfBtn" class="btn btn-sm">Preview This PC Screen Anyway</button>
+            <input id="remPeerTargetUrl" class="input" style="max-width:260px" placeholder="Or peer PC URL e.g. https://192.168.1.12:8444" />
+            <button id="remOpenPeerBtn" class="btn btn-hot btn-sm">Control Peer PC →</button>
+          </div>
+        </div>
         <div class="card">
           <div class="card-h">
             <h3>Owner Remote PC Control <span id="remBadge" class="badge">Paused</span></h3>

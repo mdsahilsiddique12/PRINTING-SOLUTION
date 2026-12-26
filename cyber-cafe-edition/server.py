@@ -276,13 +276,32 @@ def require_counter(request: Request) -> dict[str, Any]:
     return sess
 
 
-def require_owner(request: Request) -> dict[str, Any]:
+def require_remote(request: Request) -> dict[str, Any]:
+    """Allow Owner always, or Staff ONLY if Owner enabled allow_remote for that Staff ID."""
     sess = _get_session(request)
     if not sess:
-        raise HTTPException(status_code=401, detail="Owner sign-in required.")
-    if sess["role"] != "owner":
-        raise HTTPException(status_code=403, detail="Owner permission required (Staff account restricted).")
-    return sess
+        raise HTTPException(status_code=401, detail="Sign-in required.")
+    if sess["role"] == "owner":
+        return sess
+    if sess["role"] == "staff":
+        sid = sess.get("staff_id", "")
+        if sid and sid != "STAFF":
+            acc = db.get_staff(sid)
+            if acc and acc["active"] and acc["allow_remote"]:
+                return sess
+    raise HTTPException(status_code=403, detail="Remote PC Control is not enabled for this staff account. Ask the Owner to enable it.")
+
+
+def _actor_label(sess: dict[str, Any]) -> str:
+    if sess["role"] == "owner":
+        return "owner"
+    sid = sess.get("staff_id") or "STAFF"
+    name = sess.get("staff_name") or ""
+    return f"staff:{sid} ({name})" if name else f"staff:{sid}"
+
+
+def _is_host_ip(ip: str | None) -> bool:
+    return (ip or "") in {"127.0.0.1", "::1", "localhost"}
 
 
 # ============================================================
@@ -291,6 +310,22 @@ def require_owner(request: Request) -> dict[str, Any]:
 
 class LoginBody(BaseModel):
     pin: str
+    mode: str = "auto"  # owner | staff | auto
+    staff_id: str = ""
+
+
+class StaffCreateBody(BaseModel):
+    staff_id: str
+    display_name: str
+    pin: str
+    allow_remote: bool = False
+
+
+class StaffUpdateBody(BaseModel):
+    allow_remote: bool | None = None
+    active: bool | None = None
+    display_name: str | None = None
+    new_pin: str | None = None
 
 
 class QuoteBody(BaseModel):
@@ -357,6 +392,20 @@ async def serve_dashboard():
     return FileResponse(STATIC_DIR / "dashboard.html", media_type="text/html")
 
 
+def require_owner(request: Request) -> dict[str, Any]:
+    sess = _get_session(request)
+    if not sess:
+        raise HTTPException(status_code=401, detail="Owner sign-in required.")
+    if sess["role"] != "owner":
+        raise HTTPException(status_code=403, detail="Owner permission required (Staff account restricted).")
+    return sess
+
+
+@app.get("/s", include_in_schema=False)
+async def serve_staff_short_redirect():
+    return RedirectResponse(url="/staff", status_code=302)
+
+
 @app.get("/staff", include_in_schema=False)
 async def serve_staff_dashboard():
     return FileResponse(STATIC_DIR / "dashboard.html", media_type="text/html")
@@ -382,10 +431,25 @@ async def serve_kiosk_qr(secret: str):
 
 @app.get("/api/auth/me")
 async def auth_me(request: Request):
+    ip = request.client.host if request.client else ""
     sess = _get_session(request)
     if not sess:
-        return {"authenticated": False, "role": None}
-    return {"authenticated": True, "role": sess["role"], "device": sess["device"]}
+        return {"authenticated": False, "role": None, "is_host_pc": _is_host_ip(ip)}
+    allow_remote = sess["role"] == "owner"
+    if sess["role"] == "staff":
+        sid = sess.get("staff_id", "")
+        if sid and sid != "STAFF":
+            acc = db.get_staff(sid)
+            allow_remote = bool(acc and acc["active"] and acc["allow_remote"])
+    return {
+        "authenticated": True,
+        "role": sess["role"],
+        "staff_id": sess.get("staff_id", "OWNER"),
+        "staff_name": sess.get("staff_name", "Owner"),
+        "allow_remote": allow_remote,
+        "is_host_pc": _is_host_ip(ip),
+        "device": sess["device"],
+    }
 
 
 @app.post("/api/auth/login")
@@ -394,15 +458,55 @@ async def auth_login(body: LoginBody, request: Request, response: Response):
     ok, wait = auth.check_rate_limit(ip)
     if not ok:
         raise HTTPException(status_code=429, detail=f"Too many wrong PINs. Wait {wait}s.")
-    token, role = auth.login_with_pin(body.pin, ip, request.headers.get("User-Agent", ""))
-    if not token or not role:
-        db.log_audit("anonymous", "login_failed", "Wrong PIN attempt", ip)
-        raise HTTPException(status_code=401, detail="Invalid Owner or Staff PIN.")
+
+    token: str | None = None
+    role: str | None = None
+    staff_id = "OWNER"
+    staff_name = "Owner"
+    allow_remote = False
+
+    # Named Staff ID login (e.g. S101 / RAHUL)
+    if body.staff_id.strip():
+        acc = db.get_staff(body.staff_id)
+        if not acc or not acc["active"]:
+            auth.failed_attempts.setdefault(ip, []).append(time.time())
+            db.log_audit("anonymous", "login_failed", f"Unknown/disabled Staff ID {body.staff_id}", ip)
+            raise HTTPException(status_code=401, detail="Invalid or disabled Staff ID.")
+        if not auth.verify_staff_account(body.pin, acc["pin_salt"], acc["pin_hash"]):
+            auth.failed_attempts.setdefault(ip, []).append(time.time())
+            db.log_audit("anonymous", "login_failed", f"Wrong PIN for Staff ID {acc['staff_id']}", ip)
+            raise HTTPException(status_code=401, detail="Incorrect PIN for this Staff ID.")
+        token = auth.create_session_for_staff(
+            acc["staff_id"], acc["display_name"], acc["allow_remote"], ip, request.headers.get("User-Agent", "")
+        )
+        role = "staff"
+        staff_id = acc["staff_id"]
+        staff_name = acc["display_name"]
+        allow_remote = acc["allow_remote"]
+    else:
+        token, role = auth.login_with_pin(body.pin, ip, request.headers.get("User-Agent", ""), mode=body.mode)
+        if not token or not role:
+            db.log_audit("anonymous", "login_failed", "Wrong PIN attempt", ip)
+            raise HTTPException(status_code=401, detail="Invalid PIN. Check Owner or Staff mode.")
+        if role == "owner":
+            allow_remote = True
+        else:
+            staff_id = "STAFF"
+            staff_name = "Shared Staff"
+
     response.set_cookie(
         ADMIN_COOKIE, token, max_age=7 * 86400, httponly=True, samesite="lax", secure=_active_https, path="/"
     )
-    db.log_audit(role, "login", f"{role.capitalize()} signed in", ip)
-    return {"ok": True, "role": role}
+    actor = f"staff:{staff_id} ({staff_name})" if role == "staff" else "owner"
+    db.log_audit(actor, "login", f"Signed in ({role})", ip)
+    return {
+        "ok": True,
+        "role": role,
+        "staff_id": staff_id,
+        "staff_name": staff_name,
+        "allow_remote": allow_remote,
+        "is_host_pc": _is_host_ip(ip),
+    }
 
 
 @app.get("/admin-sso/{token}", include_in_schema=False)
@@ -858,7 +962,7 @@ async def counter_cancel_spooler(body: CancelSpoolerBody, _sess: dict = Depends(
 
 
 @app.get("/api/counter/kiosk-info")
-async def counter_kiosk_info(_sess: dict = Depends(require_counter)):
+async def counter_kiosk_info(_sess: dict = Depends(require_owner)):
     return {
         "kiosk_url": _kiosk_url(),
         "staff_url": _staff_url(),
@@ -867,19 +971,19 @@ async def counter_kiosk_info(_sess: dict = Depends(require_counter)):
 
 
 @app.get("/api/counter/staff-qr")
-async def counter_staff_qr(_sess: dict = Depends(require_counter)):
+async def counter_staff_qr(_sess: dict = Depends(require_owner)):
     png = _make_qr_png(_staff_url())
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/counter/kiosk-qr")
-async def counter_kiosk_qr(_sess: dict = Depends(require_counter)):
+async def counter_kiosk_qr(_sess: dict = Depends(require_owner)):
     png = _make_qr_png(_kiosk_url())
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/counter/poster", response_class=HTMLResponse)
-async def counter_poster(_sess: dict = Depends(require_counter)):
+async def counter_poster(_sess: dict = Depends(require_owner)):
     s = db.get_settings()
     url = _kiosk_url()
     wifi_line = f"<div class='wifi'>Wi-Fi: <strong>{html.escape(s['wifi_name'])}</strong></div>" if s.get("wifi_name") else ""
@@ -921,8 +1025,9 @@ h1{{margin:0;font-size:32px;letter-spacing:-0.5px}}
 # Owner-Only Admin API (Staff blocked with 403!)
 # ============================================================
 
+# Revenue & Reports: now accessible to BOTH Owner & Staff per request!
 @app.get("/api/admin/stats")
-async def admin_stats(_sess: dict = Depends(require_owner)):
+async def admin_stats(_sess: dict = Depends(require_counter)):
     s = db.get_settings()
     return {"currency": s["currency"], "stats": db.get_revenue_stats()}
 
@@ -945,10 +1050,68 @@ async def admin_update_settings(request: Request, sess: dict = Depends(require_o
 
 
 @app.put("/api/admin/printers")
-async def admin_save_printer(body: PrinterConfigBody, request: Request, sess: dict = Depends(require_owner)):
+async def admin_save_printer(body: PrinterConfigBody, request: Request, sess: dict = Depends(require_counter)):
     db.upsert_printer_config(body.name, body.role, body.enabled, body.paper_sizes)
-    db.log_audit(sess["role"], "printer_config", f"Set {body.name} role={body.role} enabled={body.enabled}", request.client.host if request.client else "")
+    db.log_audit(_actor_label(sess), "printer_config", f"Set {body.name} role={body.role} enabled={body.enabled}", request.client.host if request.client else "")
     return {"ok": True, "printers": print_engine.list_printers(db.get_printer_configs())}
+
+
+# ---------- Multi-Staff Account Management (OWNER ONLY!) ----------
+@app.get("/api/admin/staff")
+async def admin_list_staff(_sess: dict = Depends(require_owner)):
+    return {"staff": db.list_staff()}
+
+
+@app.post("/api/admin/staff")
+async def admin_create_staff(body: StaffCreateBody, request: Request, sess: dict = Depends(require_owner)):
+    sid = body.staff_id.strip().upper()
+    if not sid or len(sid) < 2:
+        raise HTTPException(status_code=400, detail="Staff ID must be at least 2 characters (e.g. S101 or RAHUL).")
+    pin = body.pin.strip()
+    if not pin.isdigit() or not (4 <= len(pin) <= 8):
+        raise HTTPException(status_code=400, detail="PIN must be 4 to 8 digits.")
+    salt, h = auth.hash_new_pin(pin)
+    created = db.create_or_update_staff(sid, body.display_name, salt, h, allow_remote=body.allow_remote, active=True)
+    created.pop("pin_salt", None)
+    created.pop("pin_hash", None)
+    db.log_audit(_actor_label(sess), "staff_created", f"Created/updated Staff ID {sid} ({body.display_name}) remote={body.allow_remote}", request.client.host if request.client else "")
+    return {"ok": True, "staff": created}
+
+
+@app.patch("/api/admin/staff/{staff_id}")
+async def admin_update_staff(staff_id: str, body: StaffUpdateBody, request: Request, sess: dict = Depends(require_owner)):
+    existing = db.get_staff(staff_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Staff ID not found.")
+    if body.new_pin:
+        pin = body.new_pin.strip()
+        if not pin.isdigit() or not (4 <= len(pin) <= 8):
+            raise HTTPException(status_code=400, detail="PIN must be 4 to 8 digits.")
+        salt, h = auth.hash_new_pin(pin)
+        db.create_or_update_staff(
+            staff_id,
+            body.display_name or existing["display_name"],
+            salt,
+            h,
+            allow_remote=existing["allow_remote"] if body.allow_remote is None else body.allow_remote,
+            active=existing["active"] if body.active is None else body.active,
+        )
+    else:
+        db.update_staff_flags(staff_id, allow_remote=body.allow_remote, active=body.active, display_name=body.display_name)
+    if body.allow_remote is not None:
+        auth.update_live_staff_remote(staff_id, body.allow_remote)
+    if body.active is False:
+        auth.revoke_staff_sessions(staff_id)
+    db.log_audit(_actor_label(sess), "staff_updated", f"Updated {staff_id} (remote={body.allow_remote}, active={body.active})", request.client.host if request.client else "")
+    return {"ok": True, "staff": db.list_staff()}
+
+
+@app.delete("/api/admin/staff/{staff_id}")
+async def admin_delete_staff(staff_id: str, request: Request, sess: dict = Depends(require_owner)):
+    auth.revoke_staff_sessions(staff_id)
+    db.delete_staff(staff_id)
+    db.log_audit(_actor_label(sess), "staff_deleted", f"Deleted Staff ID {staff_id}", request.client.host if request.client else "")
+    return {"ok": True, "staff": db.list_staff()}
 
 
 @app.post("/api/admin/pin")
@@ -985,7 +1148,7 @@ async def admin_audit(_sess: dict = Depends(require_owner)):
 
 
 @app.get("/api/admin/report.csv")
-async def admin_report_csv(days: int = Query(30, ge=1, le=365), _sess: dict = Depends(require_owner)):
+async def admin_report_csv(days: int = Query(30, ge=1, le=365), _sess: dict = Depends(require_counter)):
     jobs = db.export_jobs_range(days)
     buf = io.StringIO()
     w = csv.writer(buf)
@@ -1001,7 +1164,7 @@ async def admin_report_csv(days: int = Query(30, ge=1, le=365), _sess: dict = De
 
 
 @app.get("/api/admin/report.html", response_class=HTMLResponse)
-async def admin_report_html(days: int = Query(30, ge=1, le=365), _sess: dict = Depends(require_owner)):
+async def admin_report_html(days: int = Query(30, ge=1, le=365), _sess: dict = Depends(require_counter)):
     s = db.get_settings()
     stats = db.get_revenue_stats()
     jobs = db.export_jobs_range(days)[:100]
@@ -1140,7 +1303,7 @@ async def owner_kill_process(body: KillProcessBody, request: Request, _sess: dic
 
 
 @app.post("/api/owner/remote/action")
-async def owner_remote_action(body: OwnerRemoteActionBody, _sess: dict = Depends(require_owner)):
+async def owner_remote_action(body: OwnerRemoteActionBody, _sess: dict = Depends(require_remote)):
     ok, msg = await asyncio.to_thread(_exec_owner_remote, body)
     if not ok:
         raise HTTPException(status_code=400, detail=msg)
@@ -1148,7 +1311,7 @@ async def owner_remote_action(body: OwnerRemoteActionBody, _sess: dict = Depends
 
 
 @app.get("/api/owner/remote/screenshot")
-async def owner_remote_screenshot(width: int = 1280, quality: int = 75, _sess: dict = Depends(require_owner)):
+async def owner_remote_screenshot(width: int = 1280, quality: int = 75, _sess: dict = Depends(require_remote)):
     try:
         jpeg = await asyncio.to_thread(remote_control.capture_screen_jpeg, width, quality, True)
         return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
@@ -1157,7 +1320,7 @@ async def owner_remote_screenshot(width: int = 1280, quality: int = 75, _sess: d
 
 
 @app.get("/api/owner/peers")
-async def owner_peers(_sess: dict = Depends(require_owner)):
+async def owner_peers(_sess: dict = Depends(require_counter)):
     return {"peers": discovery.list_peers()}
 
 
@@ -1172,12 +1335,12 @@ def _owner_dropzone_list() -> list[dict[str, Any]]:
 
 
 @app.get("/api/owner/dropzone")
-async def owner_dropzone_get(_sess: dict = Depends(require_owner)):
+async def owner_dropzone_get(_sess: dict = Depends(require_counter)):
     return {"files": _owner_dropzone_list()}
 
 
 @app.post("/api/owner/dropzone/upload")
-async def owner_dropzone_upload(files: list[UploadFile] = File(...), _sess: dict = Depends(require_owner)):
+async def owner_dropzone_upload(files: list[UploadFile] = File(...), _sess: dict = Depends(require_counter)):
     uploaded = []
     errors = []
     for f in files:
@@ -1205,7 +1368,7 @@ async def owner_dropzone_upload(files: list[UploadFile] = File(...), _sess: dict
 
 
 @app.get("/api/owner/dropzone/download/{filename}")
-async def owner_dropzone_download(filename: str, _sess: dict = Depends(require_owner)):
+async def owner_dropzone_download(filename: str, _sess: dict = Depends(require_counter)):
     safe = sanitize_filename(filename)
     path = (DROPZONE_DIR / safe).resolve()
     if not path.is_file() or DROPZONE_DIR.resolve() not in path.parents:
@@ -1214,7 +1377,7 @@ async def owner_dropzone_download(filename: str, _sess: dict = Depends(require_o
 
 
 @app.delete("/api/owner/dropzone/{filename}")
-async def owner_dropzone_delete(filename: str, _sess: dict = Depends(require_owner)):
+async def owner_dropzone_delete(filename: str, _sess: dict = Depends(require_counter)):
     safe = sanitize_filename(filename)
     path = (DROPZONE_DIR / safe).resolve()
     if not path.is_file() or DROPZONE_DIR.resolve() not in path.parents:
@@ -1224,7 +1387,7 @@ async def owner_dropzone_delete(filename: str, _sess: dict = Depends(require_own
 
 
 @app.get("/api/owner/clipboard")
-async def owner_clipboard_get(_sess: dict = Depends(require_owner)):
+async def owner_clipboard_get(_sess: dict = Depends(require_counter)):
     cur = remote_control.read_clipboard()
     if cur:
         _record_owner_clip(cur, "host_pc")
@@ -1234,26 +1397,26 @@ async def owner_clipboard_get(_sess: dict = Depends(require_owner)):
 
 
 @app.post("/api/owner/clipboard")
-async def owner_clipboard_set(body: OwnerClipBody, _sess: dict = Depends(require_owner)):
+async def owner_clipboard_set(body: OwnerClipBody, sess: dict = Depends(require_counter)):
     ok = remote_control.write_clipboard(body.text[:32000])
     if not ok:
         raise HTTPException(status_code=500, detail="Could not write PC clipboard.")
-    _record_owner_clip(body.text, "owner_dashboard")
+    _record_owner_clip(body.text, _actor_label(sess))
     return {"ok": True, "current": body.text}
 
 
 @app.post("/api/owner/clipboard/send-peer")
-async def owner_clipboard_send_peer(body: OwnerClipPeerBody, request: Request, _sess: dict = Depends(require_owner)):
+async def owner_clipboard_send_peer(body: OwnerClipPeerBody, request: Request, sess: dict = Depends(require_counter)):
     shop = db.get_settings().get("shop_name", "LANPulse Cafe")
     ok = discovery.send_clipboard_to_peer(body.target_ip.strip(), body.text, shop)
     if not ok:
         raise HTTPException(status_code=400, detail=f"Could not send clipboard to {body.target_ip}.")
-    db.log_audit("owner", "clipboard_peer_push", f"Sent clipboard ({len(body.text)} chars) to {body.target_ip}", request.client.host if request.client else "")
+    db.log_audit(_actor_label(sess), "clipboard_peer_push", f"Sent clipboard ({len(body.text)} chars) to {body.target_ip}", request.client.host if request.client else "")
     return {"ok": True, "message": f"Clipboard beamed to {body.target_ip}!"}
 
 
 @app.delete("/api/owner/clipboard")
-async def owner_clipboard_clear(_sess: dict = Depends(require_owner)):
+async def owner_clipboard_clear(_sess: dict = Depends(require_counter)):
     remote_control.write_clipboard("")
     with _owner_clip_lock:
         _owner_clip_history.clear()
@@ -1263,7 +1426,16 @@ async def owner_clipboard_clear(_sess: dict = Depends(require_owner)):
 @app.websocket("/ws/owner/screen")
 async def ws_owner_screen(ws: WebSocket):
     sess = auth.get_session(ws.cookies.get(ADMIN_COOKIE))
-    if not sess or sess["role"] != "owner":
+    allowed = False
+    if sess:
+        if sess["role"] == "owner":
+            allowed = True
+        elif sess["role"] == "staff":
+            sid = sess.get("staff_id", "")
+            if sid and sid != "STAFF":
+                acc = db.get_staff(sid)
+                allowed = bool(acc and acc["active"] and acc["allow_remote"])
+    if not allowed:
         await ws.close(code=4403)
         return
     await ws.accept()

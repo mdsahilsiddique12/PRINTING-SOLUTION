@@ -378,7 +378,9 @@ class CafeDesktopWindow(QMainWindow):
         info.addWidget(self.kiosk_url_lbl)
 
         self.admin_url_lbl = QLabel("—")
-        self.admin_url_lbl.setObjectName("muted")
+        self.admin_url_lbl.setFont(QFont("Consolas", 11, QFont.Bold))
+        self.admin_url_lbl.setStyleSheet("color: #0f172a; background: #e2e8f0; border-radius: 8px; padding: 6px 10px;")
+        self.admin_url_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
         info.addWidget(self.admin_url_lbl)
 
         row1 = QHBoxLayout()
@@ -520,7 +522,7 @@ class CafeDesktopWindow(QMainWindow):
             self.qr_title_lbl.setText("Customer Counter QR Code")
             self.qr_hint_lbl.setText("Customers scan this with any phone camera to send documents & camera scans. Zero app install, and zero access to your PC or printers.")
         self.kiosk_url_lbl.setText(target_url)
-        self.admin_url_lbl.setText(f"Owner / Admin URL: {self.controller.admin_url()}")
+        self.admin_url_lbl.setText(f"Staff PC Link: {self.controller.staff_url()}  (short: /s)")
         try:
             qr = self.controller.qr_png_pil(target_url)
             pix = pil_to_pixmap(qr).scaled(226, 226, Qt.KeepAspectRatio, Qt.SmoothTransformation)
