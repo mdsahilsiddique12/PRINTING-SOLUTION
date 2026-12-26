@@ -111,9 +111,17 @@
           </div>
 
           <div class="mobile-notice" id="mobileNotice" hidden>
-            <span class="mono">MOBILE DETECTED</span>
-            <span>Open this page on your Windows laptop to download <strong>LANPulse.exe</strong> directly — or copy the link below.</span>
-            <button type="button" class="link-btn js-copy-page">Copy page link</button>
+            <div class="mobile-notice-body">
+              <span class="mono mobile-notice-tag">Mobile device detected</span>
+              <p>Open this page on your Windows laptop to download <strong>LANPulse.exe</strong> directly to your Downloads folder.</p>
+            </div>
+            <button type="button" class="btn-outline btn-sm btn-touch js-copy-page">
+              <svg class="ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              <span>Copy page link</span>
+            </button>
           </div>
 
           <dl class="hero-specs">
@@ -193,8 +201,8 @@
                   <div class="sim-check mono">
                     <span class="chk-on">✓</span> Zero-fill auto-delete after print
                   </div>
-                  <button type="button" class="sim-print-btn mono" id="simPrintBtn">
-                    <span>PRINT SILENTLY</span>
+                  <button type="button" class="btn-signal btn-sm btn-block" id="simPrintBtn">
+                    <span>Print silently</span>
                     <span aria-hidden="true">→</span>
                   </button>
                   <div class="sim-log mono" id="simPrintLog">Target: USB LaserJet · Idle</div>
@@ -245,8 +253,8 @@
                   <div class="sim-pin mono" id="simPin">482 916</div>
                   <p class="sim-qr-copy">Scan once to log in with zero typing. As soon as your phone connects, the QR hides itself automatically.</p>
                   <div class="sim-qr-actions">
-                    <button type="button" class="sim-mini-btn mono" id="simToggleConn">Simulate Phone Connect</button>
-                    <button type="button" class="sim-mini-btn mono" id="simNewPin">↻ New PIN</button>
+                    <button type="button" class="btn-outline btn-sm" id="simToggleConn">Simulate Phone Connect</button>
+                    <button type="button" class="btn-ghost btn-sm" id="simNewPin">↻ New PIN</button>
                   </div>
                 </div>
               </div>
@@ -292,23 +300,23 @@
 
     <!-- Crisp Spec Ticker -->
     <div class="ticker" aria-hidden="true">
-      <div class="ticker-track mono">
-        <span>ZERO CLOUD</span><i>•</i>
-        <span>DEFAULT HTTPS :8443</span><i>•</i>
+      <div class="ticker-track">
+        <span>Zero cloud</span><i>•</i>
+        <span>Default HTTPS :8443</span><i>•</i>
         <span>PBKDF2-SHA256</span><i>•</i>
-        <span>AUTO-HIDE QR PAIRING</span><i>•</i>
-        <span>EPHEMERAL PRINT WIPE</span><i>•</i>
-        <span>SPLIT-SCREEN LANDSCAPE REMOTE</span><i>•</i>
-        <span>LAPTOP ↔ LAPTOP REVERSE LINK</span><i>•</i>
-        <span>76.4 MB PORTABLE .EXE</span><i>•</i>
-        <span>ZERO CLOUD</span><i>•</i>
-        <span>DEFAULT HTTPS :8443</span><i>•</i>
+        <span>Auto-hide QR pairing</span><i>•</i>
+        <span>Ephemeral print wipe</span><i>•</i>
+        <span>Split-screen landscape remote</span><i>•</i>
+        <span>Laptop ↔ Laptop reverse link</span><i>•</i>
+        <span>76.4 MB portable .exe</span><i>•</i>
+        <span>Zero cloud</span><i>•</i>
+        <span>Default HTTPS :8443</span><i>•</i>
         <span>PBKDF2-SHA256</span><i>•</i>
-        <span>AUTO-HIDE QR PAIRING</span><i>•</i>
-        <span>EPHEMERAL PRINT WIPE</span><i>•</i>
-        <span>SPLIT-SCREEN LANDSCAPE REMOTE</span><i>•</i>
-        <span>LAPTOP ↔ LAPTOP REVERSE LINK</span><i>•</i>
-        <span>76.4 MB PORTABLE .EXE</span><i>•</i>
+        <span>Auto-hide QR pairing</span><i>•</i>
+        <span>Ephemeral print wipe</span><i>•</i>
+        <span>Split-screen landscape remote</span><i>•</i>
+        <span>Laptop ↔ Laptop reverse link</span><i>•</i>
+        <span>76.4 MB portable .exe</span><i>•</i>
       </div>
     </div>
 
@@ -363,8 +371,7 @@
         <div class="bento">
           <article class="bento-card span-2 reveal">
             <div class="bento-top mono">
-              <span>PRINT ENGINE</span>
-              <span>NATIVE WIN32 GDI + PYMUPDF</span>
+              <span>Print engine</span>
             </div>
             <h3>Silent Background Print Studio</h3>
             <p>Upload PDF, DOCX, JPG, PNG, GIF, WEBP, BMP, TIFF, TXT, or CSV with live multi-page previews. Pick Color or B&amp;W, copies (1–50), page ranges, orientation, and fit-to-page — zero pop-up print dialogs on the PC.</p>
@@ -378,8 +385,7 @@
 
           <article class="bento-card reveal">
             <div class="bento-top mono">
-              <span>DESKTOP GUI</span>
-              <span>PYQT5</span>
+              <span>Desktop app</span>
             </div>
             <h3>One-Click Diagnostics</h3>
             <p>Live status lights for Wi-Fi profile (Private vs. Public), Firewall rules, printers, and SSL certificates — paired with direct buttons to open or repair each setting immediately.</p>
@@ -387,8 +393,7 @@
 
           <article class="bento-card reveal">
             <div class="bento-top mono">
-              <span>PAIRING</span>
-              <span>DYNAMIC</span>
+              <span>Pairing</span>
             </div>
             <h3>Auto-Hiding QR Login</h3>
             <p>Fresh 6-digit PIN and single-use QR login token on every launch. Once connected, the QR conceals itself automatically until all devices disconnect.</p>
@@ -396,8 +401,7 @@
 
           <article class="bento-card span-2 reveal">
             <div class="bento-top mono">
-              <span>REMOTE CONTROL</span>
-              <span>MOBILE + LAPTOP ↔ LAPTOP</span>
+              <span>Remote control</span>
             </div>
             <h3>Split-Screen Display &amp; Reverse Link</h3>
             <p>Control your PC smoothly from a phone with live display + integrated trackpad stacked in Portrait and placed <strong>side-by-side in Landscape</strong>. On a second laptop, enable <strong>Live Keys</strong> for physical keyboard forwarding, drag-and-drop, scroll wheel, and one-click <strong>Reverse Control</strong> role swapping via LAN peer discovery.</p>
@@ -411,8 +415,7 @@
 
           <article class="bento-card reveal">
             <div class="bento-top mono">
-              <span>TRANSFERS</span>
-              <span>UNCOMPRESSED</span>
+              <span>Transfers</span>
             </div>
             <h3>LAN File Dropzone</h3>
             <p>Move lab reports, raw photos, and project files between phone and laptop at full local Wi-Fi speed — with live progress bars and one-tap <em>Send to Printer</em>.</p>
@@ -420,8 +423,7 @@
 
           <article class="bento-card reveal">
             <div class="bento-top mono">
-              <span>SYNC</span>
-              <span>RAM ONLY</span>
+              <span>Sync</span>
             </div>
             <h3>Two-Way Clipboard</h3>
             <p>Copy a link, OTP, or note on your phone and paste instantly on your laptop. Auto-pushes laptop clipboard changes over WebSocket with zero disk persistence.</p>
@@ -429,13 +431,13 @@
 
           <article class="bento-card reveal">
             <div class="bento-top mono">
-              <span>SYSTEM</span>
-              <span>TELEMETRY</span>
+              <span>System</span>
             </div>
             <h3>Live PC Vitals &amp; PWA</h3>
             <p>Monitor CPU, RAM, Disk, Battery %, and uptime from your phone. Install LANPulse directly to your home screen for an instant app-like workflow.</p>
           </article>
         </div>
+        <p class="tech-stack-note mono reveal">Built with Python FastAPI · PyQt5 · Native Win32 GDI · PyMuPDF · WebSockets · Self-Signed TLS</p>
       </div>
     </section>
 
@@ -629,7 +631,13 @@
             <div class="ds-hash">
               <div class="ds-hash-top">
                 <span>SHA-256 CHECKSUM</span>
-                <button type="button" class="link-btn" id="copyShaBtn">Copy</button>
+                <button type="button" class="btn-outline btn-sm btn-touch" id="copyShaBtn" aria-label="Copy SHA-256 checksum">
+                  <svg class="ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2"/>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                  </svg>
+                  <span>Copy</span>
+                </button>
               </div>
               <code id="shaValue">A04061EDEAE2333164B37AFBB987E0DBA2BCAAC8DE43E878B270061F62AD421D</code>
             </div>
