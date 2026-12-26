@@ -958,7 +958,7 @@ code {
   width: 100%;
   border-collapse: collapse;
   min-width: 640px;
-  font-size: 0.92rem;
+  font-size: var(--t-sm);
 }
 .cmp-table th, .cmp-table td {
   padding: 16px 18px;
@@ -967,8 +967,8 @@ code {
 }
 .cmp-table thead th {
   font-family: var(--font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
+  font-size: var(--t-xs);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   background: rgba(17, 17, 19, 0.04);
 }
@@ -1030,7 +1030,7 @@ code {
   list-style: none;
   cursor: pointer;
   padding: 22px 32px 22px 0;
-  font-size: 1.06rem;
+  font-size: var(--t-base);
   font-weight: 600;
   position: relative;
 }
@@ -1043,13 +1043,13 @@ code {
   transform: translateY(-50%);
   font-family: var(--font-mono);
   color: var(--accent);
-  font-size: 1.25rem;
+  font-size: var(--t-lg);
 }
 .faq-item[open] summary::after { content: "−"; }
 .faq-item p {
   margin: 0 0 22px;
   color: var(--muted);
-  font-size: 0.94rem;
+  font-size: var(--t-sm);
   line-height: 1.65;
   max-width: 720px;
 }
