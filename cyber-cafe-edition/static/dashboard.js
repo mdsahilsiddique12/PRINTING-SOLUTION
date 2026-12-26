@@ -103,12 +103,16 @@
 
     $$(".owner-only").forEach((el) => el.classList.toggle("hidden", state.role !== "owner"));
     $$(".remote-perm").forEach((el) => el.classList.toggle("hidden", !(state.role === "owner" || state.allowRemote)));
+    if ($("#shareMyScreenBtn")) $("#shareMyScreenBtn").classList.toggle("hidden", state.role !== "staff");
     if ($("#hostSelfNotice")) $("#hostSelfNotice").classList.toggle("hidden", !state.isHostPc);
 
     connectWs();
     loadPrinters();
     loadJobs();
-    if (state.role === "owner") loadPoster();
+    if (state.role === "owner") {
+      loadPoster();
+      loadStaffScreens();
+    }
   }
 
   function switchTab(tab) {
@@ -139,6 +143,7 @@
     }
     if (tab === "files") loadDropzone();
     if (tab === "clip") loadClipboard();
+    if (tab === "remote" && state.role === "owner") loadStaffScreens();
     if (tab === "settings" && state.role === "owner") { loadSettings(); loadStaffAccounts(); }
     if (tab === "audit" && state.role === "owner") loadAudit();
   }
@@ -153,6 +158,8 @@
         if (msg.event === "new_job") {
           chime();
           toast(`New Order #${msg.data.ticket_no} from ${msg.data.customer_name}!`);
+        } else if (msg.event === "staff_screens_changed" && state.role === "owner") {
+          renderStaffScreens(msg.data || []);
         }
         loadJobs();
       } catch (_) {}
@@ -474,7 +481,9 @@
       toast("Staff account saved!"); loadStaffAccounts();
     } catch (e) { toast(e.message); }
   });
-  $("#remForceSelfBtn").addEventListener("click", () => startOwnerScreen());
+  $("#remForceSelfBtn").addEventListener("click", () => startOwnerScreen("host", "Host Server PC"));
+  $("#refreshScreensBtn").addEventListener("click", loadStaffScreens);
+  $("#shareMyScreenBtn").addEventListener("click", toggleShareMyScreen);
   $("#remOpenPeerBtn").addEventListener("click", () => {
     const u = $("#remPeerTargetUrl").value.trim();
     if (u.startsWith("http")) window.open(u, "_blank");
@@ -603,33 +612,126 @@
     dismiss_prompt: true,
   }, true));
 
-  // ---------- Owner Core Features: Remote PC, Health, Dropzone, Clipboard ----------
-  let remWs = null, remRight = false, remKb = false, remDrag = false, remUrl = null;
+  // ---------- Owner Core Features: Remote PC (Staff Screen Switcher!), Health, Dropzone, Clipboard ----------
+  let remWs = null, remRight = false, remKb = false, remDrag = false, remUrl = null, activeWatchTarget = null;
+  let shareStream = null, shareWs = null, shareTimer = null;
+
+  async function loadStaffScreens() {
+    if (state.role !== "owner") return;
+    try {
+      const { screens } = await api("/api/owner/staff-screens");
+      renderStaffScreens(screens || []);
+    } catch (_) {}
+  }
+
+  function renderStaffScreens(screens) {
+    const wrap = $("#staffScreensList");
+    if (!wrap) return;
+    const items = screens.map((sc) => {
+      const active = activeWatchTarget === sc.id;
+      const modeLbl = sc.can_control ? "Full Control" : "View Only";
+      return `<button class="btn btn-sm ${active ? "btn-hot" : "btn-ok"}" data-watch="${esc(sc.id)}" data-wlabel="${esc(sc.staff_name)} (${esc(modeLbl)})">
+        💻 ${esc(sc.staff_id)} · ${esc(sc.staff_name)} <span style="opacity:.85">[${modeLbl}]</span>
+      </button>`;
+    });
+    if (!screens.length) {
+      items.push(`<span class="muted">No staff screens are sharing right now. Ask staff to click <strong>Share My Screen</strong> on their laptop (or run <code>start_staff_agent.bat</code>).</span>`);
+    }
+    items.push(`<button class="btn btn-sm ${activeWatchTarget === "host" ? "btn-hot" : ""}" data-watch="host" data-wlabel="Host Server PC">Host Server PC</button>`);
+    wrap.innerHTML = items.join("");
+    wrap.querySelectorAll("[data-watch]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const tid = b.dataset.watch;
+        if (tid === "host" && state.isHostPc && !confirm("This opens the Host PC inside itself (mirror effect). Continue?")) return;
+        startOwnerScreen(tid, b.dataset.wlabel);
+        renderStaffScreens(screens);
+      });
+    });
+  }
+
+  // Staff browser screen broadcast using native HTTPS getDisplayMedia()
+  async function stopSharingMyScreen() {
+    clearInterval(shareTimer); shareTimer = null;
+    if (shareStream) { shareStream.getTracks().forEach((t) => t.stop()); shareStream = null; }
+    if (shareWs) { try { shareWs.close(); } catch (_) {} shareWs = null; }
+    const btn = $("#shareMyScreenBtn");
+    if (btn) { btn.textContent = "🖥 Share My Screen"; btn.classList.remove("btn-danger"); }
+  }
+
+  async function toggleShareMyScreen() {
+    if (shareStream) { stopSharingMyScreen(); toast("Stopped sharing your screen."); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      toast("Your browser (e.g. mobile Chrome) does not support screen broadcasting. Use a laptop Chrome/Edge or run start_staff_agent.bat on a Windows staff PC.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 6 }, audio: false });
+      shareStream = stream;
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      shareWs = new WebSocket(`${proto}://${location.host}/ws/staff-share`);
+      const video = document.createElement("video");
+      video.srcObject = stream; video.muted = true; await video.play();
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d");
+
+      const btn = $("#shareMyScreenBtn");
+      btn.textContent = "● Sharing Screen (Stop)";
+      btn.classList.add("btn-danger");
+      toast("Now sharing your screen live with the Owner!");
+
+      stream.getVideoTracks()[0].addEventListener("ended", () => stopSharingMyScreen());
+      shareTimer = setInterval(() => {
+        if (!shareWs || shareWs.readyState !== 1 || !video.videoWidth) return;
+        const maxW = 1024;
+        const scale = Math.min(1, maxW / video.videoWidth);
+        canvas.width = Math.round(video.videoWidth * scale);
+        canvas.height = Math.round(video.videoHeight * scale);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => {
+          if (blob && shareWs && shareWs.readyState === 1) shareWs.send(blob);
+        }, "image/jpeg", 0.58);
+      }, 220);
+    } catch (e) {
+      toast(`Screen share cancelled: ${e.message || e}`);
+    }
+  }
 
   function closeOwnerScreen() {
     if (remWs) { try { remWs.close(); } catch (_) {} remWs = null; }
+    activeWatchTarget = null;
     if ($("#remBadge")) $("#remBadge").textContent = "Paused";
     if ($("#remPauseBtn")) $("#remPauseBtn").textContent = "Resume";
   }
 
   function sendOwnerRemote(payload) {
     if (remWs && remWs.readyState === 1) { remWs.send(JSON.stringify(payload)); return; }
-    api("/api/owner/remote/action", { method: "POST", body: JSON.stringify(payload) }).catch((e) => toast(e.message));
+    if (activeWatchTarget === "host" || state.role !== "owner") {
+      api("/api/owner/remote/action", { method: "POST", body: JSON.stringify(payload) }).catch((e) => toast(e.message));
+    }
   }
 
-  function startOwnerScreen() {
-    if (remWs && remWs.readyState <= 1) return;
+  function startOwnerScreen(targetId = null, label = "") {
+    if (targetId === null) targetId = activeWatchTarget || (state.role === "owner" ? null : "host");
+    if (!targetId) {
+      toast("Select a staff screen from the list above first!");
+      return;
+    }
+    if (remWs) { try { remWs.close(); } catch (_) {} remWs = null; }
+    activeWatchTarget = targetId;
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    remWs = new WebSocket(`${proto}://${location.host}/ws/owner/screen`);
+    remWs = new WebSocket(`${proto}://${location.host}/ws/owner/watch/${encodeURIComponent(targetId)}`);
     remWs.binaryType = "blob";
-    $("#remBadge").textContent = "Connecting";
-    $("#remPauseBtn").textContent = "Pause";
-    remWs.onopen = () => { $("#remBadge").textContent = "Live"; };
+    $("#remBadge").textContent = label ? `Connecting: ${label}` : "Connecting";
+    $("#remPauseBtn").textContent = "Stop";
+    $("#remOverlay").classList.remove("hidden");
+    $("#remOverlay").textContent = `Connecting to ${label || targetId}...`;
+    remWs.onopen = () => { $("#remBadge").textContent = label ? `Live · ${label}` : "Live"; };
     remWs.onmessage = (ev) => {
       if (typeof ev.data === "string") {
         try {
           const m = JSON.parse(ev.data);
           if (m.event === "screen_error") { $("#remOverlay").classList.remove("hidden"); $("#remOverlay").textContent = m.detail; }
+          else if (m.event === "view_only") { toast(m.detail); }
         } catch (_) {}
         return;
       }
@@ -640,9 +742,10 @@
       if (old) URL.revokeObjectURL(old);
     };
     remWs.onclose = () => {
-      $("#remBadge").textContent = "Paused";
+      $("#remBadge").textContent = "Disconnected";
       $("#remPauseBtn").textContent = "Resume";
       $("#remOverlay").classList.remove("hidden");
+      $("#remOverlay").textContent = "Stream ended. Pick a staff screen above to view.";
       remWs = null;
     };
   }

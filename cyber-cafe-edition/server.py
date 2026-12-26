@@ -165,6 +165,96 @@ class Hub:
 hub = Hub()
 
 
+class StaffScreenHub:
+    """Routes live screen frames from Staff browsers or Staff PC Agents to the Owner viewer."""
+
+    def __init__(self) -> None:
+        self._lock = asyncio.Lock()
+        self.sources: dict[str, dict[str, Any]] = {}      # staff_id -> metadata + ws + latest frame
+        self.watchers: dict[str, set[WebSocket]] = {}     # target_id -> owner viewer websockets
+
+    async def register(self, staff_id: str, meta: dict[str, Any], ws: WebSocket) -> None:
+        async with self._lock:
+            self.sources[staff_id] = {**meta, "ws": ws, "frame": None, "updated_at": time.time()}
+        await hub.broadcast_counter("staff_screens_changed", await self.list_online())
+
+    async def unregister(self, staff_id: str, ws: WebSocket) -> None:
+        async with self._lock:
+            cur = self.sources.get(staff_id)
+            if cur and cur.get("ws") is ws:
+                self.sources.pop(staff_id, None)
+        await hub.broadcast_counter("staff_screens_changed", await self.list_online())
+
+    async def push_frame(self, staff_id: str, frame: bytes) -> None:
+        async with self._lock:
+            src = self.sources.get(staff_id)
+            if src:
+                src["frame"] = frame
+                src["updated_at"] = time.time()
+            targets = list(self.watchers.get(staff_id, set()))
+        dead = []
+        for w in targets:
+            try:
+                await w.send_bytes(frame)
+            except Exception:
+                dead.append(w)
+        if dead:
+            async with self._lock:
+                bucket = self.watchers.get(staff_id, set())
+                for w in dead:
+                    bucket.discard(w)
+
+    async def send_command_to_agent(self, staff_id: str, cmd: dict[str, Any]) -> bool:
+        async with self._lock:
+            src = self.sources.get(staff_id)
+            if not src or src.get("mode") != "agent":
+                return False
+            ws = src.get("ws")
+        if not ws:
+            return False
+        try:
+            await ws.send_json(cmd)
+            return True
+        except Exception:
+            return False
+
+    async def add_watcher(self, target_id: str, ws: WebSocket) -> None:
+        async with self._lock:
+            self.watchers.setdefault(target_id, set()).add(ws)
+            src = self.sources.get(target_id)
+            cached = src.get("frame") if src else None
+        if cached:
+            try:
+                await ws.send_bytes(cached)
+            except Exception:
+                pass
+
+    async def remove_watcher(self, target_id: str, ws: WebSocket) -> None:
+        async with self._lock:
+            bucket = self.watchers.get(target_id)
+            if bucket:
+                bucket.discard(ws)
+
+    async def list_online(self) -> list[dict[str, Any]]:
+        async with self._lock:
+            return [
+                {
+                    "id": sid,
+                    "staff_id": sid,
+                    "staff_name": s.get("staff_name", sid),
+                    "device": s.get("device", "PC"),
+                    "ip": s.get("ip", ""),
+                    "mode": s.get("mode", "browser"),  # browser (view-only) | agent (full control)
+                    "can_control": s.get("mode") == "agent",
+                    "updated_at": s.get("updated_at", 0),
+                }
+                for sid, s in sorted(self.sources.items())
+            ]
+
+
+screen_hub = StaffScreenHub()
+
+
 def _resolve_order_printer(color_mode: str, paper_size: str, settings: dict[str, Any]) -> str:
     """Resolve printer strictly on the server for Owner/Staff using shop defaults or smart routing."""
     if settings.get("use_default_printers", True):
@@ -1421,6 +1511,148 @@ async def owner_clipboard_clear(_sess: dict = Depends(require_counter)):
     with _owner_clip_lock:
         _owner_clip_history.clear()
     return {"ok": True}
+
+
+@app.get("/api/owner/staff-screens")
+async def owner_staff_screens(_sess: dict = Depends(require_owner)):
+    """List online staff screens (Browser Share + full-control Staff Agents) selectable by Owner."""
+    return {"screens": await screen_hub.list_online()}
+
+
+@app.websocket("/ws/staff-share")
+async def ws_staff_share(ws: WebSocket):
+    """Staff browser streams JPEG frames from navigator.mediaDevices.getDisplayMedia() to Owner."""
+    sess = auth.get_session(ws.cookies.get(ADMIN_COOKIE))
+    if not sess or sess["role"] not in {"staff", "owner"}:
+        await ws.close(code=4401)
+        return
+    await ws.accept()
+    sid = sess.get("staff_id") or ("OWNER" if sess["role"] == "owner" else "STAFF")
+    # Make unique if multiple shared staff tabs connect
+    if sid == "STAFF":
+        sid = f"STAFF-{ws.client.host if ws.client else uuid.uuid4().hex[:4]}"
+    await screen_hub.register(
+        sid,
+        {
+            "staff_name": sess.get("staff_name") or sid,
+            "device": sess.get("device") or "Browser",
+            "ip": ws.client.host if ws.client else "",
+            "mode": "browser",
+        },
+        ws,
+    )
+    try:
+        while True:
+            frame = await ws.receive_bytes()
+            if len(frame) <= 3 * 1024 * 1024:
+                await screen_hub.push_frame(sid, frame)
+    except (WebSocketDisconnect, Exception):
+        pass
+    finally:
+        await screen_hub.unregister(sid, ws)
+
+
+@app.websocket("/ws/staff-agent")
+async def ws_staff_agent(ws: WebSocket):
+    """Optional Windows staff_agent.py: streams full desktop + executes Owner mouse/keyboard commands."""
+    staff_id = (ws.query_params.get("staff_id") or "").strip().upper()
+    pin = (ws.query_params.get("pin") or "").strip()
+    if not staff_id or not pin:
+        await ws.close(code=4401)
+        return
+    acc = db.get_staff(staff_id)
+    if not acc or not acc["active"] or not auth.verify_staff_account(pin, acc["pin_salt"], acc["pin_hash"]):
+        await ws.close(code=4401)
+        return
+    await ws.accept()
+    await screen_hub.register(
+        staff_id,
+        {
+            "staff_name": acc["display_name"],
+            "device": f"{ws.query_params.get('hostname') or 'Staff PC'} (Agent)",
+            "ip": ws.client.host if ws.client else "",
+            "mode": "agent",
+        },
+        ws,
+    )
+    try:
+        while True:
+            frame = await ws.receive_bytes()
+            if len(frame) <= 4 * 1024 * 1024:
+                await screen_hub.push_frame(staff_id, frame)
+    except (WebSocketDisconnect, Exception):
+        pass
+    finally:
+        await screen_hub.unregister(staff_id, ws)
+
+
+@app.websocket("/ws/owner/watch/{target_id}")
+async def ws_owner_watch(ws: WebSocket, target_id: str):
+    """Owner watches ANY selected online Staff screen (browser or agent) or explicitly 'host'."""
+    sess = auth.get_session(ws.cookies.get(ADMIN_COOKIE))
+    allowed = False
+    if sess:
+        if sess["role"] == "owner":
+            allowed = True
+        elif sess["role"] == "staff" and target_id == "host":
+            sid = sess.get("staff_id", "")
+            acc = db.get_staff(sid) if sid and sid != "STAFF" else None
+            allowed = bool(acc and acc["active"] and acc["allow_remote"])
+    if not allowed:
+        await ws.close(code=4403)
+        return
+
+    await ws.accept()
+    if target_id == "host":
+        # Reuse local host PC stream
+        state = {"fps": 6.0, "width": 1024, "quality": 58, "running": True}
+
+        async def host_sender() -> None:
+            while state["running"]:
+                t0 = time.perf_counter()
+                try:
+                    frame = await asyncio.to_thread(remote_control.capture_screen_jpeg, state["width"], state["quality"], True)
+                    await ws.send_bytes(frame)
+                except Exception as e:
+                    try:
+                        await ws.send_json({"event": "screen_error", "detail": f"Host display unavailable: {e}"})
+                    except Exception:
+                        break
+                    await asyncio.sleep(1.0)
+                    continue
+                await asyncio.sleep(max(0.02, (1.0 / state["fps"]) - (time.perf_counter() - t0)))
+
+        async def host_recv() -> None:
+            try:
+                while state["running"]:
+                    msg = await ws.receive_json()
+                    body = OwnerRemoteActionBody(**{k: v for k, v in msg.items() if k in OwnerRemoteActionBody.model_fields})
+                    await asyncio.to_thread(_exec_owner_remote, body)
+            except Exception:
+                state["running"] = False
+
+        t1 = asyncio.create_task(host_sender())
+        t2 = asyncio.create_task(host_recv())
+        try:
+            await asyncio.wait([t1, t2], return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            state["running"] = False
+            t1.cancel()
+            t2.cancel()
+        return
+
+    # Watching a STAFF screen (relayed from browser or full-control agent)
+    await screen_hub.add_watcher(target_id, ws)
+    try:
+        while True:
+            msg = await ws.receive_json()
+            sent = await screen_hub.send_command_to_agent(target_id, msg)
+            if not sent:
+                await ws.send_json({"event": "view_only", "detail": "Browser share is view-only. Run staff_agent.py on that PC for mouse & keyboard control."})
+    except (WebSocketDisconnect, Exception):
+        pass
+    finally:
+        await screen_hub.remove_watcher(target_id, ws)
 
 
 @app.websocket("/ws/owner/screen")

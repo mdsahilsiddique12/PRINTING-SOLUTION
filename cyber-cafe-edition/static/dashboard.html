@@ -59,6 +59,7 @@
       <header class="top">
         <h2 id="pageTitle">Customer Orders &amp; Approval Queue</h2>
         <div class="top-right">
+          <button id="shareMyScreenBtn" class="btn btn-sm hidden" title="Share your screen live with the Owner">🖥 Share My Screen</button>
           <button id="batchPrintBtn" class="btn btn-hot btn-sm hidden">Print Selected (0)</button>
           <button id="refreshBtn" class="btn btn-sm">↻ Refresh</button>
         </div>
@@ -248,16 +249,26 @@
         </div>
       </section>
 
-      <!-- TAB: REMOTE PC CONTROL (OWNER + AUTHORIZED STAFF) -->
+      <!-- TAB: REMOTE PC CONTROL (OWNER VIEWS ANY STAFF SCREEN + AUTHORIZED STAFF) -->
       <section id="tab-remote" class="tab">
+        <div id="staffScreensCard" class="card owner-only" style="margin-bottom:14px">
+          <div class="card-h">
+            <h3>Select Screen to View (Online Staff PCs)</h3>
+            <button id="refreshScreensBtn" class="btn btn-sm">↻ Scan Staff Screens</button>
+          </div>
+          <p class="muted" style="margin-top:-6px;margin-bottom:10px">
+            Pick any staff member below to view <strong>their</strong> screen here (no self-mirroring!). Staff click <strong>Share My Screen</strong> in their browser header for instant view-only sharing, or run <strong>start_staff_agent.bat</strong> on a Windows staff PC for <strong>full mouse &amp; keyboard control</strong>.
+          </p>
+          <div id="staffScreensList" class="row-btns" style="gap:8px;flex-wrap:wrap"></div>
+        </div>
         <div id="hostSelfNotice" class="card hidden" style="margin-bottom:14px;border-left:4px solid #ff4d1c">
           <div class="tag">HOST PC DETECTED — SELF-MIRROR PREVENTED</div>
-          <h3 style="margin:0 0 6px">You are viewing this dashboard ON the host computer itself.</h3>
-          <p class="muted" style="margin:0 0 12px">Opening Remote Screen on the same PC would mirror this screen inside itself. To control this PC remotely, open your dashboard URL from your <strong>phone</strong> or <strong>another laptop</strong> on the same Wi-Fi — or switch to control a different peer PC below.</p>
+          <h3 style="margin:0 0 6px">No Staff screen selected yet — pick one above!</h3>
+          <p class="muted" style="margin:0 0 12px">Viewing the Host PC on itself would mirror this window infinitely. Pick a staff member from <strong>Select Screen to View</strong> above — or open this URL on your phone to view the Host PC.</p>
           <div class="row-btns">
-            <button id="remForceSelfBtn" class="btn btn-sm">Preview This PC Screen Anyway</button>
+            <button id="remForceSelfBtn" class="btn btn-sm">View Host Server PC Anyway</button>
             <input id="remPeerTargetUrl" class="input" style="max-width:260px" placeholder="Or peer PC URL e.g. https://192.168.1.12:8444" />
-            <button id="remOpenPeerBtn" class="btn btn-hot btn-sm">Control Peer PC →</button>
+            <button id="remOpenPeerBtn" class="btn btn-hot btn-sm">Open Peer PC →</button>
           </div>
         </div>
         <div class="card">
