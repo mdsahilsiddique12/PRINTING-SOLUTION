@@ -39,7 +39,9 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import peer_discovery
 import print_engine
+import remote_control
 from database import CafeDatabase, calculate_price
 from security import (
     BASE_DIR,
@@ -53,10 +55,11 @@ from security import (
 
 DATA_DIR = BASE_DIR / "data"
 UPLOADS_DIR = DATA_DIR / "uploads"
+DROPZONE_DIR = DATA_DIR / "dropzone"
 TEMP_DIR = DATA_DIR / "temp"
 STATIC_DIR = BASE_DIR / "static"
 
-for _d in (UPLOADS_DIR, TEMP_DIR, STATIC_DIR):
+for _d in (UPLOADS_DIR, DROPZONE_DIR, TEMP_DIR, STATIC_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
 db = CafeDatabase(DATA_DIR / "cafe.db")
@@ -69,6 +72,47 @@ _main_loop: asyncio.AbstractEventLoop | None = None
 _active_https = True
 _active_port = 8444
 _gui_callbacks: dict[str, Any] = {}
+_owner_clip_history: list[dict[str, Any]] = []
+_owner_clip_lock = threading.Lock()
+
+
+def _record_owner_clip(text: str, source: str) -> dict[str, Any] | None:
+    cleaned = str(text or "")
+    if not cleaned:
+        return None
+    entry = {"id": uuid.uuid4().hex[:8], "text": cleaned[:20000], "preview": cleaned[:160], "source": source, "ts": time.time()}
+    with _owner_clip_lock:
+        if _owner_clip_history and _owner_clip_history[0]["text"] == entry["text"]:
+            return None
+        _owner_clip_history.insert(0, entry)
+        del _owner_clip_history[25:]
+    return entry
+
+
+def _staff_url() -> str:
+    ip = get_local_ips()[0]
+    scheme = "https" if _active_https else "http"
+    return f"{scheme}://{ip}:{_active_port}/staff"
+
+
+def _on_peer_clipboard(payload: dict[str, Any]) -> None:
+    text = str(payload.get("text", ""))
+    if text:
+        remote_control.write_clipboard(text)
+        _record_owner_clip(text, f"peer:{payload.get('sender_name', payload.get('sender_ip', ''))}")
+        db.log_audit("system", "peer_clipboard_received", f"Received clipboard from {payload.get('sender_name', payload.get('sender_ip'))}")
+
+
+discovery = peer_discovery.PeerDiscovery(
+    get_announce_info=lambda: {
+        "active": True,
+        "device_name": db.get_settings().get("shop_name", "LANPulse Cafe"),
+        "port": _active_port,
+        "https": _active_https,
+        "url": _staff_url(),
+    },
+    on_clipboard_receive=_on_peer_clipboard,
+)
 
 
 def _notify_gui(event: str, payload: Any = None) -> None:
@@ -199,11 +243,13 @@ def _retention_worker(stop: threading.Event) -> None:
 async def lifespan(_app: FastAPI):
     global _main_loop
     _main_loop = asyncio.get_running_loop()
+    discovery.start()
     stop = threading.Event()
     t = threading.Thread(target=_retention_worker, args=(stop,), daemon=True)
     t.start()
     yield
     stop.set()
+    discovery.stop()
 
 
 app = FastAPI(title="LANPulse Cyber Cafe Edition", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -813,7 +859,17 @@ async def counter_cancel_spooler(body: CancelSpoolerBody, _sess: dict = Depends(
 
 @app.get("/api/counter/kiosk-info")
 async def counter_kiosk_info(_sess: dict = Depends(require_counter)):
-    return {"kiosk_url": _kiosk_url(), "shop_name": db.get_settings()["shop_name"]}
+    return {
+        "kiosk_url": _kiosk_url(),
+        "staff_url": _staff_url(),
+        "shop_name": db.get_settings()["shop_name"],
+    }
+
+
+@app.get("/api/counter/staff-qr")
+async def counter_staff_qr(_sess: dict = Depends(require_counter)):
+    png = _make_qr_png(_staff_url())
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/counter/kiosk-qr")
@@ -982,6 +1038,286 @@ th,td{{border-bottom:1px solid #ddd;padding:8px;text-align:left}}
 
 
 # ============================================================
+# Owner-Only Core PC Features (Telemetry, Remote, Dropzone, Clipboard)
+# Strictly blocked for Customers (401) & Staff (403)!
+# ============================================================
+
+class OwnerRemoteActionBody(BaseModel):
+    type: str
+    button: str = "left"
+    double: bool = False
+    nx: float | None = None
+    ny: float | None = None
+    dx: float = 0.0
+    dy: float = 0.0
+    down: bool | None = None
+    text: str = ""
+    press_enter: bool = False
+    key: str = ""
+    hotkey: str = ""
+    ctrl: bool = False
+    shift: bool = False
+    alt: bool = False
+    meta: bool = False
+    action: str = ""
+    volume: int = 50
+    app: str = ""
+    confirm: bool = False
+
+
+class OwnerClipBody(BaseModel):
+    text: str
+
+
+class OwnerClipPeerBody(BaseModel):
+    target_ip: str
+    text: str
+
+
+class KillProcessBody(BaseModel):
+    pid: int
+
+
+def _exec_owner_remote(body: OwnerRemoteActionBody) -> tuple[bool, str]:
+    t = body.type.lower().strip()
+    if t == "move_rel":
+        remote_control.mouse_move_relative(body.dx, body.dy)
+        return True, "ok"
+    if t == "move_abs" and body.nx is not None and body.ny is not None:
+        remote_control.mouse_move_normalized(body.nx, body.ny)
+        return True, "ok"
+    if t == "click":
+        remote_control.mouse_click(button=body.button, double=body.double, nx=body.nx, ny=body.ny)
+        return True, "ok"
+    if t == "mouse_state" and body.down is not None:
+        remote_control.mouse_button_state(body.button, body.down)
+        return True, "ok"
+    if t == "scroll":
+        remote_control.mouse_scroll(body.dy, body.dx)
+        return True, "ok"
+    if t == "text":
+        remote_control.keyboard_type(body.text, press_enter=body.press_enter)
+        return True, "typed"
+    if t == "key":
+        ok = remote_control.keyboard_press(body.key)
+        return ok, "ok" if ok else "Unsupported key"
+    if t == "hotkey":
+        ok = remote_control.keyboard_hotkey(body.hotkey)
+        return ok, "ok" if ok else "Unsupported hotkey"
+    if t == "raw_key":
+        ok = remote_control.keyboard_send_raw_key(body.key, body.ctrl, body.shift, body.alt, body.meta)
+        return ok, "ok"
+    if t == "media":
+        return remote_control.media_action(body.action)
+    if t == "volume":
+        return remote_control.set_system_volume_percent(body.volume)
+    if t == "launch":
+        return remote_control.launch_app(body.app)
+    if t == "power":
+        if body.action in {"shutdown", "restart", "sleep"} and not body.confirm:
+            return False, "Confirmation required."
+        return remote_control.system_power_action(body.action)
+    return False, f"Unknown action: {t}"
+
+
+@app.get("/api/owner/telemetry")
+async def owner_telemetry(_sess: dict = Depends(require_owner)):
+    return remote_control.get_system_telemetry()
+
+
+@app.get("/api/owner/processes")
+async def owner_processes(_sess: dict = Depends(require_owner)):
+    return {"processes": remote_control.list_top_processes(18)}
+
+
+@app.post("/api/owner/processes/kill")
+async def owner_kill_process(body: KillProcessBody, request: Request, _sess: dict = Depends(require_owner)):
+    ok, msg = remote_control.terminate_process(body.pid)
+    db.log_audit("owner", "kill_process", msg, request.client.host if request.client else "")
+    if not ok:
+        raise HTTPException(status_code=400, detail=msg)
+    return {"ok": True, "message": msg}
+
+
+@app.post("/api/owner/remote/action")
+async def owner_remote_action(body: OwnerRemoteActionBody, _sess: dict = Depends(require_owner)):
+    ok, msg = await asyncio.to_thread(_exec_owner_remote, body)
+    if not ok:
+        raise HTTPException(status_code=400, detail=msg)
+    return {"ok": True, "message": msg}
+
+
+@app.get("/api/owner/remote/screenshot")
+async def owner_remote_screenshot(width: int = 1280, quality: int = 75, _sess: dict = Depends(require_owner)):
+    try:
+        jpeg = await asyncio.to_thread(remote_control.capture_screen_jpeg, width, quality, True)
+        return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+    except Exception as e:
+        raise HTTPException(status_code=503, detail=f"PC screen unavailable (is it locked?): {e}")
+
+
+@app.get("/api/owner/peers")
+async def owner_peers(_sess: dict = Depends(require_owner)):
+    return {"peers": discovery.list_peers()}
+
+
+def _owner_dropzone_list() -> list[dict[str, Any]]:
+    items = []
+    for p in DROPZONE_DIR.iterdir():
+        if p.is_file() and not p.name.startswith("."):
+            st = p.stat()
+            items.append({"name": p.name, "size": st.st_size, "modified": st.st_mtime})
+    items.sort(key=lambda x: x["modified"], reverse=True)
+    return items
+
+
+@app.get("/api/owner/dropzone")
+async def owner_dropzone_get(_sess: dict = Depends(require_owner)):
+    return {"files": _owner_dropzone_list()}
+
+
+@app.post("/api/owner/dropzone/upload")
+async def owner_dropzone_upload(files: list[UploadFile] = File(...), _sess: dict = Depends(require_owner)):
+    uploaded = []
+    errors = []
+    for f in files:
+        head = await f.read(4096)
+        ok, res = validate_upload(f.filename or "", head)
+        if not ok:
+            errors.append(f"{f.filename}: {res}")
+            continue
+        target = DROPZONE_DIR / res
+        if target.exists():
+            stem, suf = Path(res).stem, Path(res).suffix
+            i = 1
+            while target.exists():
+                target = DROPZONE_DIR / f"{stem} ({i}){suf}"
+                i += 1
+        with open(target, "wb") as out:
+            out.write(head)
+            while True:
+                chunk = await f.read(1024 * 1024)
+                if not chunk:
+                    break
+                out.write(chunk)
+        uploaded.append(target.name)
+    return {"ok": bool(uploaded), "uploaded": uploaded, "errors": errors, "files": _owner_dropzone_list()}
+
+
+@app.get("/api/owner/dropzone/download/{filename}")
+async def owner_dropzone_download(filename: str, _sess: dict = Depends(require_owner)):
+    safe = sanitize_filename(filename)
+    path = (DROPZONE_DIR / safe).resolve()
+    if not path.is_file() or DROPZONE_DIR.resolve() not in path.parents:
+        raise HTTPException(status_code=404, detail="File not found.")
+    return FileResponse(path, filename=path.name)
+
+
+@app.delete("/api/owner/dropzone/{filename}")
+async def owner_dropzone_delete(filename: str, _sess: dict = Depends(require_owner)):
+    safe = sanitize_filename(filename)
+    path = (DROPZONE_DIR / safe).resolve()
+    if not path.is_file() or DROPZONE_DIR.resolve() not in path.parents:
+        raise HTTPException(status_code=404, detail="File not found.")
+    secure_delete(path)
+    return {"ok": True, "files": _owner_dropzone_list()}
+
+
+@app.get("/api/owner/clipboard")
+async def owner_clipboard_get(_sess: dict = Depends(require_owner)):
+    cur = remote_control.read_clipboard()
+    if cur:
+        _record_owner_clip(cur, "host_pc")
+    with _owner_clip_lock:
+        hist = list(_owner_clip_history)
+    return {"current": cur, "history": hist, "peers": discovery.list_peers()}
+
+
+@app.post("/api/owner/clipboard")
+async def owner_clipboard_set(body: OwnerClipBody, _sess: dict = Depends(require_owner)):
+    ok = remote_control.write_clipboard(body.text[:32000])
+    if not ok:
+        raise HTTPException(status_code=500, detail="Could not write PC clipboard.")
+    _record_owner_clip(body.text, "owner_dashboard")
+    return {"ok": True, "current": body.text}
+
+
+@app.post("/api/owner/clipboard/send-peer")
+async def owner_clipboard_send_peer(body: OwnerClipPeerBody, request: Request, _sess: dict = Depends(require_owner)):
+    shop = db.get_settings().get("shop_name", "LANPulse Cafe")
+    ok = discovery.send_clipboard_to_peer(body.target_ip.strip(), body.text, shop)
+    if not ok:
+        raise HTTPException(status_code=400, detail=f"Could not send clipboard to {body.target_ip}.")
+    db.log_audit("owner", "clipboard_peer_push", f"Sent clipboard ({len(body.text)} chars) to {body.target_ip}", request.client.host if request.client else "")
+    return {"ok": True, "message": f"Clipboard beamed to {body.target_ip}!"}
+
+
+@app.delete("/api/owner/clipboard")
+async def owner_clipboard_clear(_sess: dict = Depends(require_owner)):
+    remote_control.write_clipboard("")
+    with _owner_clip_lock:
+        _owner_clip_history.clear()
+    return {"ok": True}
+
+
+@app.websocket("/ws/owner/screen")
+async def ws_owner_screen(ws: WebSocket):
+    sess = auth.get_session(ws.cookies.get(ADMIN_COOKIE))
+    if not sess or sess["role"] != "owner":
+        await ws.close(code=4403)
+        return
+    await ws.accept()
+    state = {"fps": 6.0, "width": 1024, "quality": 58, "paused": False, "running": True}
+
+    async def sender() -> None:
+        fails = 0
+        while state["running"]:
+            if state["paused"]:
+                await asyncio.sleep(0.2)
+                continue
+            t0 = time.perf_counter()
+            try:
+                frame = await asyncio.to_thread(remote_control.capture_screen_jpeg, state["width"], state["quality"], True)
+                fails = 0
+                await ws.send_bytes(frame)
+            except Exception as e:
+                fails += 1
+                if fails == 1:
+                    try:
+                        await ws.send_json({"event": "screen_error", "detail": f"PC screen unavailable: {e}"})
+                    except Exception:
+                        break
+                if fails >= 5:
+                    break
+                await asyncio.sleep(0.8)
+                continue
+            await asyncio.sleep(max(0.02, (1.0 / max(1.0, state["fps"])) - (time.perf_counter() - t0)))
+
+    async def receiver() -> None:
+        try:
+            while state["running"]:
+                msg = await ws.receive_json()
+                if msg.get("type") == "config":
+                    for k in ("fps", "width", "quality", "paused"):
+                        if k in msg:
+                            state[k] = msg[k]
+                else:
+                    body = OwnerRemoteActionBody(**{k: v for k, v in msg.items() if k in OwnerRemoteActionBody.model_fields})
+                    await asyncio.to_thread(_exec_owner_remote, body)
+        except Exception:
+            state["running"] = False
+
+    st = asyncio.create_task(sender())
+    rt = asyncio.create_task(receiver())
+    try:
+        await asyncio.wait([st, rt], return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        state["running"] = False
+        st.cancel()
+        rt.cancel()
+
+
+# ============================================================
 # WebSockets (Real-Time Order Updates!)
 # ============================================================
 
@@ -1103,6 +1439,9 @@ class EmbeddedCafeController:
     def kiosk_url(self) -> str:
         return _kiosk_url()
 
+    def staff_url(self) -> str:
+        return _staff_url()
+
     def admin_url(self) -> str:
         ip = get_local_ips()[0]
         scheme = "https" if _active_https else "http"
@@ -1125,11 +1464,11 @@ class EmbeddedCafeController:
         auth.rotate_kiosk_secret()
         return _kiosk_url()
 
-    def qr_png_pil(self):
+    def qr_png_pil(self, url: str | None = None):
         import qrcode
 
         qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=2)
-        qr.add_data(_kiosk_url())
+        qr.add_data(url or _kiosk_url())
         qr.make(fit=True)
         return qr.make_image(fill_color="#111113", back_color="#FFFFFF").convert("RGB")
 

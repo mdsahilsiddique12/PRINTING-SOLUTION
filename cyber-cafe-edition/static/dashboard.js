@@ -82,16 +82,28 @@
     const titles = {
       orders: "Customer Orders & Approval Queue",
       printers: "Printers & Smart Routing",
-      poster: "Permanent Counter QR Poster",
+      poster: "Customer & Staff Quick-Connect QR",
       revenue: "Revenue & Daily Reports",
+      remote: "Owner Remote PC Control",
+      health: "PC Health, Telemetry & Task Manager",
+      files: "Owner File Dropzone",
+      clip: "Two-Way & Cross-PC Clipboard",
       settings: "Shop Profile, Pricing & Roles",
       audit: "Security & Operations Audit Log",
     };
     $("#pageTitle").textContent = titles[tab] || "LANPulse Cafe";
+    if (tab !== "remote") closeOwnerScreen();
+    clearInterval(window._hpTimer);
     if (tab === "orders") loadJobs();
     if (tab === "printers") loadPrinters();
     if (tab === "poster") loadPoster();
     if (tab === "revenue" && state.role === "owner") loadRevenue();
+    if (tab === "health" && state.role === "owner") {
+      loadHealth();
+      window._hpTimer = setInterval(loadHealth, 3500);
+    }
+    if (tab === "files" && state.role === "owner") loadDropzone();
+    if (tab === "clip" && state.role === "owner") loadClipboard();
     if (tab === "settings" && state.role === "owner") loadSettings();
     if (tab === "audit" && state.role === "owner") loadAudit();
   }
@@ -309,11 +321,13 @@
     }));
   }
 
-  // ---------- Poster ----------
+  // ---------- Poster & Staff Quick-Connect QR ----------
   async function loadPoster() {
     const info = await api("/api/counter/kiosk-info");
     $("#kioskUrlBox").textContent = info.kiosk_url;
     $("#kioskQrImg").src = `/api/counter/kiosk-qr?t=${Date.now()}`;
+    if ($("#staffUrlBox")) $("#staffUrlBox").textContent = info.staff_url || "";
+    if ($("#staffQrImg")) $("#staffQrImg").src = `/api/counter/staff-qr?t=${Date.now()}`;
   }
 
   // ---------- Revenue (Owner) ----------
@@ -489,6 +503,182 @@
     default_printer_other: "",
     dismiss_prompt: true,
   }, true));
+
+  // ---------- Owner Core Features: Remote PC, Health, Dropzone, Clipboard ----------
+  let remWs = null, remRight = false, remKb = false, remDrag = false, remUrl = null;
+
+  function closeOwnerScreen() {
+    if (remWs) { try { remWs.close(); } catch (_) {} remWs = null; }
+    if ($("#remBadge")) $("#remBadge").textContent = "Paused";
+    if ($("#remPauseBtn")) $("#remPauseBtn").textContent = "Resume";
+  }
+
+  function sendOwnerRemote(payload) {
+    if (remWs && remWs.readyState === 1) { remWs.send(JSON.stringify(payload)); return; }
+    api("/api/owner/remote/action", { method: "POST", body: JSON.stringify(payload) }).catch((e) => toast(e.message));
+  }
+
+  function startOwnerScreen() {
+    if (remWs && remWs.readyState <= 1) return;
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    remWs = new WebSocket(`${proto}://${location.host}/ws/owner/screen`);
+    remWs.binaryType = "blob";
+    $("#remBadge").textContent = "Connecting";
+    $("#remPauseBtn").textContent = "Pause";
+    remWs.onopen = () => { $("#remBadge").textContent = "Live"; };
+    remWs.onmessage = (ev) => {
+      if (typeof ev.data === "string") {
+        try {
+          const m = JSON.parse(ev.data);
+          if (m.event === "screen_error") { $("#remOverlay").classList.remove("hidden"); $("#remOverlay").textContent = m.detail; }
+        } catch (_) {}
+        return;
+      }
+      const u = URL.createObjectURL(ev.data);
+      const old = remUrl; remUrl = u;
+      $("#remScreenImg").src = u;
+      $("#remOverlay").classList.add("hidden");
+      if (old) URL.revokeObjectURL(old);
+    };
+    remWs.onclose = () => {
+      $("#remBadge").textContent = "Paused";
+      $("#remPauseBtn").textContent = "Resume";
+      $("#remOverlay").classList.remove("hidden");
+      remWs = null;
+    };
+  }
+
+  async function loadHealth() {
+    if (state.role !== "owner") return;
+    const [t, p] = await Promise.all([api("/api/owner/telemetry"), api("/api/owner/processes")]);
+    $("#hpScore").textContent = `${t.health_score}/100`;
+    $("#hpAlerts").textContent = t.alerts.length ? t.alerts.join(" · ") : "All systems healthy";
+    $("#hpCpu").textContent = `${t.cpu_percent}%`;
+    $("#hpCpuSub").textContent = `${t.cpu_cores} cores${t.cpu_mhz ? ` · ${t.cpu_mhz} MHz` : ""}`;
+    $("#hpRam").textContent = `${t.ram_percent}%`;
+    $("#hpRamSub").textContent = `${t.ram_used_gb} / ${t.ram_total_gb} GB`;
+    $("#hpNet").textContent = `↓${t.net_down_kbps} ↑${t.net_up_kbps} KB/s`;
+    $("#hpDiskSub").textContent = `Disk ${t.disk_percent}% (${t.disk_free_gb} GB free)`;
+    const hrs = Math.floor(t.uptime_seconds / 3600), mins = Math.floor((t.uptime_seconds % 3600) / 60);
+    $("#hpUp").textContent = `Up ${hrs}h ${mins}m${t.battery ? ` · Bat ${t.battery.percent}%` : ""}`;
+
+    const hist = t.history || [];
+    $("#cpuChart").innerHTML = hist.slice(-14).map((h) =>
+      `<div class="bar-col"><span class="bar-val">${Math.round(h.cpu)}%</span><div class="bar" style="height:${Math.max(4, Math.round(h.cpu))}%"></div><span class="bar-lbl">•</span></div>`
+    ).join("");
+
+    $("#procList").innerHTML = (p.processes || []).map((pr) =>
+      `<div class="row-item"><div><strong>${esc(pr.name)}</strong><div class="jmeta">PID ${pr.pid} · RAM ${pr.ram_percent}% · CPU ${pr.cpu_percent}%</div></div><button class="btn btn-danger btn-sm" data-kill="${pr.pid}">End Task</button></div>`
+    ).join("");
+    $("#procList").querySelectorAll("[data-kill]").forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm(`Terminate process PID ${b.dataset.kill}?`)) return;
+      try {
+        const res = await api("/api/owner/processes/kill", { method: "POST", body: JSON.stringify({ pid: Number(b.dataset.kill) }) });
+        toast(res.message); loadHealth();
+      } catch (e) { toast(e.message); }
+    }));
+  }
+
+  async function loadDropzone() {
+    const { files } = await api("/api/owner/dropzone");
+    $("#dzList").innerHTML = (files || []).map((f) =>
+      `<div class="row-item"><div><strong>${esc(f.name)}</strong><div class="jmeta">${Math.max(1, Math.round(f.size / 1024))} KB</div></div><div class="row-btns"><a class="btn btn-sm" href="/api/owner/dropzone/download/${encodeURIComponent(f.name)}" download>↓ Download</a><button class="btn btn-danger btn-sm" data-dzdel="${esc(f.name)}">Shred</button></div></div>`
+    ).join("") || `<div class="empty">No files in Owner Dropzone yet.</div>`;
+    $("#dzList").querySelectorAll("[data-dzdel]").forEach((b) => b.addEventListener("click", async () => {
+      await api(`/api/owner/dropzone/${encodeURIComponent(b.dataset.dzdel)}`, { method: "DELETE" });
+      toast("File shredded."); loadDropzone();
+    }));
+  }
+
+  async function loadClipboard() {
+    const data = await api("/api/owner/clipboard");
+    $("#clBox").value = data.current || "";
+    const peers = data.peers || [];
+    $("#clPeerSel").innerHTML = `<option value="">— Choose nearby LANPulse PC (${peers.length}) —</option>` +
+      peers.map((p) => `<option value="${esc(p.ip)}">${esc(p.name)} (${esc(p.ip)})</option>`).join("");
+    $("#clHistList").innerHTML = (data.history || []).map((h) =>
+      `<div class="row-item"><div><strong>${esc(h.preview)}</strong><div class="jmeta">${esc(h.source)} · ${new Date(h.ts * 1000).toLocaleTimeString()}</div></div><button class="btn btn-sm" data-cluse="${esc(h.text)}">Load</button></div>`
+    ).join("") || `<div class="empty">No clipboard entries yet.</div>`;
+    $("#clHistList").querySelectorAll("[data-cluse]").forEach((b) => b.addEventListener("click", () => { $("#clBox").value = b.dataset.cluse; }));
+  }
+
+  $("#copyStaffUrlBtn").addEventListener("click", async () => {
+    await navigator.clipboard.writeText($("#staffUrlBox").textContent);
+    toast("Staff login URL copied!");
+  });
+  $("#remPauseBtn").addEventListener("click", () => { if (remWs) closeOwnerScreen(); else startOwnerScreen(); });
+  $("#remRightBtn").addEventListener("click", () => { remRight = !remRight; $("#remRightBtn").textContent = remRight ? "Click: Right" : "Click: Left"; });
+  $("#remKbBtn").addEventListener("click", () => { remKb = !remKb; $("#remKbBtn").textContent = remKb ? "⌨ Keys: Live" : "⌨ Keys: Off"; });
+  $("#remShotBtn").addEventListener("click", () => window.open(`/api/owner/remote/screenshot?t=${Date.now()}`, "_blank"));
+  $("#remTypeBtn").addEventListener("click", () => { sendOwnerRemote({ type: "text", text: $("#remTypeInput").value, press_enter: false }); $("#remTypeInput").value = ""; });
+  $("#remEnterBtn").addEventListener("click", () => { sendOwnerRemote({ type: "text", text: $("#remTypeInput").value, press_enter: true }); $("#remTypeInput").value = ""; });
+  $$("[data-rkey]").forEach((b) => b.addEventListener("click", () => sendOwnerRemote({ type: "key", key: b.dataset.rkey })));
+  $$("[data-rhot]").forEach((b) => b.addEventListener("click", () => sendOwnerRemote({ type: "hotkey", hotkey: b.dataset.rhot })));
+  $$("[data-rmed]").forEach((b) => b.addEventListener("click", () => sendOwnerRemote({ type: "media", action: b.dataset.rmed })));
+  $$("[data-rapp]").forEach((b) => b.addEventListener("click", () => sendOwnerRemote({ type: "launch", app: b.dataset.rapp })));
+  $$("[data-rpow]").forEach((b) => b.addEventListener("click", () => {
+    const a = b.dataset.rpow;
+    if ((a === "restart" || a === "shutdown") && !confirm(`Confirm PC ${a}?`)) return;
+    sendOwnerRemote({ type: "power", action: a, confirm: true });
+  }));
+  window.addEventListener("keydown", (e) => {
+    if (!remKb || !$("#tab-remote").classList.contains("active")) return;
+    const tag = (e.target?.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) return;
+    e.preventDefault();
+    sendOwnerRemote({ type: "raw_key", key: e.key, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey });
+  });
+  const remImg = $("#remScreenImg");
+  remImg.addEventListener("pointerdown", (e) => {
+    const r = remImg.getBoundingClientRect();
+    if (!r.width) return;
+    sendOwnerRemote({ type: "click", button: remRight || e.button === 2 ? "right" : "left", nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height });
+  });
+  remImg.addEventListener("wheel", (e) => { e.preventDefault(); sendOwnerRemote({ type: "scroll", dy: e.deltaY > 0 ? -1.5 : 1.5 }); }, { passive: false });
+  remImg.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  const pad = $("#remPad");
+  let px = null, py = null;
+  pad.addEventListener("pointerdown", (e) => { pad.setPointerCapture(e.pointerId); px = e.clientX; py = e.clientY; });
+  pad.addEventListener("pointermove", (e) => {
+    if (px === null) return;
+    sendOwnerRemote({ type: "move_rel", dx: (e.clientX - px) * 1.9, dy: (e.clientY - py) * 1.9 });
+    px = e.clientX; py = e.clientY;
+  });
+  pad.addEventListener("pointerup", () => { px = null; py = null; });
+  $("#remPadL").addEventListener("click", () => sendOwnerRemote({ type: "click", button: "left" }));
+  $("#remPadR").addEventListener("click", () => sendOwnerRemote({ type: "click", button: "right" }));
+  $("#remPadD").addEventListener("click", () => { remDrag = !remDrag; $("#remPadD").textContent = remDrag ? "Drop" : "Drag"; sendOwnerRemote({ type: "mouse_state", button: "left", down: remDrag }); });
+
+  $("#hpRefreshBtn").addEventListener("click", loadHealth);
+  $("#dzRefreshBtn").addEventListener("click", loadDropzone);
+  $("#dzUploadBtn").addEventListener("click", async () => {
+    const inp = $("#dzInput");
+    if (!inp.files.length) return;
+    const fd = new FormData();
+    Array.from(inp.files).forEach((f) => fd.append("files", f));
+    const res = await fetch("/api/owner/dropzone/upload", { method: "POST", body: fd, credentials: "same-origin" });
+    if (res.ok) { inp.value = ""; toast("Uploaded to Owner Dropzone!"); loadDropzone(); }
+  });
+  $("#clPullBtn").addEventListener("click", loadClipboard);
+  $("#clPushBtn").addEventListener("click", async () => {
+    await api("/api/owner/clipboard", { method: "POST", body: JSON.stringify({ text: $("#clBox").value }) });
+    toast("Copied to host PC clipboard!"); loadClipboard();
+  });
+  $("#clClearBtn").addEventListener("click", async () => {
+    await api("/api/owner/clipboard", { method: "DELETE" });
+    $("#clBox").value = ""; toast("Clipboard wiped."); loadClipboard();
+  });
+  $("#clPeerSel").addEventListener("change", () => { if ($("#clPeerSel").value) $("#clPeerIp").value = $("#clPeerSel").value; });
+  $("#clBeamBtn").addEventListener("click", async () => {
+    const ip = $("#clPeerIp").value.trim() || $("#clPeerSel").value;
+    if (!ip) { toast("Select a peer PC or enter its IP!"); return; }
+    try {
+      const res = await api("/api/owner/clipboard/send-peer", { method: "POST", body: JSON.stringify({ target_ip: ip, text: $("#clBox").value }) });
+      toast(res.message);
+    } catch (e) { toast(e.message); }
+  });
 
   $("#pvClose").addEventListener("click", () => $("#previewModal").classList.add("hidden"));
   $("#pvPrev").addEventListener("click", () => { if (state.pvPage > 0) { state.pvPage--; renderPvPage(); } });

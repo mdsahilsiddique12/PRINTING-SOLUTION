@@ -34,8 +34,12 @@
       <nav class="nav">
         <button class="nbtn active" data-tab="orders">🧾 Orders &amp; Queue</button>
         <button class="nbtn" data-tab="printers">🖨 Printers &amp; Routing</button>
-        <button class="nbtn" data-tab="poster">📱 Counter QR Poster</button>
+        <button class="nbtn" data-tab="poster">📱 Customer &amp; Staff QR</button>
         <button class="nbtn owner-only" data-tab="revenue">📊 Revenue &amp; Reports</button>
+        <button class="nbtn owner-only" data-tab="remote">🖥 Remote PC Control</button>
+        <button class="nbtn owner-only" data-tab="health">📈 PC Health &amp; Tasks</button>
+        <button class="nbtn owner-only" data-tab="files">📁 File Dropzone</button>
+        <button class="nbtn owner-only" data-tab="clip">📋 Clipboard &amp; Beam</button>
         <button class="nbtn owner-only" data-tab="settings">⚙ Shop &amp; Pricing</button>
         <button class="nbtn owner-only" data-tab="audit">🛡 Audit Log</button>
       </nav>
@@ -95,20 +99,32 @@
         </div>
       </section>
 
-      <!-- TAB: COUNTER QR POSTER -->
+      <!-- TAB: COUNTER & STAFF QR -->
       <section id="tab-poster" class="tab">
         <div class="card poster-card">
           <img id="kioskQrImg" class="qr-img" src="" alt="Counter QR Code" />
           <div class="poster-info">
             <div class="tag">PERMANENT CUSTOMER COUNTER QR</div>
             <h3>Scan-to-Print Guest Portal</h3>
-            <p class="muted">Customers scan this once to upload PDFs, photos, or camera scans with zero app install. They <strong>never</strong> see your PC desktop, files, or other customers' orders.</p>
+            <p class="muted">Customers scan this once to upload PDFs, photos, or camera scans with zero app install. They <strong>never</strong> see your PC desktop, printers, or other customers' orders.</p>
             <code id="kioskUrlBox" class="url-box">—</code>
             <div class="row-btns">
               <button id="copyQrUrlBtn" class="btn">Copy Link</button>
               <a href="/api/counter/poster" target="_blank" class="btn btn-hot">🖨 Print Counter Poster</a>
               <a href="/kiosk" target="_blank" class="btn">Preview Kiosk ↗</a>
               <button id="rotateQrBtn" class="btn btn-danger owner-only">Rotate QR Secret</button>
+            </div>
+          </div>
+        </div>
+        <div class="card poster-card mt">
+          <img id="staffQrImg" class="qr-img" src="" alt="Staff Login QR Code" />
+          <div class="poster-info">
+            <div class="tag">STAFF QUICK-CONNECT QR (NO URL TYPING)</div>
+            <h3>Staff Counter Sign-In</h3>
+            <p class="muted">Staff members scan this once on their phone or tablet to jump straight to the counter login — enter the <strong>Staff PIN</strong> to approve orders and print. Admin features stay strictly locked.</p>
+            <code id="staffUrlBox" class="url-box">—</code>
+            <div class="row-btns">
+              <button id="copyStaffUrlBtn" class="btn btn-hot">Copy Staff Link</button>
             </div>
           </div>
         </div>
@@ -204,6 +220,121 @@
         <div class="card">
           <div class="card-h"><h3>Security &amp; Operations Audit Log</h3></div>
           <div id="auditList" class="list"></div>
+        </div>
+      </section>
+
+      <!-- TAB: REMOTE PC CONTROL (OWNER ONLY) -->
+      <section id="tab-remote" class="tab">
+        <div class="card">
+          <div class="card-h">
+            <h3>Owner Remote PC Control <span id="remBadge" class="badge">Paused</span></h3>
+            <div class="row-btns">
+              <button id="remPauseBtn" class="btn btn-sm btn-hot">Resume</button>
+              <button id="remRightBtn" class="btn btn-sm">Click: Left</button>
+              <button id="remKbBtn" class="btn btn-sm">⌨ Keys: Off</button>
+              <button id="remShotBtn" class="btn btn-sm">Save Shot</button>
+            </div>
+          </div>
+          <div class="remote-grid">
+            <div class="rem-screen-box">
+              <img id="remScreenImg" alt="Live PC screen" draggable="false" />
+              <div id="remOverlay" class="rem-overlay">Click Resume to view &amp; control host PC</div>
+            </div>
+            <div class="rem-pad-col">
+              <div id="remPad" class="rem-pad">Trackpad · Slide &amp; Tap<small>2-finger scroll</small></div>
+              <div class="row-btns" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+                <button id="remPadL" class="btn btn-sm">Left</button>
+                <button id="remPadD" class="btn btn-sm">Drag</button>
+                <button id="remPadR" class="btn btn-sm">Right</button>
+              </div>
+            </div>
+          </div>
+          <div class="row-btns mt">
+            <input id="remTypeInput" class="input" style="flex:1;min-width:160px" placeholder="Type text or URL straight to PC..." />
+            <button id="remTypeBtn" class="btn btn-sm">Type</button>
+            <button id="remEnterBtn" class="btn btn-hot btn-sm">Type + Enter</button>
+          </div>
+          <div class="row-btns mt" style="gap:6px">
+            <button class="btn btn-sm" data-rkey="escape">Esc</button>
+            <button class="btn btn-sm" data-rkey="backspace">⌫</button>
+            <button class="btn btn-sm" data-rkey="enter">Enter</button>
+            <button class="btn btn-sm" data-rhot="alt_tab">Alt+Tab</button>
+            <button class="btn btn-sm" data-rhot="desktop">Win+D</button>
+            <button class="btn btn-sm" data-rhot="copy">Ctrl+C</button>
+            <button class="btn btn-sm" data-rhot="paste">Ctrl+V</button>
+            <button class="btn btn-sm" data-rmed="play_pause">⏯ Media</button>
+            <button class="btn btn-sm" data-rmed="mute">🔇 Mute</button>
+            <button class="btn btn-sm" data-rmed="vol_down">Vol−</button>
+            <button class="btn btn-sm" data-rmed="vol_up">Vol+</button>
+            <button class="btn btn-sm" data-rpow="lock">🔒 Lock</button>
+            <button class="btn btn-sm" data-rpow="display_off">Screen Off</button>
+            <button class="btn btn-sm btn-danger" data-rpow="restart">Restart</button>
+            <button class="btn btn-sm btn-danger" data-rpow="shutdown">Shutdown</button>
+          </div>
+          <div class="row-btns mt" style="gap:6px">
+            <span class="muted">Quick Launch:</span>
+            <button class="btn btn-sm" data-rapp="explorer">Explorer</button>
+            <button class="btn btn-sm" data-rapp="notepad">Notepad</button>
+            <button class="btn btn-sm" data-rapp="calculator">Calculator</button>
+            <button class="btn btn-sm" data-rapp="taskmgr">Task Mgr</button>
+            <button class="btn btn-sm" data-rapp="terminal">Terminal</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: PC HEALTH & PERFORMANCE (OWNER ONLY) -->
+      <section id="tab-health" class="tab">
+        <div class="kpi-grid">
+          <div class="kpi"><span>PC Health Score</span><strong id="hpScore">—</strong><small id="hpAlerts">All normal</small></div>
+          <div class="kpi"><span>CPU Load</span><strong id="hpCpu">—</strong><small id="hpCpuSub">—</small></div>
+          <div class="kpi"><span>RAM Usage</span><strong id="hpRam">—</strong><small id="hpRamSub">—</small></div>
+          <div class="kpi"><span>Network / Disk</span><strong id="hpNet">—</strong><small id="hpDiskSub">—</small></div>
+        </div>
+        <div class="card mt">
+          <div class="card-h"><h3>Live CPU History</h3><span id="hpUp" class="badge">—</span></div>
+          <div id="cpuChart" class="chart"></div>
+        </div>
+        <div class="card mt">
+          <div class="card-h"><h3>Remote Task Manager (Top Processes)</h3><button id="hpRefreshBtn" class="btn btn-sm">↻ Refresh</button></div>
+          <div id="procList" class="list"></div>
+        </div>
+      </section>
+
+      <!-- TAB: FILE DROPZONE (OWNER ONLY) -->
+      <section id="tab-files" class="tab">
+        <div class="card">
+          <div class="card-h"><h3>Owner Bidirectional File Dropzone</h3><button id="dzRefreshBtn" class="btn btn-sm">↻ Refresh</button></div>
+          <p class="muted" style="margin-top:-6px">Send files at full Wi-Fi speed without compression. Completely private to Owner.</p>
+          <div class="row-btns">
+            <input type="file" id="dzInput" multiple class="input" style="flex:1" />
+            <button id="dzUploadBtn" class="btn btn-hot">Upload to PC</button>
+          </div>
+          <div id="dzList" class="list mt"></div>
+        </div>
+      </section>
+
+      <!-- TAB: CLIPBOARD & CROSS-PC BEAM (OWNER ONLY) -->
+      <section id="tab-clip" class="tab">
+        <div class="grid2">
+          <div class="card">
+            <div class="card-h"><h3>Host PC Clipboard</h3><button id="clPullBtn" class="btn btn-sm">↻ Pull</button></div>
+            <textarea id="clBox" class="input" rows="5" placeholder="Paste or type text here..."></textarea>
+            <div class="row-btns mt">
+              <button id="clPushBtn" class="btn btn-hot">Copy to Host PC</button>
+              <button id="clClearBtn" class="btn btn-danger">Wipe</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h3>Beam Clipboard to ANY Computer</h3></div>
+            <p class="muted" style="margin-top:-6px">Transfer the text on the left directly to another LANPulse PC on your Wi-Fi.</p>
+            <div class="field"><label>Select Discovered Peer PC</label><select id="clPeerSel" class="select"></select></div>
+            <div class="field"><label>Or Enter Target PC IP Address</label><input id="clPeerIp" class="input" placeholder="e.g. 192.168.1.12" /></div>
+            <button id="clBeamBtn" class="btn btn-hot btn-block">⚡ Transfer Clipboard to PC</button>
+          </div>
+        </div>
+        <div class="card mt">
+          <div class="card-h"><h3>Session Clipboard History (RAM Only)</h3></div>
+          <div id="clHistList" class="list"></div>
         </div>
       </section>
     </main>

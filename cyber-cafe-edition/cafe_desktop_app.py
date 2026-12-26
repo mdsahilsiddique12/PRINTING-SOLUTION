@@ -233,6 +233,7 @@ class CafeDesktopWindow(QMainWindow):
         self.setMinimumSize(680, 560)
         self.setStyleSheet(STYLESHEET)
 
+        self.qr_mode = "customer"  # customer | staff
         self.controller = cafe_server.EmbeddedCafeController(
             callbacks={
                 "new_job": lambda _: self.sig_refresh.emit(),
@@ -352,14 +353,24 @@ class CafeDesktopWindow(QMainWindow):
         info = QVBoxLayout()
         info.setSpacing(9)
         info.addStretch()
-        it = QLabel("Customer Counter QR Code")
-        it.setFont(QFont("Segoe UI", 15, QFont.Bold))
-        info.addWidget(it)
+        it_row = QHBoxLayout()
+        self.btn_qr_cust = QPushButton("📱 Customer QR")
+        self.btn_qr_cust.setObjectName("hotBtn")
+        self.btn_qr_cust.clicked.connect(lambda: self._switch_qr_mode("customer"))
+        self.btn_qr_staff = QPushButton("👥 Staff Login QR")
+        self.btn_qr_staff.clicked.connect(lambda: self._switch_qr_mode("staff"))
+        it_row.addWidget(self.btn_qr_cust)
+        it_row.addWidget(self.btn_qr_staff)
+        info.addLayout(it_row)
 
-        ih = QLabel("Customers scan this with any phone camera to send documents & camera scans. Zero app install, and zero access to your PC or printers.")
-        ih.setObjectName("muted")
-        ih.setWordWrap(True)
-        info.addWidget(ih)
+        self.qr_title_lbl = QLabel("Customer Counter QR Code")
+        self.qr_title_lbl.setFont(QFont("Segoe UI", 14, QFont.Bold))
+        info.addWidget(self.qr_title_lbl)
+
+        self.qr_hint_lbl = QLabel("Customers scan this with any phone camera to send documents & camera scans. Zero app install, and zero access to your PC or printers.")
+        self.qr_hint_lbl.setObjectName("muted")
+        self.qr_hint_lbl.setWordWrap(True)
+        info.addWidget(self.qr_hint_lbl)
 
         self.kiosk_url_lbl = QLabel("—")
         self.kiosk_url_lbl.setObjectName("urlText")
@@ -371,20 +382,23 @@ class CafeDesktopWindow(QMainWindow):
         info.addWidget(self.admin_url_lbl)
 
         row1 = QHBoxLayout()
-        b_copy = QPushButton("📋 Copy Kiosk Link")
-        b_copy.clicked.connect(lambda: QApplication.clipboard().setText(self.controller.kiosk_url()))
+        self.b_copy_active = QPushButton("📋 Copy Shown Link")
+        self.b_copy_active.clicked.connect(self._copy_active_url)
         b_poster = QPushButton("🖨 Print Counter Poster")
         b_poster.clicked.connect(lambda: webbrowser.open(self.controller.poster_url()))
-        row1.addWidget(b_copy)
+        row1.addWidget(self.b_copy_active)
         row1.addWidget(b_poster)
         info.addLayout(row1)
 
         row2 = QHBoxLayout()
-        b_kiosk = QPushButton("📱 Preview Customer Kiosk")
+        b_kiosk = QPushButton("📱 Preview Kiosk")
         b_kiosk.clicked.connect(lambda: webbrowser.open(self.controller.kiosk_url()))
+        b_staff = QPushButton("👥 Copy Staff URL")
+        b_staff.clicked.connect(lambda: QApplication.clipboard().setText(self.controller.staff_url()))
         b_rot = QPushButton("↻ Rotate QR")
         b_rot.clicked.connect(self._rotate_qr)
         row2.addWidget(b_kiosk)
+        row2.addWidget(b_staff)
         row2.addWidget(b_rot)
         info.addLayout(row2)
         info.addStretch()
@@ -474,6 +488,21 @@ class CafeDesktopWindow(QMainWindow):
             self.controller.rotate_kiosk_qr()
             self.refresh_state()
 
+    def _switch_qr_mode(self, mode: str) -> None:
+        self.qr_mode = mode
+        self.btn_qr_cust.setObjectName("hotBtn" if mode == "customer" else "")
+        self.btn_qr_staff.setObjectName("hotBtn" if mode == "staff" else "")
+        for b in (self.btn_qr_cust, self.btn_qr_staff):
+            b.style().unpolish(b)
+            b.style().polish(b)
+        self.refresh_state()
+
+    def _copy_active_url(self) -> None:
+        if not self.controller.running:
+            return
+        url = self.controller.staff_url() if self.qr_mode == "staff" else self.controller.kiosk_url()
+        QApplication.clipboard().setText(url)
+
     def refresh_state(self) -> None:
         self.pending_lbl.setText(str(self.controller.pending_count()))
         if not self.controller.running:
@@ -482,10 +511,18 @@ class CafeDesktopWindow(QMainWindow):
             return
         self._set_ui_running(True)
         self.stack.setCurrentIndex(1)
-        self.kiosk_url_lbl.setText(self.controller.kiosk_url())
-        self.admin_url_lbl.setText(f"Staff / Remote Admin URL: {self.controller.admin_url()}")
+        if self.qr_mode == "staff":
+            target_url = self.controller.staff_url()
+            self.qr_title_lbl.setText("Staff Quick-Connect QR Code")
+            self.qr_hint_lbl.setText("Staff scan this once to open the counter login directly (no typing long URLs!). Enter the Staff PIN to approve & print orders.")
+        else:
+            target_url = self.controller.kiosk_url()
+            self.qr_title_lbl.setText("Customer Counter QR Code")
+            self.qr_hint_lbl.setText("Customers scan this with any phone camera to send documents & camera scans. Zero app install, and zero access to your PC or printers.")
+        self.kiosk_url_lbl.setText(target_url)
+        self.admin_url_lbl.setText(f"Owner / Admin URL: {self.controller.admin_url()}")
         try:
-            qr = self.controller.qr_png_pil()
+            qr = self.controller.qr_png_pil(target_url)
             pix = pil_to_pixmap(qr).scaled(226, 226, Qt.KeepAspectRatio, Qt.SmoothTransformation)
             self.qr_lbl.setPixmap(pix)
         except Exception as e:
