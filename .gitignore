@@ -1,0 +1,27 @@
+# Local secrets, PIN config & private TLS certificates (NEVER commit!)
+config.json
+certs/
+*.key
+*.crt
+*.pem
+
+# Ephemeral uploads & print queue data
+data/dropzone/*
+data/temp_print/*
+!data/dropzone/.gitkeep
+!data/temp_print/.gitkeep
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

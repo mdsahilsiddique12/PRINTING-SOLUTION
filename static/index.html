@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#06b6d4" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>LANPulse — Local Print & PC Hub</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="ambient-bg"></div>
+
+  <!-- ============================================================
+       PIN Lock Screen
+       ============================================================ -->
+  <div id="lockScreen" class="lock-screen hidden">
+    <div id="lockCard" class="lock-card">
+      <div class="brand-orb">
+        <svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+      </div>
+      <h1 class="lock-title">LANPulse</h1>
+      <p class="lock-sub" id="lockSubtitle">Enter your PIN to connect locally</p>
+
+      <div id="pinDots" class="pin-dots"></div>
+      <div id="pinError" class="pin-error"></div>
+
+      <div class="keypad" id="keypad">
+        <button class="key-btn" data-key="1">1</button>
+        <button class="key-btn" data-key="2">2</button>
+        <button class="key-btn" data-key="3">3</button>
+        <button class="key-btn" data-key="4">4</button>
+        <button class="key-btn" data-key="5">5</button>
+        <button class="key-btn" data-key="6">6</button>
+        <button class="key-btn" data-key="7">7</button>
+        <button class="key-btn" data-key="8">8</button>
+        <button class="key-btn" data-key="9">9</button>
+        <button class="key-btn key-action" data-key="clear">Clear</button>
+        <button class="key-btn" data-key="0">0</button>
+        <button class="key-btn key-action" data-key="back">⌫</button>
+      </div>
+
+      <button id="pinSubmitBtn" class="btn btn-primary btn-block btn-lg mt-12">Unlock Hub</button>
+
+      <div class="lock-footer">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span id="lockFooterText">100% Local Wi-Fi • Zero Cloud</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       Main App Shell
+       ============================================================ -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar">
+      <div class="brand-row">
+        <div class="brand-logo">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        </div>
+        <div>
+          <div class="brand-name">LANPulse</div>
+          <div class="brand-tag">Local Hub</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-btn active" data-tab="home">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+          Home
+        </button>
+        <button class="nav-btn" data-tab="print">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          Print Studio
+        </button>
+        <button class="nav-btn" data-tab="remote">
+          <svg class="ic" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          Remote PC
+        </button>
+        <button class="nav-btn" data-tab="files">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          File Dropzone
+        </button>
+        <button class="nav-btn" data-tab="clip">
+          <svg class="ic" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+          Clipboard
+        </button>
+        <button class="nav-btn" data-tab="settings">
+          <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Security & Settings
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="conn-pill">
+          <span id="wsDotSide" class="pulse-dot offline"></span>
+          <span id="wsLabelSide" class="mono">Connecting...</span>
+        </div>
+        <button id="logoutBtnSide" class="btn btn-sm btn-block">Lock / Sign Out</button>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="mobile-logo">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          </div>
+          <h2 id="pageHeading" class="page-heading">Quick Hub</h2>
+          <span id="wsBadgeTop" class="badge badge-info">
+            <span id="wsDotTop" class="pulse-dot offline"></span>
+            <span id="wsTextTop">LAN</span>
+          </span>
+        </div>
+        <div class="topbar-right">
+          <button id="themeToggle" class="icon-btn" title="Toggle Dark/Light Theme">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </button>
+          <button id="settingsIconBtn" class="icon-btn" title="Security & Settings">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- ===================== VIEW: HOME ===================== -->
+        <section id="view-home" class="view active">
+          <div class="hero-banner">
+            <div>
+              <h1 id="heroTitle" class="hero-title">Connected to Your PC</h1>
+              <p id="heroSub" class="hero-sub">100% local Wi-Fi • Fast silent print, zero-compression files & live PC remote</p>
+            </div>
+            <button id="copyUrlChip" class="url-chip" title="Tap to copy LAN URL">
+              <svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span id="heroUrlText">Loading...</span>
+            </button>
+          </div>
+
+          <div class="quick-grid">
+            <button class="action-tile" data-goto="print">
+              <div class="tile-icon tile-cyan">
+                <svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              </div>
+              <div>
+                <span class="tile-label">Silent Print</span>
+                <span class="tile-desc">PDF, DOCX, images & auto-wipe</span>
+              </div>
+            </button>
+
+            <button class="action-tile" data-goto="remote" data-sub="screen">
+              <div class="tile-icon tile-violet">
+                <svg class="ic ic-lg" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+              </div>
+              <div>
+                <span class="tile-label">Live Screen</span>
+                <span class="tile-desc">See & tap your PC remotely</span>
+              </div>
+            </button>
+
+            <button class="action-tile" data-goto="remote" data-sub="trackpad">
+              <div class="tile-icon tile-emerald">
+                <svg class="ic ic-lg" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 15h16M12 15v5"/></svg>
+              </div>
+              <div>
+                <span class="tile-label">Trackpad & Keys</span>
+                <span class="tile-desc">Smooth mouse & keyboard</span>
+              </div>
+            </button>
+
+            <button class="action-tile" data-goto="files">
+              <div class="tile-icon tile-amber">
+                <svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              </div>
+              <div>
+                <span class="tile-label">File Dropzone</span>
+                <span class="tile-desc" id="homeDropCount">Fast LAN file transfers</span>
+              </div>
+            </button>
+
+            <button class="action-tile" data-goto="clip">
+              <div class="tile-icon tile-slate">
+                <svg class="ic ic-lg" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+              </div>
+              <div>
+                <span class="tile-label">Clipboard Sync</span>
+                <span class="tile-desc">Instant 2-way text & links</span>
+              </div>
+            </button>
+
+            <button class="action-tile" id="quickLockPcBtn">
+              <div class="tile-icon tile-rose">
+                <svg class="ic ic-lg" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </div>
+              <div>
+                <span class="tile-label">Lock PC Now</span>
+                <span class="tile-desc">One-tap screen lock</span>
+              </div>
+            </button>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">Live PC Telemetry</h3>
+                <span id="uptimeBadge" class="badge">Uptime —</span>
+              </div>
+              <div class="meter-grid">
+                <div class="meter-box">
+                  <div class="meter-top"><span>CPU</span><span id="telCpu" class="meter-val">0%</span></div>
+                  <div class="meter-bar"><div id="telCpuBar" class="meter-fill" style="width:0%"></div></div>
+                </div>
+                <div class="meter-box">
+                  <div class="meter-top"><span>RAM</span><span id="telRam" class="meter-val">0%</span></div>
+                  <div class="meter-bar"><div id="telRamBar" class="meter-fill ok" style="width:0%"></div></div>
+                </div>
+                <div class="meter-box">
+                  <div class="meter-top"><span>Disk</span><span id="telDisk" class="meter-val">0%</span></div>
+                  <div class="meter-bar"><div id="telDiskBar" class="meter-fill" style="width:0%"></div></div>
+                </div>
+                <div class="meter-box">
+                  <div class="meter-top"><span id="telBatLabel">Battery</span><span id="telBat" class="meter-val">—</span></div>
+                  <div class="meter-bar"><div id="telBatBar" class="meter-fill ok" style="width:0%"></div></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">Printers & Quick Media</h3>
+                <span id="homePrinterHealth" class="badge badge-ok">Ready</span>
+              </div>
+              <div id="homePrinterSummary" class="list-item mb-12">
+                <div class="list-info">
+                  <div class="list-name">Detecting printers...</div>
+                  <div class="list-meta">Checking Windows Print Spooler</div>
+                </div>
+              </div>
+              <div class="row-wrap">
+                <button class="btn btn-sm" data-media="prev">⏮ Prev</button>
+                <button class="btn btn-sm btn-primary" data-media="play_pause">⏯ Play/Pause</button>
+                <button class="btn btn-sm" data-media="next">Next ⏭</button>
+                <button class="btn btn-sm" data-media="mute">🔇 Mute</button>
+                <button class="btn btn-sm" data-media="vol_down">−</button>
+                <button class="btn btn-sm" data-media="vol_up">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card mt-16">
+            <div class="card-header">
+              <h3 class="card-title">Recent Print Activity</h3>
+              <button class="btn btn-sm" data-goto="print">Open Print Studio →</button>
+            </div>
+            <div id="homeRecentPrints" class="item-list">
+              <div class="empty-state">No print jobs yet in this session.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== VIEW: PRINT STUDIO ===================== -->
+        <section id="view-print" class="view">
+          <div class="card mb-12">
+            <div id="printDropzone" class="dropzone" tabindex="0">
+              <input id="printFileInput" type="file" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.bmp,.webp,.txt,.docx" />
+              <div class="drop-icon">
+                <svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+              </div>
+              <h3 class="drop-title">Tap to Choose Document or Drag & Drop</h3>
+              <p class="drop-sub">Safe formats: PDF, DOCX, JPG, PNG, BMP, WEBP, TXT • Sandboxed & auto-wiped</p>
+            </div>
+          </div>
+
+          <div id="printStudioCard" class="print-layout">
+            <!-- Left: Live Preview -->
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">Preview</h3>
+                <button id="clearStagedBtn" class="btn btn-sm btn-danger hidden">Remove</button>
+              </div>
+              <div id="printPreviewBox" class="preview-box">
+                <div class="empty-state">
+                  <svg class="ic ic-lg" style="opacity:.5;margin-bottom:6px" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+                  <div>Select a document above to preview before printing</div>
+                </div>
+              </div>
+              <div id="stagedMeta" class="hidden mt-12">
+                <div class="list-name" id="stagedFileName">—</div>
+                <div class="list-meta" id="stagedFileInfo">—</div>
+              </div>
+              <div id="previewPager" class="preview-pager hidden" style="justify-content:center">
+                <button id="prevPageBtn" class="btn btn-sm">← Prev</button>
+                <span id="pageIndicator" class="badge">1 / 1</span>
+                <button id="nextPageBtn" class="btn btn-sm">Next →</button>
+              </div>
+            </div>
+
+            <!-- Right: Presets & Submit -->
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">Print Presets</h3>
+                <span id="engineBadge" class="badge badge-info">Native GDI</span>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="printerSelect">
+                  <span>Target Printer</span>
+                  <button id="refreshPrintersBtn" class="chip" type="button">↻ Refresh</button>
+                </label>
+                <select id="printerSelect" class="select"></select>
+                <div id="printerHint" class="list-meta mt-12" style="margin-top:6px"></div>
+              </div>
+
+              <div class="form-group">
+                <span class="form-label">Color Mode</span>
+                <div class="segmented" id="colorToggle">
+                  <button type="button" class="seg-btn active" data-val="color">🎨 Color</button>
+                  <button type="button" class="seg-btn" data-val="bw">⚫ Black & White</button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <span class="form-label">Copies</span>
+                <div class="stepper">
+                  <button type="button" id="copiesMinus">−</button>
+                  <span id="copiesVal" class="stepper-val">1</span>
+                  <button type="button" id="copiesPlus">+</button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="pageRangeInput">Page Range (optional)</label>
+                <input id="pageRangeInput" class="input" placeholder="e.g. 1-3, 5 (blank = all pages)" />
+                <div class="chip-row">
+                  <button type="button" class="chip" data-range="">All</button>
+                  <button type="button" class="chip" data-range="1">Page 1</button>
+                  <button type="button" class="chip" data-range="1-2">Pages 1–2</button>
+                  <button type="button" class="chip" data-range="1-3">Pages 1–3</button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <span class="form-label">Orientation</span>
+                <div class="segmented" id="orientToggle">
+                  <button type="button" class="seg-btn active" data-val="auto">Auto</button>
+                  <button type="button" class="seg-btn" data-val="portrait">Portrait</button>
+                  <button type="button" class="seg-btn" data-val="landscape">Landscape</button>
+                </div>
+              </div>
+
+              <div class="toggle-row mb-12">
+                <div>
+                  <div class="list-name">Fit to Page</div>
+                  <div class="list-meta">Scale cleanly to printer margins</div>
+                </div>
+                <label class="switch"><input id="fitToPageChk" type="checkbox" checked /><span class="slider"></span></label>
+              </div>
+
+              <div class="toggle-row mb-12">
+                <div>
+                  <div class="list-name">Auto-Delete After Print</div>
+                  <div class="list-meta">Zero-fill & wipe sensitive temp file</div>
+                </div>
+                <label class="switch"><input id="autoDeleteChk" type="checkbox" checked /><span class="slider"></span></label>
+              </div>
+
+              <button id="printNowBtn" class="btn btn-primary btn-block btn-lg" disabled>
+                <svg class="ic" viewBox="0 0 24 24"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                PRINT NOW
+              </button>
+            </div>
+          </div>
+
+          <div class="two-col mt-16">
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">Windows Print Queue</h3>
+                <button id="wipeTempBtn" class="btn btn-sm btn-danger">Shred Temp</button>
+              </div>
+              <div id="spoolerList" class="item-list">
+                <div class="empty-state">Spooler queue is empty.</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">Session History</h3>
+                <button id="clearHistoryBtn" class="btn btn-sm">Clear Log</button>
+              </div>
+              <div id="printHistoryList" class="item-list">
+                <div class="empty-state">No jobs printed yet.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== VIEW: REMOTE PC ===================== -->
+        <section id="view-remote" class="view">
+          <div class="card mb-12" style="padding:8px">
+            <div class="segmented" id="remoteSubNav">
+              <button class="seg-btn active" data-rsub="screen">🖥 Live Screen</button>
+              <button class="seg-btn" data-rsub="trackpad">🖱 Trackpad & Keys</button>
+              <button class="seg-btn" data-rsub="power">⚡ Media & Power</button>
+            </div>
+          </div>
+
+          <!-- Sub-view: Live Screen -->
+          <div id="rsub-screen">
+            <div class="card">
+              <div class="card-header" style="flex-wrap:wrap">
+                <h3 class="card-title">
+                  Live PC Screen
+                  <span id="streamStatusBadge" class="badge">Paused</span>
+                </h3>
+                <div class="row-wrap">
+                  <select id="streamQualitySelect" class="select" style="width:auto;padding:7px 10px;font-size:0.82rem">
+                    <option value="smooth">Fast (8 FPS • 800px)</option>
+                    <option value="balanced" selected>Balanced (6 FPS • 1024px)</option>
+                    <option value="sharp">Sharp (4 FPS • 1440px)</option>
+                  </select>
+                  <button id="toggleRightClickBtn" class="btn btn-sm">Click: Left</button>
+                  <button id="toggleKbCaptureBtn" class="btn btn-sm" title="Forward your laptop keyboard directly to the remote PC">⌨ Keys: Off</button>
+                  <button id="streamPauseBtn" class="btn btn-sm btn-primary">Pause</button>
+                  <button id="streamSnapBtn" class="btn btn-sm">Save Shot</button>
+                  <button id="streamFullBtn" class="btn btn-sm">Fullscreen</button>
+                </div>
+              </div>
+
+              <div id="screenFrame" class="screen-frame">
+                <img id="screenImg" alt="Live PC screen" draggable="false" />
+                <div id="screenOverlay" class="screen-overlay">
+                  <div>Connecting to PC display...</div>
+                </div>
+              </div>
+
+              <div class="row-wrap mt-12">
+                <input id="screenTypeInput" class="input" style="flex:1;min-width:160px" placeholder="Type text straight to PC..." />
+                <button id="screenTypeSendBtn" class="btn btn-primary btn-sm">Send</button>
+                <button id="screenTypeEnterBtn" class="btn btn-sm">Send ↵</button>
+              </div>
+              <div class="chip-row mt-12">
+                <button class="chip" data-key="escape">Esc</button>
+                <button class="chip" data-key="backspace">⌫</button>
+                <button class="chip" data-key="enter">Enter</button>
+                <button class="chip" data-key="space">Space</button>
+                <button class="chip" data-hotkey="alt_tab">Alt+Tab</button>
+                <button class="chip" data-hotkey="desktop">Win+D</button>
+                <button class="chip" data-hotkey="copy">Ctrl+C</button>
+                <button class="chip" data-hotkey="paste">Ctrl+V</button>
+                <button class="chip" data-hotkey="undo">Ctrl+Z</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-view: Trackpad & Keyboard -->
+          <div id="rsub-trackpad" class="hidden">
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">Precision Trackpad</h3>
+                <div class="row-wrap" style="font-size:0.78rem;color:var(--text-dim)">
+                  <span>Speed</span>
+                  <input id="tpSpeed" type="range" min="0.8" max="3.5" step="0.1" value="1.8" style="width:90px" />
+                </div>
+              </div>
+
+              <div class="touchpad-wrap">
+                <div id="touchpadSurface" class="touchpad-surface">
+                  <svg class="ic ic-lg" style="opacity:.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>
+                  <span>Slide to move • Tap to click</span>
+                  <span style="font-size:0.75rem;opacity:.7">Two-finger slide to scroll</span>
+                </div>
+                <div id="scrollStrip" class="scroll-strip" title="Slide to scroll">
+                  <span>▲</span>
+                  <span>S<br/>C<br/>R<br/>O<br/>L<br/>L</span>
+                  <span>▼</span>
+                </div>
+              </div>
+
+              <div class="mouse-btns">
+                <button id="tpLeftBtn" class="mouse-btn">Left Click</button>
+                <button id="tpDragBtn" class="mouse-btn">Drag</button>
+                <button id="tpRightBtn" class="mouse-btn">Right Click</button>
+              </div>
+            </div>
+
+            <div class="card mt-16">
+              <div class="card-header">
+                <h3 class="card-title">Remote Keyboard & Shortcuts</h3>
+              </div>
+              <div class="row-wrap mb-12">
+                <input id="kbInput" class="input" style="flex:1;min-width:160px" placeholder="Type message or URL for your PC..." />
+                <button id="kbSendBtn" class="btn btn-primary btn-sm">Type</button>
+                <button id="kbEnterBtn" class="btn btn-emerald btn-sm">Type + Enter</button>
+              </div>
+
+              <div class="hotkey-grid">
+                <button class="hk-btn" data-key="escape">Esc</button>
+                <button class="hk-btn" data-key="tab">Tab</button>
+                <button class="hk-btn" data-key="backspace">Backspace</button>
+                <button class="hk-btn" data-key="enter">Enter</button>
+                <button class="hk-btn" data-key="space">Space</button>
+                <button class="hk-btn" data-key="up">▲ Up</button>
+                <button class="hk-btn" data-key="down">▼ Down</button>
+                <button class="hk-btn" data-key="left">◀ Left</button>
+                <button class="hk-btn" data-key="right">Right ▶</button>
+                <button class="hk-btn" data-hotkey="copy">Ctrl + C</button>
+                <button class="hk-btn" data-hotkey="paste">Ctrl + V</button>
+                <button class="hk-btn" data-hotkey="cut">Ctrl + X</button>
+                <button class="hk-btn" data-hotkey="undo">Ctrl + Z</button>
+                <button class="hk-btn" data-hotkey="select_all">Ctrl + A</button>
+                <button class="hk-btn" data-hotkey="save">Ctrl + S</button>
+                <button class="hk-btn" data-hotkey="new_tab">New Tab</button>
+                <button class="hk-btn" data-hotkey="close_tab">Close Tab</button>
+                <button class="hk-btn" data-hotkey="alt_tab">Alt + Tab</button>
+                <button class="hk-btn" data-hotkey="desktop">Desktop</button>
+                <button class="hk-btn" data-hotkey="task_manager">Task Mgr</button>
+                <button class="hk-btn" data-key="f5">Refresh F5</button>
+                <button class="hk-btn" data-key="f11">Full F11</button>
+                <button class="hk-btn" data-hotkey="zoom_in">Zoom +</button>
+                <button class="hk-btn" data-hotkey="zoom_out">Zoom −</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-view: Media, Power & Apps -->
+          <div id="rsub-power" class="hidden">
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">Media & Master Volume</h3>
+              </div>
+              <div class="media-deck">
+                <button class="media-circle" data-media="prev" title="Previous">
+                  <svg class="ic" viewBox="0 0 24 24"><path d="M19 20L9 12l10-8v16zM5 19V5"/></svg>
+                </button>
+                <button class="media-circle main" data-media="play_pause" title="Play / Pause">
+                  <svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M6 4l12 8-12 8V4z"/></svg>
+                </button>
+                <button class="media-circle" data-media="next" title="Next">
+                  <svg class="ic" viewBox="0 0 24 24"><path d="M5 4l10 8-10 8V4zM19 5v14"/></svg>
+                </button>
+              </div>
+              <div class="vol-row">
+                <button class="btn btn-sm" data-media="mute">🔇 Mute</button>
+                <button class="btn btn-sm" data-media="vol_down">−</button>
+                <input id="volumeSlider" class="range-slider" type="range" min="0" max="100" value="50" />
+                <button class="btn btn-sm" data-media="vol_up">+</button>
+                <span id="volumeVal" class="badge">50%</span>
+              </div>
+            </div>
+
+            <div class="card mt-16">
+              <div class="card-header">
+                <h3 class="card-title">System Power Controls</h3>
+              </div>
+              <div class="power-grid">
+                <button class="power-btn" data-power="lock">
+                  <svg class="ic ic-lg" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  Lock PC
+                </button>
+                <button class="power-btn" data-power="display_off">
+                  <svg class="ic ic-lg" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M4 21l16-18"/></svg>
+                  Screen Off
+                </button>
+                <button class="power-btn warn" data-power="sleep" data-confirm="true">
+                  <svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                  Sleep
+                </button>
+                <button class="power-btn warn" data-power="restart" data-confirm="true">
+                  <svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                  Restart
+                </button>
+                <button class="power-btn danger" data-power="shutdown" data-confirm="true">
+                  <svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10"/></svg>
+                  Shutdown
+                </button>
+              </div>
+            </div>
+
+            <div class="card mt-16">
+              <div class="card-header">
+                <h3 class="card-title">Quick Launch Apps on PC</h3>
+              </div>
+              <div class="power-grid">
+                <button class="power-btn" data-launch="explorer">📁 Explorer</button>
+                <button class="power-btn" data-launch="notepad">📝 Notepad</button>
+                <button class="power-btn" data-launch="calculator">🧮 Calculator</button>
+                <button class="power-btn" data-launch="taskmgr">📊 Task Mgr</button>
+                <button class="power-btn" data-launch="terminal">💻 Terminal</button>
+                <button class="power-btn" data-launch="settings">⚙ Settings</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== VIEW: FILE DROPZONE ===================== -->
+        <section id="view-files" class="view">
+          <div class="card mb-12">
+            <div id="fileDropzone" class="dropzone" tabindex="0">
+              <input id="fileDropInput" type="file" class="hidden" multiple />
+              <div class="drop-icon" style="background:var(--grad-amber)">
+                <svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+              </div>
+              <h3 class="drop-title">Bidirectional Zero-Compression Dropzone</h3>
+              <p class="drop-sub">Tap to upload multiple files or drag & drop • Full local Wi-Fi speed</p>
+            </div>
+            <div id="uploadProgressWrap" class="progress-wrap hidden">
+              <div id="uploadProgressBar" class="progress-bar"></div>
+            </div>
+            <div id="uploadProgressText" class="list-meta hidden" style="margin-top:6px"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Shared Local Files <span id="dropzoneCountBadge" class="badge">0</span></h3>
+              <button id="refreshFilesBtn" class="btn btn-sm">↻ Refresh</button>
+            </div>
+            <div id="dropzoneList" class="item-list">
+              <div class="empty-state">No shared files yet. Drop anything above or into the <code>data/dropzone</code> folder on your PC!</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== VIEW: CLIPBOARD ===================== -->
+        <section id="view-clip" class="view">
+          <div class="two-col">
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">Send to PC Clipboard</h3>
+                <span class="badge badge-info">Instant Sync</span>
+              </div>
+              <textarea id="clipSendText" class="textarea" placeholder="Paste text, links, OTPs, or code here to copy onto your laptop instantly..."></textarea>
+              <div class="row-wrap mt-12">
+                <button id="clipPushBtn" class="btn btn-primary" style="flex:1">Copy to PC Clipboard</button>
+                <button id="clipPasteLocalBtn" class="btn">Paste Here</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">Live PC Clipboard</h3>
+                <button id="clipPullBtn" class="btn btn-sm">↻ Pull Now</button>
+              </div>
+              <div id="clipCurrentBox" class="clip-current">(Empty)</div>
+              <div class="row-wrap mt-12">
+                <button id="clipCopyPhoneBtn" class="btn btn-emerald" style="flex:1">Copy to Phone</button>
+                <button id="clipClearBtn" class="btn btn-danger">Clear & Wipe</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card mt-16">
+            <div class="card-header">
+              <h3 class="card-title">Recent Session Clipboard (RAM Only)</h3>
+            </div>
+            <div id="clipHistoryList" class="item-list">
+              <div class="empty-state">Copied snippets appear here temporarily and are never saved to disk.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== VIEW: SETTINGS & SECURITY ===================== -->
+        <section id="view-settings" class="view">
+          <div class="two-col">
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">Security & Privacy Lockdown</h3>
+                <span id="httpsStatusBadge" class="badge">HTTP LAN</span>
+              </div>
+
+              <div class="toggle-row mb-12">
+                <div>
+                  <div class="list-name">Require PIN Login</div>
+                  <div class="list-meta">Block unauthorized devices on Wi-Fi</div>
+                </div>
+                <label class="switch"><input id="setAuthEnabled" type="checkbox" /><span class="slider"></span></label>
+              </div>
+
+              <div class="toggle-row mb-12">
+                <div>
+                  <div class="list-name">Strict Device IP Allowlist</div>
+                  <div class="list-meta">Only accept listed IPs (host PC always allowed)</div>
+                </div>
+                <label class="switch"><input id="setIpFilter" type="checkbox" /><span class="slider"></span></label>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">
+                  <span>Allowed Device IPs / Subnets</span>
+                  <button id="addMyIpBtn" type="button" class="chip">+ Lock to My IP</button>
+                </label>
+                <textarea id="setAllowedIps" class="textarea" style="min-height:68px" placeholder="One IP per line, e.g. 192.168.1.55"></textarea>
+              </div>
+
+              <div class="toggle-row mb-12">
+                <div>
+                  <div class="list-name">Allow Remote PC Control</div>
+                  <div class="list-meta">Screen view, mouse, keyboard, media & power</div>
+                </div>
+                <label class="switch"><input id="setAllowRemote" type="checkbox" /><span class="slider"></span></label>
+              </div>
+
+              <div class="toggle-row mb-12">
+                <div>
+                  <div class="list-name">Auto-Delete Printed Files</div>
+                  <div class="list-meta">Default ON for ephemeral privacy</div>
+                </div>
+                <label class="switch"><input id="setAutoDelete" type="checkbox" /><span class="slider"></span></label>
+              </div>
+
+              <div class="toggle-row mb-12">
+                <div>
+                  <div class="list-name">Clipboard Auto-Push</div>
+                  <div class="list-meta">Push PC clipboard updates to phones automatically</div>
+                </div>
+                <label class="switch"><input id="setClipAuto" type="checkbox" /><span class="slider"></span></label>
+              </div>
+
+              <button id="saveSettingsBtn" class="btn btn-primary btn-block">Save Security Settings</button>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:16px">
+              <div class="card">
+                <div class="card-header">
+                  <h3 class="card-title">Change Access PIN</h3>
+                </div>
+                <div class="form-group">
+                  <input id="curPinInput" class="input" type="password" inputmode="numeric" placeholder="Current PIN" />
+                </div>
+                <div class="form-group">
+                  <input id="newPinInput" class="input" type="password" inputmode="numeric" placeholder="New PIN (4–8 digits)" />
+                </div>
+                <button id="changePinBtn" class="btn btn-emerald btn-block">Update PIN</button>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h3 class="card-title">Hub Preferences</h3>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="setDeviceName">PC Display Name</label>
+                  <input id="setDeviceName" class="input" maxlength="40" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="setDefaultPrinter">Default Printer</label>
+                  <select id="setDefaultPrinter" class="select"></select>
+                </div>
+                <div class="list-meta" id="yourIpNote">Your device IP: —</div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h3 class="card-title">Active Device Sessions</h3>
+                  <button id="revokeSessionsBtn" class="btn btn-sm btn-danger">Log Out Others</button>
+                </div>
+                <div id="sessionsList" class="item-list"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav id="bottomNav" class="bottom-nav hidden">
+    <button class="bnav-btn active" data-tab="home">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+      Home
+    </button>
+    <button class="bnav-btn" data-tab="print">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+      Print
+    </button>
+    <button class="bnav-btn" data-tab="remote">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      Remote
+    </button>
+    <button class="bnav-btn" data-tab="files">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+      Files
+    </button>
+    <button class="bnav-btn" data-tab="clip">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+      Clip
+    </button>
+  </nav>
+
+  <!-- Confirmation Modal -->
+  <div id="confirmModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3 id="modalTitle">Confirm Action</h3>
+      <p id="modalBody">Are you sure?</p>
+      <div class="modal-actions">
+        <button id="modalCancelBtn" class="btn">Cancel</button>
+        <button id="modalOkBtn" class="btn btn-danger-solid">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
