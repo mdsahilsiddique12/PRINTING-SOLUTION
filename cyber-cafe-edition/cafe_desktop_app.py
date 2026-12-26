@@ -15,7 +15,14 @@ import io
 import os
 import sys
 import webbrowser
+from pathlib import Path
 from typing import Any
+
+# Critical Windows pythonw.exe fix: uvicorn crashes if sys.stdout / sys.stderr are None!
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w", encoding="utf-8")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
 from PyQt5.QtCore import Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QFont, QImage, QPixmap
@@ -427,33 +434,40 @@ class CafeDesktopWindow(QMainWindow):
     def toggle_server(self) -> None:
         if self.controller.running:
             self.controller.stop()
-            self.start_btn.setText("▶  Start Café Server (HTTPS :8444)")
-            self.start_btn.setObjectName("hotBtn")
-            self.start_btn.style().unpolish(self.start_btn)
-            self.start_btn.style().polish(self.start_btn)
-            self.status_pill.setText("● Stopped")
-            self.status_pill.setObjectName("pillOff")
-            self.status_pill.style().unpolish(self.status_pill)
-            self.status_pill.style().polish(self.status_pill)
-            self.open_admin_btn.setEnabled(False)
+            self._set_ui_running(False)
             self.refresh_state()
             return
 
-        self.controller.start(https=True, port=8444)
-        self.start_btn.setText("■  Stop Café Server")
-        self.start_btn.setObjectName("stopBtn")
-        self.start_btn.style().unpolish(self.start_btn)
-        self.start_btn.style().polish(self.start_btn)
-        self.status_pill.setText("● Running Live")
-        self.status_pill.setObjectName("pillOn")
-        self.status_pill.style().unpolish(self.status_pill)
-        self.status_pill.style().polish(self.status_pill)
-        self.open_admin_btn.setEnabled(True)
+        ok, info = self.controller.start(https=True, port=8444)
+        if not ok:
+            self._set_ui_running(False)
+            QMessageBox.warning(self, "Could Not Start Server", info)
+            return
+        self._set_ui_running(True)
         self.refresh_state()
 
+    def _set_ui_running(self, running: bool) -> None:
+        if running:
+            self.start_btn.setText("■  Stop Café Server")
+            self.start_btn.setObjectName("stopBtn")
+            self.status_pill.setText("● Running Live")
+            self.status_pill.setObjectName("pillOn")
+            self.open_admin_btn.setEnabled(True)
+        else:
+            self.start_btn.setText("▶  Start Café Server (HTTPS :8444)")
+            self.start_btn.setObjectName("hotBtn")
+            self.status_pill.setText("● Stopped")
+            self.status_pill.setObjectName("pillOff")
+            self.open_admin_btn.setEnabled(False)
+        for w in (self.start_btn, self.status_pill):
+            w.style().unpolish(w)
+            w.style().polish(w)
+
     def _open_admin(self) -> None:
-        if self.controller.running:
-            webbrowser.open(self.controller.admin_sso_url())
+        if not self.controller.running:
+            QMessageBox.warning(self, "Server Stopped", "Click 'Start Café Server' first to open the Owner Dashboard.")
+            return
+        webbrowser.open(self.controller.admin_sso_url())
 
     def _rotate_qr(self) -> None:
         if QMessageBox.question(self, "Rotate Counter QR", "Generate a new Counter QR link? Print a new poster afterward.") == QMessageBox.Yes:
@@ -463,8 +477,10 @@ class CafeDesktopWindow(QMainWindow):
     def refresh_state(self) -> None:
         self.pending_lbl.setText(str(self.controller.pending_count()))
         if not self.controller.running:
+            self._set_ui_running(False)
             self.stack.setCurrentIndex(0)
             return
+        self._set_ui_running(True)
         self.stack.setCurrentIndex(1)
         self.kiosk_url_lbl.setText(self.controller.kiosk_url())
         self.admin_url_lbl.setText(f"Staff / Remote Admin URL: {self.controller.admin_url()}")

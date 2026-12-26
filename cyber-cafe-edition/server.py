@@ -1041,6 +1041,26 @@ class EmbeddedCafeController:
         global _active_https, _active_port
         if self.running:
             return True, self.admin_url()
+
+        # Check if another instance is already holding the port so we fail loudly & clearly!
+        import socket
+        probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind(("0.0.0.0", int(port)))
+        except OSError:
+            probe.close()
+            return False, (
+                f"Port {port} is already in use!\n\n"
+                "Close any open 'LANPulse Cyber Cafe' black terminal window (start_cafe_cli.bat) "
+                "or duplicate GUI window, then click Start again."
+            )
+        finally:
+            try:
+                probe.close()
+            except Exception:
+                pass
+
         _active_https = bool(https)
         _active_port = int(port)
         self.https = _active_https
@@ -1051,7 +1071,13 @@ class EmbeddedCafeController:
             c, k = ensure_self_signed_cert(ips)
             ssl_kwargs = {"ssl_certfile": str(c), "ssl_keyfile": str(k)}
         uv_cfg = uvicorn.Config(
-            app, host="0.0.0.0", port=_active_port, log_level="warning", use_colors=False, **ssl_kwargs
+            app,
+            host="0.0.0.0",
+            port=_active_port,
+            log_level="warning",
+            log_config=None,  # Safe under pythonw.exe (no TTY/stdout required!)
+            use_colors=False,
+            **ssl_kwargs,
         )
         self._server = uvicorn.Server(uv_cfg)
         self.running = True
