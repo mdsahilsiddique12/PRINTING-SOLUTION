@@ -1454,6 +1454,227 @@ svg.ic-lg { width: 26px; height: 26px; }
 .row-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .spacer { flex: 1; }
 
+/* ============================================================
+   Split-Screen Live Display + Integrated Trackpad & Landscape
+   ============================================================ */
+.remote-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.remote-split.mode-screen .split-pad-col {
+  display: none;
+}
+
+.remote-split.mode-pad .split-screen-col {
+  display: none;
+}
+
+.split-pad-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.touchpad-compact {
+  height: 210px !important;
+}
+
+.scroll-compact {
+  height: 210px !important;
+}
+
+/* Automatic side-by-side split on wide desktop/tablet screens & landscape phones */
+@media (min-width: 900px), (orientation: landscape) and (max-height: 600px) {
+  .remote-split.mode-split {
+    grid-template-columns: minmax(0, 1.85fr) minmax(260px, 1fr);
+    align-items: stretch;
+  }
+  .remote-split.mode-split .touchpad-compact,
+  .remote-split.mode-split .scroll-compact {
+    height: 100% !important;
+    min-height: 220px;
+  }
+}
+
+/* Dedicated Fullscreen Landscape Split Mode */
+.remote-split-shell:fullscreen,
+.remote-split-shell.force-landscape {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: var(--bg);
+  padding: 10px 12px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 0;
+  border: none;
+}
+
+.remote-split-shell:fullscreen .remote-split.mode-split,
+.remote-split-shell.force-landscape .remote-split.mode-split {
+  flex: 1;
+  grid-template-columns: minmax(0, 1.9fr) minmax(250px, 1fr);
+  align-items: stretch;
+  min-height: 0;
+}
+
+.remote-split-shell:fullscreen .screen-frame,
+.remote-split-shell.force-landscape .screen-frame {
+  height: 100%;
+  max-height: calc(100vh - 110px);
+}
+
+.remote-split-shell:fullscreen .screen-frame img,
+.remote-split-shell.force-landscape .screen-frame img {
+  max-height: calc(100vh - 112px);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.remote-split-shell:fullscreen .touchpad-compact,
+.remote-split-shell.force-landscape .touchpad-compact,
+.remote-split-shell:fullscreen .scroll-compact,
+.remote-split-shell.force-landscape .scroll-compact {
+  height: 100% !important;
+  min-height: 160px;
+}
+
+/* Prominent inline print error & ready banners */
+.print-status-banner {
+  padding: 12px 14px;
+  border-radius: 13px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.45;
+  margin-top: 10px;
+}
+
+.print-status-banner.ok {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: #34d399;
+}
+
+.print-status-banner.err {
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  color: #fda4af;
+}
+
+.peer-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 13px;
+  background: rgba(6, 182, 212, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.diag-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: rgba(148, 163, 184, 0.06);
+  border: 1px solid var(--border);
+}
+
+.diag-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.diag-dot.ok { background: var(--emerald); }
+.diag-dot.warn { background: var(--amber); }
+.diag-dot.error { background: var(--rose); }
+
+.qr-preview-img {
+  width: 210px;
+  height: 210px;
+  border-radius: 16px;
+  background: #fff;
+  padding: 10px;
+  margin: 0 auto 12px;
+  display: block;
+}
+
+/* ============================================================
+   Refined v2.1 Visual Polish (Crisper Contrast, Depth & Glow)
+   ============================================================ */
+.card {
+  background: linear-gradient(165deg, rgba(19, 30, 56, 0.82), rgba(11, 18, 36, 0.88));
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: 0 22px 54px -20px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="light"] .card {
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.94), rgba(244, 247, 252, 0.96));
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow: 0 16px 38px -18px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.hero-banner {
+  background:
+    radial-gradient(ellipse 80% 120% at 0% 0%, rgba(6, 182, 212, 0.28), transparent 60%),
+    radial-gradient(ellipse 70% 120% at 100% 100%, rgba(139, 92, 246, 0.26), transparent 60%),
+    rgba(13, 22, 42, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  box-shadow: 0 18px 46px -22px rgba(6, 182, 212, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.action-tile {
+  background: linear-gradient(160deg, rgba(18, 28, 52, 0.86), rgba(11, 18, 34, 0.9));
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  box-shadow: 0 14px 34px -18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+[data-theme="light"] .action-tile {
+  background: linear-gradient(160deg, #ffffff, #f8fafc);
+}
+
+.action-tile:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 20px 42px -18px rgba(6, 182, 212, 0.4);
+}
+
+#printNowBtn:not(:disabled) {
+  background: linear-gradient(135deg, #06b6d4 0%, #2563eb 50%, #7c3aed 100%);
+  box-shadow: 0 10px 30px -6px rgba(37, 99, 235, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.14) inset;
+  letter-spacing: 0.03em;
+}
+
+#printNowBtn:not(:disabled):hover {
+  filter: brightness(1.09);
+  transform: translateY(-1px);
+}
+
+.btn-primary {
+  box-shadow: 0 8px 26px -6px rgba(6, 182, 212, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.screen-frame {
+  box-shadow: 0 14px 40px -16px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(56, 189, 248, 0.25);
+}
+
+.touchpad-surface {
+  background:
+    radial-gradient(circle at 50% 45%, rgba(34, 211, 238, 0.13), transparent 68%),
+    linear-gradient(180deg, rgba(15, 23, 42, 0.92), rgba(9, 14, 28, 0.96));
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  box-shadow: inset 0 2px 18px rgba(0, 0, 0, 0.45);
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 960px) {
   .print-layout, .two-col {

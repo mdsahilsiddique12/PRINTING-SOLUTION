@@ -2,23 +2,33 @@
 
 Zero internet. Zero cloud. Zero third-party apps. Runs directly on your Windows laptop over your home Wi-Fi or mobile hotspot.
 
-## Quick Start (30 Seconds)
+## Quick Start (Desktop GUI `.exe` — Easiest!)
 
-1. **Allow Local Wi-Fi Access (one time):**
-   Right-click `setup_firewall.bat` → **Run as administrator**.
-   *(Adds rules for Private Wi-Fi networks only — Public Wi-Fi stays blocked.)*
+1. Double-click **`dist\LANPulse.exe`** *(or run `python desktop_app.py`)*.
+2. *(One time)* Click **`⚙ Initial Setup`** inside the app — it automatically configures Windows Firewall & switches Public Wi-Fi to Private with a single UAC prompt.
+3. Click **`▶ Start Sharing`** (keep **HTTPS :8443** selected for phones).
+4. **Scan the QR code** with your phone camera → **auto-logs in with zero typing!**
+   - The QR code **automatically hides** as soon as a device connects (and **reappears** with a fresh dynamic code when all devices disconnect).
+   - Check **System Health** right inside the app for direct one-click fix buttons (Wi-Fi Settings, Switch to Private, Firewall, Printers).
 
-2. **Start the Hub:**
-   - **Fast mode:** Double-click **`start.bat`** (`http://YOUR_IP:5050`)
-   - **Encrypted HTTPS mode:** Double-click **`start_https.bat`** (`https://YOUR_IP:8443`)
+*(Classic terminal scripts `start.bat` and `start_https.bat` still work too!)*
 
-3. **Connect Your Phone (or another laptop):**
-   - Connect to the same Wi-Fi router (or your phone's hotspot).
-   - Open the URL shown in the terminal (e.g., `http://192.168.1.4:5050`).
-   - Enter the **6-digit PIN** shown in the terminal window.
-   - *(Tip)* In your mobile browser menu, tap **Add to Home Screen** to install LANPulse as a native-feeling app!
+### Build the `.exe` Yourself
+```bash
+python build_exe.py
+```
+Outputs standalone `dist\LANPulse.exe`.
 
 ## What's Included
+
+- **Dynamic QR Login & Smart Auto-Hide Pairing**:
+  - Generates a fresh **dynamic 6-digit PIN** and **one-time QR auto-login token** every time you start sharing.
+  - Optional custom static PIN mode in **Settings** for permanent print-shop counters.
+
+- **Split-Screen Mobile Remote & Reverse Cross-Connection** (`Remote`):
+  - **Split Mode (Default)**: Portrait shows **Live PC Screen on top + Trackpad right below**; Landscape (auto on rotate OR tap **`⛶ Landscape`**) shows **Live Screen on the left + Trackpad right beside it**.
+  - **Laptop-to-Laptop Native Feel**: mouse hover, drag-and-drop, right-click, double-click, scroll wheel, plus **`⌨ Keys: Live`** physical keyboard forwarding.
+  - **Reverse / Cross-Connection (`⇄ Reverse Link`)**: auto-discovers other LANPulse PCs on Wi-Fi via local UDP beacon and lets you swap who controls whom in one click.
 
 - **Silent Print Studio** (`Print`):
   - Built-in **Native Win32 GDI + PyMuPDF** print engine — works immediately with zero extra downloads.

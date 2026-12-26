@@ -266,13 +266,14 @@
         <section id="view-print" class="view">
           <div class="card mb-12">
             <div id="printDropzone" class="dropzone" tabindex="0">
-              <input id="printFileInput" type="file" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.bmp,.webp,.txt,.docx" />
+              <input id="printFileInput" type="file" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.jfif,.bmp,.webp,.gif,.tif,.tiff,.txt,.md,.csv,.docx" />
               <div class="drop-icon">
                 <svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
               </div>
               <h3 class="drop-title">Tap to Choose Document or Drag & Drop</h3>
-              <p class="drop-sub">Safe formats: PDF, DOCX, JPG, PNG, BMP, WEBP, TXT • Sandboxed & auto-wiped</p>
+              <p class="drop-sub">PDF, DOCX, JPG, PNG, GIF, WEBP, BMP, TIFF, TXT, CSV • Sandboxed & auto-wiped</p>
             </div>
+            <div id="printStatusBanner" class="print-status-banner hidden"></div>
           </div>
 
           <div id="printStudioCard" class="print-layout">
@@ -402,126 +403,129 @@
         <section id="view-remote" class="view">
           <div class="card mb-12" style="padding:8px">
             <div class="segmented" id="remoteSubNav">
-              <button class="seg-btn active" data-rsub="screen">🖥 Live Screen</button>
-              <button class="seg-btn" data-rsub="trackpad">🖱 Trackpad & Keys</button>
+              <button class="seg-btn active" data-rsub="screen">🖥 Split Remote</button>
               <button class="seg-btn" data-rsub="power">⚡ Media & Power</button>
+              <button class="seg-btn" data-rsub="peers">⇄ Reverse Link</button>
             </div>
           </div>
 
-          <!-- Sub-view: Live Screen -->
+          <!-- Sub-view: Split Live Screen + Integrated Trackpad -->
           <div id="rsub-screen">
-            <div class="card">
-              <div class="card-header" style="flex-wrap:wrap">
+            <div id="remoteSplitShell" class="card remote-split-shell">
+              <div class="card-header" style="flex-wrap:wrap;margin-bottom:10px">
                 <h3 class="card-title">
-                  Live PC Screen
+                  Remote Control
                   <span id="streamStatusBadge" class="badge">Paused</span>
                 </h3>
                 <div class="row-wrap">
-                  <select id="streamQualitySelect" class="select" style="width:auto;padding:7px 10px;font-size:0.82rem">
-                    <option value="smooth">Fast (8 FPS • 800px)</option>
-                    <option value="balanced" selected>Balanced (6 FPS • 1024px)</option>
-                    <option value="sharp">Sharp (4 FPS • 1440px)</option>
+                  <div class="segmented" id="splitModeToggle" style="padding:2px">
+                    <button type="button" class="seg-btn active" data-smode="split" style="padding:5px 9px;font-size:0.78rem">Split</button>
+                    <button type="button" class="seg-btn" data-smode="screen" style="padding:5px 9px;font-size:0.78rem">Screen</button>
+                    <button type="button" class="seg-btn" data-smode="pad" style="padding:5px 9px;font-size:0.78rem">Pad</button>
+                  </div>
+                  <select id="streamQualitySelect" class="select" style="width:auto;padding:6px 8px;font-size:0.78rem">
+                    <option value="smooth">Fast (8 FPS)</option>
+                    <option value="balanced" selected>Balanced (6 FPS)</option>
+                    <option value="sharp">Sharp (4 FPS)</option>
                   </select>
-                  <button id="toggleRightClickBtn" class="btn btn-sm">Click: Left</button>
+                  <button id="landscapeModeBtn" class="btn btn-sm btn-emerald" title="Landscape Side-by-Side Mode">⛶ Landscape</button>
+                  <button id="toggleRightClickBtn" class="btn btn-sm">Click: L</button>
                   <button id="toggleKbCaptureBtn" class="btn btn-sm" title="Forward your laptop keyboard directly to the remote PC">⌨ Keys: Off</button>
                   <button id="streamPauseBtn" class="btn btn-sm btn-primary">Pause</button>
-                  <button id="streamSnapBtn" class="btn btn-sm">Save Shot</button>
-                  <button id="streamFullBtn" class="btn btn-sm">Fullscreen</button>
+                  <button id="streamSnapBtn" class="btn btn-sm">Shot</button>
                 </div>
               </div>
 
-              <div id="screenFrame" class="screen-frame">
-                <img id="screenImg" alt="Live PC screen" draggable="false" />
-                <div id="screenOverlay" class="screen-overlay">
-                  <div>Connecting to PC display...</div>
+              <div id="remoteSplitGrid" class="remote-split mode-split">
+                <!-- Left / Top: Live Screen -->
+                <div class="split-screen-col">
+                  <div id="screenFrame" class="screen-frame">
+                    <img id="screenImg" alt="Live PC screen" draggable="false" />
+                    <div id="screenOverlay" class="screen-overlay">
+                      <div>Connecting to PC display...</div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Right (Landscape/Desktop) / Bottom (Portrait): Integrated Trackpad -->
+                <div class="split-pad-col">
+                  <div class="touchpad-wrap">
+                    <div id="touchpadSurface" class="touchpad-surface touchpad-compact">
+                      <svg class="ic" style="opacity:.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>
+                      <span style="font-size:0.84rem">Trackpad • Slide & Tap</span>
+                      <span style="font-size:0.7rem;opacity:.7">2-finger scroll</span>
+                    </div>
+                    <div id="scrollStrip" class="scroll-strip scroll-compact" title="Slide to scroll">
+                      <span>▲</span>
+                      <span>S<br/>C<br/>R<br/>L</span>
+                      <span>▼</span>
+                    </div>
+                  </div>
+                  <div class="mouse-btns" style="margin-top:0">
+                    <button id="tpLeftBtn" class="mouse-btn" style="padding:12px 6px">Left</button>
+                    <button id="tpDragBtn" class="mouse-btn" style="padding:12px 6px">Drag</button>
+                    <button id="tpRightBtn" class="mouse-btn" style="padding:12px 6px">Right</button>
+                  </div>
+                  <div class="row-wrap" style="font-size:0.74rem;color:var(--text-dim);justify-content:space-between">
+                    <span>Cursor Speed</span>
+                    <input id="tpSpeed" type="range" min="0.8" max="3.5" step="0.1" value="1.8" style="width:120px" />
+                  </div>
                 </div>
               </div>
 
               <div class="row-wrap mt-12">
-                <input id="screenTypeInput" class="input" style="flex:1;min-width:160px" placeholder="Type text straight to PC..." />
-                <button id="screenTypeSendBtn" class="btn btn-primary btn-sm">Send</button>
-                <button id="screenTypeEnterBtn" class="btn btn-sm">Send ↵</button>
+                <input id="screenTypeInput" class="input" style="flex:1;min-width:140px;padding:8px 12px" placeholder="Type text or URL straight to PC..." />
+                <button id="screenTypeSendBtn" class="btn btn-primary btn-sm">Type</button>
+                <button id="screenTypeEnterBtn" class="btn btn-emerald btn-sm">Enter ↵</button>
               </div>
-              <div class="chip-row mt-12">
+              <div class="chip-row" style="margin-top:8px">
                 <button class="chip" data-key="escape">Esc</button>
                 <button class="chip" data-key="backspace">⌫</button>
+                <button class="chip" data-key="tab">Tab</button>
                 <button class="chip" data-key="enter">Enter</button>
                 <button class="chip" data-key="space">Space</button>
+                <button class="chip" data-key="up">▲</button>
+                <button class="chip" data-key="down">▼</button>
+                <button class="chip" data-key="left">◀</button>
+                <button class="chip" data-key="right">▶</button>
                 <button class="chip" data-hotkey="alt_tab">Alt+Tab</button>
                 <button class="chip" data-hotkey="desktop">Win+D</button>
                 <button class="chip" data-hotkey="copy">Ctrl+C</button>
                 <button class="chip" data-hotkey="paste">Ctrl+V</button>
                 <button class="chip" data-hotkey="undo">Ctrl+Z</button>
+                <button class="chip" data-hotkey="new_tab">New Tab</button>
+                <button class="chip" data-hotkey="close_tab">Close Tab</button>
+                <button class="chip" data-key="f5">F5</button>
               </div>
             </div>
           </div>
 
-          <!-- Sub-view: Trackpad & Keyboard -->
-          <div id="rsub-trackpad" class="hidden">
+          <!-- Sub-view: Reverse / Cross Connection -->
+          <div id="rsub-peers" class="hidden">
             <div class="card">
               <div class="card-header">
-                <h3 class="card-title">Precision Trackpad</h3>
-                <div class="row-wrap" style="font-size:0.78rem;color:var(--text-dim)">
-                  <span>Speed</span>
-                  <input id="tpSpeed" type="range" min="0.8" max="3.5" step="0.1" value="1.8" style="width:90px" />
+                <h3 class="card-title">Cross-Connection & Reverse Remote</h3>
+                <button id="refreshPeersBtn" class="btn btn-sm">↻ Scan Wi-Fi</button>
+              </div>
+              <p class="list-meta" style="margin-top:0;margin-bottom:14px">
+                Switch who controls whom between two laptops running LANPulse on the same Wi-Fi — 100% free & local!
+              </p>
+              <div id="peersList" class="item-list mb-12">
+                <div class="empty-state">Scanning Wi-Fi for other LANPulse PCs... (Open LANPulse on a 2nd laptop to swap control!)</div>
+              </div>
+              <div class="form-group" style="margin-top:14px">
+                <label class="form-label" for="manualPeerUrl">Connect Directly to Another LANPulse PC</label>
+                <div class="row-wrap">
+                  <input id="manualPeerUrl" class="input" style="flex:1;min-width:180px" placeholder="e.g. https://192.168.1.12:8443" />
+                  <button id="connectPeerBtn" class="btn btn-primary btn-sm">Open Peer →</button>
                 </div>
               </div>
-
-              <div class="touchpad-wrap">
-                <div id="touchpadSurface" class="touchpad-surface">
-                  <svg class="ic ic-lg" style="opacity:.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>
-                  <span>Slide to move • Tap to click</span>
-                  <span style="font-size:0.75rem;opacity:.7">Two-finger slide to scroll</span>
+              <div class="form-group">
+                <label class="form-label" for="reverseIpInput">Send Reverse Control Invite (Swap Role)</label>
+                <div class="row-wrap">
+                  <input id="reverseIpInput" class="input" style="flex:1;min-width:180px" placeholder="Other laptop IP, e.g. 192.168.1.12" />
+                  <button id="sendReverseBtn" class="btn btn-emerald btn-sm">⇄ Send Reverse Invite</button>
                 </div>
-                <div id="scrollStrip" class="scroll-strip" title="Slide to scroll">
-                  <span>▲</span>
-                  <span>S<br/>C<br/>R<br/>O<br/>L<br/>L</span>
-                  <span>▼</span>
-                </div>
-              </div>
-
-              <div class="mouse-btns">
-                <button id="tpLeftBtn" class="mouse-btn">Left Click</button>
-                <button id="tpDragBtn" class="mouse-btn">Drag</button>
-                <button id="tpRightBtn" class="mouse-btn">Right Click</button>
-              </div>
-            </div>
-
-            <div class="card mt-16">
-              <div class="card-header">
-                <h3 class="card-title">Remote Keyboard & Shortcuts</h3>
-              </div>
-              <div class="row-wrap mb-12">
-                <input id="kbInput" class="input" style="flex:1;min-width:160px" placeholder="Type message or URL for your PC..." />
-                <button id="kbSendBtn" class="btn btn-primary btn-sm">Type</button>
-                <button id="kbEnterBtn" class="btn btn-emerald btn-sm">Type + Enter</button>
-              </div>
-
-              <div class="hotkey-grid">
-                <button class="hk-btn" data-key="escape">Esc</button>
-                <button class="hk-btn" data-key="tab">Tab</button>
-                <button class="hk-btn" data-key="backspace">Backspace</button>
-                <button class="hk-btn" data-key="enter">Enter</button>
-                <button class="hk-btn" data-key="space">Space</button>
-                <button class="hk-btn" data-key="up">▲ Up</button>
-                <button class="hk-btn" data-key="down">▼ Down</button>
-                <button class="hk-btn" data-key="left">◀ Left</button>
-                <button class="hk-btn" data-key="right">Right ▶</button>
-                <button class="hk-btn" data-hotkey="copy">Ctrl + C</button>
-                <button class="hk-btn" data-hotkey="paste">Ctrl + V</button>
-                <button class="hk-btn" data-hotkey="cut">Ctrl + X</button>
-                <button class="hk-btn" data-hotkey="undo">Ctrl + Z</button>
-                <button class="hk-btn" data-hotkey="select_all">Ctrl + A</button>
-                <button class="hk-btn" data-hotkey="save">Ctrl + S</button>
-                <button class="hk-btn" data-hotkey="new_tab">New Tab</button>
-                <button class="hk-btn" data-hotkey="close_tab">Close Tab</button>
-                <button class="hk-btn" data-hotkey="alt_tab">Alt + Tab</button>
-                <button class="hk-btn" data-hotkey="desktop">Desktop</button>
-                <button class="hk-btn" data-hotkey="task_manager">Task Mgr</button>
-                <button class="hk-btn" data-key="f5">Refresh F5</button>
-                <button class="hk-btn" data-key="f11">Full F11</button>
-                <button class="hk-btn" data-hotkey="zoom_in">Zoom +</button>
-                <button class="hk-btn" data-hotkey="zoom_out">Zoom −</button>
               </div>
             </div>
           </div>
@@ -749,6 +753,16 @@
                   <select id="setDefaultPrinter" class="select"></select>
                 </div>
                 <div class="list-meta" id="yourIpNote">Your device IP: —</div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h3 class="card-title">System Health & Direct Fixes</h3>
+                  <button id="refreshDiagBtn" class="btn btn-sm">↻ Recheck</button>
+                </div>
+                <div id="diagList" class="item-list">
+                  <div class="empty-state">Checking Wi-Fi, Firewall & Printers...</div>
+                </div>
               </div>
 
               <div class="card">

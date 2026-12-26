@@ -11,10 +11,13 @@ data/temp_print/*
 !data/dropzone/.gitkeep
 !data/temp_print/.gitkeep
 
-# Python cache & virtual environments
+# Python cache, PyInstaller builds & virtual environments
 __pycache__/
 *.py[cod]
 *.pyo
+build/
+dist/
+*.spec
 .venv/
 venv/
 env/

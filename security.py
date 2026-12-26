@@ -24,7 +24,24 @@ import time
 from pathlib import Path
 from typing import Any
 
-BASE_DIR = Path(__file__).resolve().parent
+import sys
+
+def get_app_dir() -> Path:
+    """Writable directory for config, certs, and dropzone (supports PyInstaller .exe)."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+def get_bundle_dir() -> Path:
+    """Read-only directory containing bundled assets like static/."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(getattr(sys, "_MEIPASS")).resolve()
+    return Path(__file__).resolve().parent
+
+
+BASE_DIR = get_app_dir()
+BUNDLE_DIR = get_bundle_dir()
 CONFIG_PATH = BASE_DIR / "config.json"
 CERTS_DIR = BASE_DIR / "certs"
 CERT_FILE = CERTS_DIR / "lanpulse.crt"
@@ -36,9 +53,15 @@ PRINT_ALLOWED_EXTENSIONS = {
     ".png",
     ".jpg",
     ".jpeg",
+    ".jfif",
     ".bmp",
     ".webp",
+    ".gif",
+    ".tif",
+    ".tiff",
     ".txt",
+    ".md",
+    ".csv",
     ".docx",
 }
 
@@ -85,8 +108,12 @@ MAGIC_SIGNATURES: dict[str, list[bytes]] = {
     ".png": [b"\x89PNG\r\n\x1a\n"],
     ".jpg": [b"\xff\xd8\xff"],
     ".jpeg": [b"\xff\xd8\xff"],
+    ".jfif": [b"\xff\xd8\xff"],
     ".bmp": [b"BM"],
     ".webp": [b"RIFF"],
+    ".gif": [b"GIF87a", b"GIF89a"],
+    ".tif": [b"II*\x00", b"MM\x00*"],
+    ".tiff": [b"II*\x00", b"MM\x00*"],
     ".docx": [b"PK\x03\x04", b"PK\x05\x06"],
     ".zip": [b"PK\x03\x04", b"PK\x05\x06"],
 }
@@ -160,14 +187,20 @@ def validate_upload(filename: str, head_bytes: bytes, for_print: bool = False) -
     # Magic bytes check for known binary formats
     sigs = MAGIC_SIGNATURES.get(ext)
     if sigs:
-        if not any(head_bytes.startswith(sig) for sig in sigs):
+        if ext == ".pdf":
+            # Tolerate BOM or leading whitespace produced by some scanners/browsers
+            if b"%PDF-" not in head_bytes[:1024]:
+                return False, "File does not appear to be a valid PDF document."
+        elif not any(head_bytes.startswith(sig) for sig in sigs):
             return False, f"File content does not match the '{ext}' format."
         if ext == ".webp" and len(head_bytes) >= 12 and head_bytes[8:12] != b"WEBP":
             return False, "Invalid WEBP image header."
 
-    # Guard against fake .txt containing binary executables
-    if ext == ".txt" and (head_bytes.startswith(b"MZ") or b"\x00" in head_bytes[:512]):
-        return False, "Binary content detected in a .txt file."
+    # Guard against fake .txt containing binary executables (allow UTF-16 BOM text)
+    if ext in {".txt", ".md", ".csv"}:
+        is_utf16 = head_bytes.startswith((b"\xff\xfe", b"\xfe\xff"))
+        if head_bytes.startswith(b"MZ") or (not is_utf16 and b"\x00" in head_bytes[:512]):
+            return False, f"Binary content detected in a '{ext}' file."
 
     return True, clean
 
@@ -207,9 +240,56 @@ class ConfigManager:
         self._lock = threading.RLock()
         self.data: dict[str, Any] = {}
         self.initial_pin: str | None = None
+        self.dynamic_pin: str | None = None
+        self.pair_token: str | None = None
+        self.pair_token_created: float = 0.0
         self.sessions: dict[str, dict[str, Any]] = {}
         self.failed_attempts: dict[str, list[float]] = {}
         self._load_or_create()
+        self.rotate_pairing(keep_static_pin=False)
+
+    def rotate_pairing(self, keep_static_pin: bool = False) -> dict[str, Any]:
+        """Generate a fresh dynamic 6-digit PIN and QR pairing token."""
+        with self._lock:
+            self.pair_token = secrets.token_urlsafe(20)
+            self.pair_token_created = time.time()
+            if not keep_static_pin or not self.data.get("static_pin_mode", False):
+                pin = f"{secrets.randbelow(900000) + 100000}"
+                self.dynamic_pin = pin
+                self.data["pin_length"] = len(pin)
+            return {
+                "pin": self.dynamic_pin or "------",
+                "pair_token": self.pair_token,
+                "static_pin_mode": bool(self.data.get("static_pin_mode", False)),
+            }
+
+    def get_pairing_info(self) -> dict[str, Any]:
+        with self._lock:
+            if not self.pair_token:
+                self.rotate_pairing(keep_static_pin=True)
+            return {
+                "dynamic_pin": self.dynamic_pin,
+                "pair_token": self.pair_token,
+                "static_pin_mode": bool(self.data.get("static_pin_mode", False)),
+                "pin_length": int(self.data.get("pin_length", 6)),
+            }
+
+    def consume_pair_token(self, token: str | None) -> bool:
+        """Validate a QR pairing token (expires after 10 minutes or when rotated)."""
+        if not token:
+            return False
+        with self._lock:
+            if not self.pair_token:
+                return False
+            if time.time() - self.pair_token_created > 600.0:
+                self.rotate_pairing(keep_static_pin=True)
+                return False
+            if hmac.compare_digest(str(token).strip(), self.pair_token):
+                # Rotate token after successful pair so old QR photos can't be reused
+                self.pair_token = secrets.token_urlsafe(20)
+                self.pair_token_created = time.time()
+                return True
+            return False
 
     def _load_or_create(self) -> None:
         with self._lock:
@@ -232,6 +312,7 @@ class ConfigManager:
 
             defaults = {
                 "auth_enabled": True,
+                "static_pin_mode": False,
                 "secret_key": secrets.token_hex(32),
                 "allowed_ips": [],          # Empty = allow any LAN device with valid PIN
                 "ip_filter_enabled": False,
@@ -280,6 +361,7 @@ class ConfigManager:
         with self._lock:
             allowed_keys = {
                 "auth_enabled",
+                "static_pin_mode",
                 "ip_filter_enabled",
                 "allowed_ips",
                 "auto_delete_printed",
@@ -330,9 +412,11 @@ class ConfigManager:
             self.data["pin_salt"] = salt
             self.data["pin_hash"] = pin_hash
             self.data["pin_length"] = len(pin)
+            self.data["static_pin_mode"] = True
             self.initial_pin = None
+            self.dynamic_pin = None
             self._save()
-        return True, "PIN updated successfully."
+        return True, "Custom static PIN updated successfully."
 
     def is_ip_allowed(self, client_ip: str | None) -> bool:
         if not client_ip:
@@ -382,12 +466,19 @@ class ConfigManager:
                 self.failed_attempts.setdefault(client_ip, []).append(time.time())
 
     def verify_pin(self, pin: str) -> bool:
+        candidate = str(pin).strip()
         with self._lock:
+            dyn = self.dynamic_pin
+            static_mode = bool(self.data.get("static_pin_mode", False))
             salt = str(self.data.get("pin_salt", ""))
             expected = str(self.data.get("pin_hash", ""))
-        if not salt or not expected:
-            return False
-        return verify_pin_hash(str(pin).strip(), salt, expected)
+        # Accept current dynamic PIN first (when active)
+        if dyn and hmac.compare_digest(candidate, dyn):
+            return True
+        if static_mode or not dyn:
+            if salt and expected:
+                return verify_pin_hash(candidate, salt, expected)
+        return False
 
     def create_session(self, client_ip: str, user_agent: str) -> str:
         token = secrets.token_urlsafe(32)

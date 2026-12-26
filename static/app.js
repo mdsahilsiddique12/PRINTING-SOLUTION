@@ -267,8 +267,14 @@
     $("#pageHeading").textContent = TAB_TITLES[tab] || "LANPulse";
 
     if (tab === "remote") {
-      if (remoteSub) switchRemoteSub(remoteSub);
-      else if (state.remoteSub === "screen") ensureScreenSocket();
+      if (remoteSub === "trackpad") {
+        switchRemoteSub("screen");
+        setSplitMode("pad");
+      } else if (remoteSub) {
+        switchRemoteSub(remoteSub);
+      } else if (state.remoteSub === "screen") {
+        ensureScreenSocket();
+      }
     } else {
       closeScreenSocket();
     }
@@ -276,21 +282,31 @@
     if (tab === "print") loadPrinters();
     if (tab === "files") loadDropzone();
     if (tab === "clip") loadClipboard();
-    if (tab === "settings") loadSettings();
+    if (tab === "settings") { loadSettings(); loadDiagnostics(); }
     window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  function setSplitMode(mode) {
+    const grid = $("#remoteSplitGrid");
+    if (!grid) return;
+    grid.classList.remove("mode-split", "mode-screen", "mode-pad");
+    grid.classList.add(`mode-${mode}`);
+    $$("#splitModeToggle .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.smode === mode));
   }
 
   function switchRemoteSub(sub) {
     state.remoteSub = sub;
     $$("#remoteSubNav .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.rsub === sub));
-    ["screen", "trackpad", "power"].forEach((s) => {
-      $(`#rsub-${s}`).classList.toggle("hidden", s !== sub);
+    ["screen", "power", "peers"].forEach((s) => {
+      const el = $(`#rsub-${s}`);
+      if (el) el.classList.toggle("hidden", s !== sub);
     });
     if (sub === "screen" && state.tab === "remote") {
       ensureScreenSocket();
     } else {
       closeScreenSocket();
     }
+    if (sub === "peers") loadPeers();
   }
 
   function bindNav() {
@@ -353,6 +369,15 @@
         } else if (msg.event === "clipboard_cleared") {
           $("#clipCurrentBox").textContent = "(Empty)";
           $("#clipHistoryList").innerHTML = `<div class="empty-state">Clipboard cleared.</div>`;
+        } else if (msg.event === "reverse_offer") {
+          const offer = msg.data;
+          if (offer?.url) {
+            openConfirm(
+              `Reverse Control from ${offer.sender_name || offer.sender_ip}`,
+              `${offer.sender_name || offer.sender_ip} invited you to control their laptop directly. Switch now?`,
+              () => { window.location.href = offer.url; }
+            );
+          }
         }
       } catch (_) {}
     };
@@ -556,22 +581,42 @@
       .join("");
   }
 
+  function setPrintBanner(msg, type = "ok") {
+    const b = $("#printStatusBanner");
+    if (!b) return;
+    if (!msg) {
+      b.classList.add("hidden");
+      b.textContent = "";
+      return;
+    }
+    b.className = `print-status-banner ${type}`;
+    b.textContent = msg;
+  }
+
   async function stageFile(file) {
     if (!file) return;
     state.dropzoneSourceName = null;
     const fd = new FormData();
     fd.append("file", file);
-    $("#printPreviewBox").innerHTML = `<div class="empty-state">Uploading & inspecting document...</div>`;
+    setPrintBanner(`Uploading "${file.name}" (${formatBytes(file.size)})...`, "ok");
+    $("#printPreviewBox").innerHTML = `<div class="empty-state">Uploading & generating preview...</div>`;
     $("#printNowBtn").disabled = true;
     try {
       const meta = await api("/api/print/stage", { method: "POST", body: fd });
       state.staged = meta;
       state.stagedPage = 0;
       showStagedPreview();
+      setPrintBanner(`✓ "${meta.filename}" is ready (${meta.pages} page(s)) — Tap PRINT NOW!`, "ok");
       toast(`Ready to print: ${meta.filename}`, "ok");
     } catch (e) {
-      clearStagedPrint();
-      toast(e.message, "err", 4200);
+      state.staged = null;
+      $("#printNowBtn").disabled = true;
+      $("#stagedMeta").classList.add("hidden");
+      $("#clearStagedBtn").classList.add("hidden");
+      $("#previewPager").classList.add("hidden");
+      setPrintBanner(`⚠ Could not prepare file: ${e.message}`, "err");
+      $("#printPreviewBox").innerHTML = `<div class="empty-state" style="color:#fda4af">${escapeHtml(e.message)}</div>`;
+      toast(e.message, "err", 4800);
     }
   }
 
@@ -581,11 +626,21 @@
     $("#stagedMeta").classList.remove("hidden");
     $("#clearStagedBtn").classList.remove("hidden");
     $("#stagedFileName").textContent = meta.filename;
-    $("#stagedFileInfo").textContent = `${meta.pages} page(s) • ${formatBytes(meta.size)} • Sandboxed & verified`;
+    $("#stagedFileInfo").textContent = `${meta.pages} page(s) • ${formatBytes(meta.size)} • Ready for silent print`;
+    // ALWAYS enable & light up Print button immediately once staged!
     $("#printNowBtn").disabled = false;
 
     const imgUrl = `/api/print/preview/${meta.id}?page=${state.stagedPage}&t=${Date.now()}`;
-    $("#printPreviewBox").innerHTML = `<img src="${imgUrl}" alt="Document preview" />`;
+    const box = $("#printPreviewBox");
+    box.innerHTML = `<img id="stagedPreviewImg" src="${imgUrl}" alt="Document preview" />`;
+    const pImg = $("#stagedPreviewImg");
+    pImg.onerror = () => {
+      box.innerHTML = `<div class="empty-state" style="color:#38bdf8">
+        <div style="font-size:1.3rem;font-weight:800;margin-bottom:6px">${escapeHtml((meta.ext || "DOC").toUpperCase().replace(".", ""))}</div>
+        <div>${escapeHtml(meta.filename)}</div>
+        <div style="font-size:0.78rem;color:var(--text-dim);margin-top:6px">Thumbnail unavailable, but file is verified and READY to print!</div>
+      </div>`;
+    };
 
     if (meta.pages > 1) {
       $("#previewPager").classList.remove("hidden");
@@ -609,6 +664,7 @@
     $("#previewPager").classList.add("hidden");
     $("#printNowBtn").disabled = true;
     $("#printFileInput").value = "";
+    setPrintBanner("");
     $("#printPreviewBox").innerHTML = `<div class="empty-state">Select a document above to preview before printing</div>`;
   }
 
@@ -759,17 +815,18 @@
     });
 
     wrap.querySelectorAll("[data-dz-print]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", async () => {
         const name = btn.dataset.dzPrint;
-        clearStagedPrint(true);
+        await clearStagedPrint(true);
         state.dropzoneSourceName = name;
         switchTab("print");
         $("#stagedMeta").classList.remove("hidden");
         $("#clearStagedBtn").classList.remove("hidden");
         $("#stagedFileName").textContent = name;
         $("#stagedFileInfo").textContent = "From File Dropzone (kept safely after printing)";
-        $("#printPreviewBox").innerHTML = `<img src="/api/dropzone/preview/${encodeURIComponent(name)}" alt="Preview" />`;
+        $("#printPreviewBox").innerHTML = `<img src="/api/dropzone/preview/${encodeURIComponent(name)}?t=${Date.now()}" alt="Preview" />`;
         $("#printNowBtn").disabled = false;
+        setPrintBanner(`✓ "${name}" loaded from Dropzone — Tap PRINT NOW!`, "ok");
       });
     });
   }
@@ -1046,10 +1103,59 @@
       window.open(`/api/remote/screenshot?width=1920&quality=90&download=true&t=${Date.now()}`, "_blank");
     });
 
-    $("#streamFullBtn").addEventListener("click", () => {
-      const el = $("#screenFrame");
-      if (document.fullscreenElement) document.exitFullscreen();
-      else if (el.requestFullscreen) el.requestFullscreen();
+    // Split mode buttons (Split / Screen / Pad)
+    $$("#splitModeToggle .seg-btn").forEach((b) => {
+      b.addEventListener("click", () => setSplitMode(b.dataset.smode));
+    });
+
+    // Dedicated Landscape Side-by-Side Fullscreen Mode!
+    $("#landscapeModeBtn").addEventListener("click", async () => {
+      const shell = $("#remoteSplitShell");
+      const active = shell.classList.contains("force-landscape") || document.fullscreenElement === shell;
+      if (active) {
+        shell.classList.remove("force-landscape");
+        if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch (_) {} }
+        if (screen.orientation && screen.orientation.unlock) { try { screen.orientation.unlock(); } catch (_) {} }
+        $("#landscapeModeBtn").textContent = "⛶ Landscape";
+      } else {
+        setSplitMode("split");
+        shell.classList.add("force-landscape");
+        if (shell.requestFullscreen) { try { await shell.requestFullscreen(); } catch (_) {} }
+        if (screen.orientation && screen.orientation.lock) {
+          try { await screen.orientation.lock("landscape"); } catch (_) {}
+        }
+        $("#landscapeModeBtn").textContent = "✕ Exit Landscape";
+        toast("Landscape Split ON — Screen left, Trackpad right!", "ok");
+      }
+    });
+
+    document.addEventListener("fullscreenchange", () => {
+      const shell = $("#remoteSplitShell");
+      if (!document.fullscreenElement && shell && !shell.classList.contains("force-landscape")) {
+        $("#landscapeModeBtn").textContent = "⛶ Landscape";
+      }
+    });
+
+    // Reverse / Cross-Connection bindings
+    $("#refreshPeersBtn").addEventListener("click", loadPeers);
+    $("#connectPeerBtn").addEventListener("click", () => {
+      const url = $("#manualPeerUrl").value.trim();
+      if (!url.startsWith("http://") && !url.startsWith("https://")) {
+        toast("Enter a full URL like https://192.168.1.12:8443", "err");
+        return;
+      }
+      window.location.href = url;
+    });
+    $("#sendReverseBtn").addEventListener("click", async () => {
+      const target_ip = $("#reverseIpInput").value.trim();
+      if (!target_ip) { toast("Enter the other laptop's IP address", "err"); return; }
+      try {
+        const res = await api("/api/peers/reverse-request", {
+          method: "POST",
+          body: JSON.stringify({ target_ip }),
+        });
+        toast(res.message, "ok");
+      } catch (e) { toast(e.message, "err"); }
     });
 
     // Full Laptop-to-Laptop & Mobile-to-Laptop mouse/touch control on Live Screen
@@ -1135,11 +1241,6 @@
     $("#screenTypeEnterBtn").addEventListener("click", () => sendTextFrom("#screenTypeInput", true));
     $("#screenTypeInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") { e.preventDefault(); sendTextFrom("#screenTypeInput", true); }
-    });
-    $("#kbSendBtn").addEventListener("click", () => sendTextFrom("#kbInput", false));
-    $("#kbEnterBtn").addEventListener("click", () => sendTextFrom("#kbInput", true));
-    $("#kbInput").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); sendTextFrom("#kbInput", true); }
     });
 
     // Keys & Hotkeys
@@ -1316,6 +1417,91 @@
     });
   }
 
+  // ---------- Reverse / Cross-Connection Peers ----------
+  async function loadPeers() {
+    const wrap = $("#peersList");
+    if (!wrap) return;
+    try {
+      const data = await api("/api/peers");
+      const peers = data.peers || [];
+      if (!peers.length) {
+        wrap.innerHTML = `<div class="empty-state">No other LANPulse laptops detected on this Wi-Fi yet.<br/>Open LANPulse on a 2nd laptop to see it here automatically!</div>`;
+        return;
+      }
+      wrap.innerHTML = peers
+        .map(
+          (p) => `
+        <div class="peer-card">
+          <div>
+            <div class="list-name">💻 ${escapeHtml(p.name)}</div>
+            <div class="list-meta">${escapeHtml(p.url)}</div>
+          </div>
+          <div class="row-wrap">
+            <a class="btn btn-sm btn-primary" href="${escapeHtml(p.url)}">Control →</a>
+            <button class="btn btn-sm btn-emerald" data-rev-ip="${escapeHtml(p.ip)}">⇄ Swap</button>
+          </div>
+        </div>`
+        )
+        .join("");
+      wrap.querySelectorAll("[data-rev-ip]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            const res = await api("/api/peers/reverse-request", {
+              method: "POST",
+              body: JSON.stringify({ target_ip: btn.dataset.revIp }),
+            });
+            toast(res.message, "ok");
+          } catch (e) { toast(e.message, "err"); }
+        });
+      });
+    } catch (e) {
+      wrap.innerHTML = `<div class="empty-state">${escapeHtml(e.message)}</div>`;
+    }
+  }
+
+  // ---------- System Diagnostics & Direct Fix Links ----------
+  async function loadDiagnostics() {
+    const wrap = $("#diagList");
+    if (!wrap) return;
+    try {
+      const data = await api("/api/diagnostics");
+      wrap.innerHTML = (data.checks || [])
+        .map((c) => {
+          const btn = c.fix_action
+            ? `<button class="btn btn-sm ${c.status === "error" ? "btn-primary" : ""}" data-diag-fix="${escapeHtml(c.fix_action)}">${escapeHtml(c.fix_label || "Fix")}</button>`
+            : c.open_target
+            ? `<button class="btn btn-sm" data-diag-fix="open_${escapeHtml(c.open_target)}">Open</button>`
+            : "";
+          return `
+        <div class="diag-row">
+          <div style="display:flex;align-items:flex-start;gap:10px;flex:1;min-width:0">
+            <span class="diag-dot ${escapeHtml(c.status)}" style="margin-top:5px"></span>
+            <div style="min-width:0">
+              <div class="list-name">${escapeHtml(c.title)}</div>
+              <div class="list-meta">${escapeHtml(c.detail)}</div>
+            </div>
+          </div>
+          ${btn}
+        </div>`;
+        })
+        .join("");
+      wrap.querySelectorAll("[data-diag-fix]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            const res = await api("/api/diagnostics/fix", {
+              method: "POST",
+              body: JSON.stringify({ action: btn.dataset.diagFix }),
+            });
+            toast(res.message, "ok");
+            setTimeout(loadDiagnostics, 1500);
+          } catch (e) { toast(e.message, "err", 4000); }
+        });
+      });
+    } catch (e) {
+      wrap.innerHTML = `<div class="empty-state">${escapeHtml(e.message)}</div>`;
+    }
+  }
+
   // ---------- Settings & Security ----------
   async function loadSettings() {
     try {
@@ -1405,6 +1591,8 @@
       }
     });
 
+    $("#refreshDiagBtn").addEventListener("click", loadDiagnostics);
+
     $("#revokeSessionsBtn").addEventListener("click", async () => {
       const res = await api("/api/sessions/revoke-all", { method: "POST" });
       toast(`Signed out ${res.removed} other device(s)`, "ok");
@@ -1456,6 +1644,24 @@
     bindSettings();
     bindMisc();
     registerServiceWorker();
+
+    // Instant QR pairing auto-login (?pair=<ONE_TIME_TOKEN>)
+    const params = new URLSearchParams(location.search);
+    const pairToken = params.get("pair");
+    if (pairToken) {
+      try {
+        await api("/api/auth/pair", {
+          method: "POST",
+          body: JSON.stringify({ token: pairToken }),
+        });
+        // Strip token from URL bar cleanly
+        history.replaceState({}, document.title, location.pathname);
+        toast("Paired securely via QR code!", "ok");
+      } catch (e) {
+        history.replaceState({}, document.title, location.pathname);
+        toast(e.message, "err", 4500);
+      }
+    }
 
     try {
       const st = await api("/api/auth/status");

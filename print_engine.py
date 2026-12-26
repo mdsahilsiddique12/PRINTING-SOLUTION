@@ -248,16 +248,20 @@ def _decode_job_status(code: int) -> str:
     return "Queued"
 
 
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".jfif", ".bmp", ".webp", ".gif", ".tif", ".tiff"}
+TEXT_EXTENSIONS = {".txt", ".md", ".csv"}
+
+
 def get_document_info(file_path: Path) -> dict[str, Any]:
     """Return page count and dimensions without keeping file handles open."""
     ext = file_path.suffix.lower()
     if ext == ".pdf" and fitz is not None:
         with fitz.open(str(file_path)) as doc:
-            return {"pages": len(doc), "type": "pdf"}
-    if ext in {".png", ".jpg", ".jpeg", ".bmp", ".webp"}:
+            return {"pages": max(1, len(doc)), "type": "pdf"}
+    if ext in IMAGE_EXTENSIONS:
         with Image.open(file_path) as img:
             return {"pages": 1, "type": "image", "width": img.width, "height": img.height}
-    if ext == ".txt":
+    if ext in TEXT_EXTENSIONS:
         text = file_path.read_text(encoding="utf-8", errors="replace")
         lines = text.splitlines()
         pages = max(1, (len(lines) + 54) // 55)
@@ -265,46 +269,54 @@ def get_document_info(file_path: Path) -> dict[str, Any]:
     return {"pages": 1, "type": ext.lstrip(".")}
 
 
-def render_preview_png(file_path: Path, page_index: int = 0, max_width: int = 480) -> bytes:
-    """Render a crisp PNG thumbnail of a PDF page, image, or text document."""
-    ext = file_path.suffix.lower()
-    if ext == ".pdf" and fitz is not None:
-        with fitz.open(str(file_path)) as doc:
-            if len(doc) == 0:
-                raise ValueError("PDF has no pages.")
-            idx = max(0, min(len(doc) - 1, page_index))
-            page = doc[idx]
-            scale = max(0.3, min(2.0, max_width / max(1.0, page.rect.width)))
-            pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
-            return pix.tobytes("png")
-
-    if ext in {".png", ".jpg", ".jpeg", ".bmp", ".webp"}:
-        with Image.open(file_path) as img:
-            img = ImageOps.exif_transpose(img).convert("RGB")
-            if img.width > max_width:
-                ratio = max_width / img.width
-                img = img.resize((max_width, max(1, int(img.height * ratio))), Image.Resampling.LANCZOS)
-            buf = io.BytesIO()
-            img.save(buf, format="PNG")
-            return buf.getvalue()
-
-    if ext == ".txt":
-        text = file_path.read_text(encoding="utf-8", errors="replace")[:2500]
-        img = _render_text_page(text, width=850, height=1100)
-        img.thumbnail((max_width, int(max_width * 1.4)), Image.Resampling.LANCZOS)
-        buf = io.BytesIO()
-        img.save(buf, format="PNG")
-        return buf.getvalue()
-
-    # Generic card preview for DOCX
-    img = Image.new("RGB", (400, 520), "#111827")
+def _fallback_preview_png(file_path: Path, ext: str, subtitle: str = "Ready to print") -> bytes:
+    img = Image.new("RGB", (400, 520), "#0f172a")
     draw = ImageDraw.Draw(img)
-    draw.rounded_rectangle([24, 24, 376, 496], radius=24, fill="#1e293b", outline="#38bdf8", width=3)
-    draw.text((200, 220), ext.upper().lstrip("."), fill="#38bdf8", anchor="mm")
-    draw.text((200, 270), file_path.name[:28], fill="#e2e8f0", anchor="mm")
+    draw.rounded_rectangle([24, 24, 376, 496], radius=24, fill="#1e293b", outline="#38bdf8", width=4)
+    label = (ext.upper().lstrip(".") or "DOC")[:6]
+    draw.text((200, 215), label, fill="#38bdf8", anchor="mm")
+    draw.text((200, 265), file_path.name[:28], fill="#e2e8f0", anchor="mm")
+    draw.text((200, 305), subtitle[:34], fill="#94a3b8", anchor="mm")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
+
+
+def render_preview_png(file_path: Path, page_index: int = 0, max_width: int = 480) -> bytes:
+    """Render a crisp PNG thumbnail of a PDF page, image, or text document."""
+    ext = file_path.suffix.lower()
+    try:
+        if ext == ".pdf" and fitz is not None:
+            with fitz.open(str(file_path)) as doc:
+                if len(doc) == 0:
+                    return _fallback_preview_png(file_path, ext, "Empty PDF")
+                idx = max(0, min(len(doc) - 1, page_index))
+                page = doc[idx]
+                scale = max(0.3, min(2.0, max_width / max(1.0, page.rect.width)))
+                pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+                return pix.tobytes("png")
+
+        if ext in IMAGE_EXTENSIONS:
+            with Image.open(file_path) as img:
+                img = ImageOps.exif_transpose(img).convert("RGB")
+                if img.width > max_width:
+                    ratio = max_width / img.width
+                    img = img.resize((max_width, max(1, int(img.height * ratio))), Image.Resampling.LANCZOS)
+                buf = io.BytesIO()
+                img.save(buf, format="PNG")
+                return buf.getvalue()
+
+        if ext in TEXT_EXTENSIONS:
+            text = file_path.read_text(encoding="utf-8", errors="replace")[:2500]
+            img = _render_text_page(text, width=850, height=1100)
+            img.thumbnail((max_width, int(max_width * 1.4)), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            return buf.getvalue()
+    except Exception:
+        return _fallback_preview_png(file_path, ext, "Preview fallback — still printable")
+
+    return _fallback_preview_png(file_path, ext, "Ready to print")
 
 
 def _render_text_page(text: str, width: int = 1654, height: int = 2339) -> Image.Image:
@@ -615,11 +627,11 @@ class PrintEngine:
                     pix = doc[idx].get_pixmap(matrix=mat, alpha=False)
                     img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
                     images.append(img)
-        elif ext in {".png", ".jpg", ".jpeg", ".bmp", ".webp"}:
+        elif ext in IMAGE_EXTENSIONS:
             with Image.open(file_path) as raw:
                 images.append(ImageOps.exif_transpose(raw).convert("RGB"))
             record.pages = 1
-        elif ext == ".txt":
+        elif ext in TEXT_EXTENSIONS:
             images = _render_text_to_images(file_path)
             indices = parse_page_range(record.page_range, len(images))
             if indices:

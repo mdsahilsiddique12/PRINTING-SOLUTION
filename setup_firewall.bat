@@ -1,5 +1,5 @@
 @echo off
-title LANPulse — Windows Firewall Setup (Private Wi-Fi Only)
+title LANPulse - Windows Firewall Setup (Private Wi-Fi Only)
 echo Adding Windows Firewall rules for LANPulse (Private network profile only)...
 echo This allows your phone on the SAME home Wi-Fi to reach your laptop.
 echo Public networks remain blocked!

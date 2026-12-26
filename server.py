@@ -37,10 +37,13 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import diagnostics
+import peer_discovery
 import print_engine
 import remote_control
 from security import (
     BASE_DIR,
+    BUNDLE_DIR,
     DROPZONE_ALLOWED_EXTENSIONS,
     PRINT_ALLOWED_EXTENSIONS,
     ConfigManager,
@@ -54,7 +57,7 @@ from security import (
 DATA_DIR = BASE_DIR / "data"
 DROPZONE_DIR = DATA_DIR / "dropzone"
 TEMP_PRINT_DIR = DATA_DIR / "temp_print"
-STATIC_DIR = BASE_DIR / "static"
+STATIC_DIR = BUNDLE_DIR / "static"
 
 for _d in (DROPZONE_DIR, TEMP_PRINT_DIR, STATIC_DIR):
     _d.mkdir(parents=True, exist_ok=True)
@@ -76,6 +79,49 @@ _staged_lock = threading.Lock()
 _main_loop: asyncio.AbstractEventLoop | None = None
 _active_https = False
 _active_port = 5050
+_server_running = False
+_gui_callbacks: dict[str, Any] = {}
+
+
+def _notify_gui(event: str, payload: Any = None) -> None:
+    cb = _gui_callbacks.get(event)
+    if cb:
+        try:
+            cb(payload)
+        except Exception:
+            pass
+
+
+def _primary_url() -> str:
+    ips = get_local_ips()
+    scheme = "https" if _active_https else "http"
+    return f"{scheme}://{ips[0]}:{_active_port}"
+
+
+def _pairing_url() -> str:
+    p = config.get_pairing_info()
+    return f"{_primary_url()}/?pair={p['pair_token']}"
+
+
+def _announce_info() -> dict[str, Any]:
+    return {
+        "active": _server_running,
+        "device_name": config.data.get("device_name", "PC"),
+        "port": _active_port,
+        "https": _active_https,
+        "url": _primary_url(),
+    }
+
+
+def _on_reverse_offer(offer: dict[str, Any]) -> None:
+    broadcast_threadsafe("reverse_offer", offer)
+    _notify_gui("reverse_offer", offer)
+
+
+discovery = peer_discovery.PeerDiscovery(
+    get_announce_info=_announce_info,
+    on_reverse_request=_on_reverse_offer,
+)
 
 
 class ConnectionHub:
@@ -89,10 +135,14 @@ class ConnectionHub:
         await ws.accept()
         async with self._lock:
             self.clients.add(ws)
+            count = len(self.clients)
+        _notify_gui("clients_changed", count)
 
     async def disconnect(self, ws: WebSocket) -> None:
         async with self._lock:
             self.clients.discard(ws)
+            count = len(self.clients)
+        _notify_gui("clients_changed", count)
 
     async def broadcast(self, event: str, payload: Any) -> None:
         async with self._lock:
@@ -229,13 +279,19 @@ def _background_watcher(stop_event: threading.Event) -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    global _main_loop
+    global _main_loop, _server_running
     _main_loop = asyncio.get_running_loop()
+    _server_running = True
+    discovery.start()
     stop_event = threading.Event()
     watcher = threading.Thread(target=_background_watcher, args=(stop_event,), daemon=True)
     watcher.start()
+    _notify_gui("server_started", _primary_url())
     yield
+    _server_running = False
     stop_event.set()
+    discovery.stop()
+    _notify_gui("server_stopped", None)
 
 
 app = FastAPI(title="LANPulse Local Hub", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -357,6 +413,15 @@ class RemoteActionBody(BaseModel):
     confirm: bool = False
 
 
+class DiagnosticFixBody(BaseModel):
+    action: str
+    interface: str | None = None
+
+
+class ReverseOfferBody(BaseModel):
+    target_ip: str
+
+
 class SettingsUpdateBody(BaseModel):
     auth_enabled: bool | None = None
     ip_filter_enabled: bool | None = None
@@ -430,7 +495,7 @@ async def auth_login(body: LoginBody, request: Request, response: Response):
 
     if not config.verify_pin(body.pin):
         config.record_auth_result(client_ip, False)
-        raise HTTPException(status_code=401, detail="Invalid PIN. Check the laptop terminal window.")
+        raise HTTPException(status_code=401, detail="Invalid PIN. Check the LANPulse desktop window.")
 
     config.record_auth_result(client_ip, True)
     token = config.create_session(client_ip, request.headers.get("User-Agent", ""))
@@ -444,7 +509,105 @@ async def auth_login(body: LoginBody, request: Request, response: Response):
         secure=_active_https,
         path="/",
     )
+    _notify_gui("session_changed", len(config.list_sessions()))
     return {"ok": True, "token": token, "client_ip": client_ip}
+
+
+class PairTokenBody(BaseModel):
+    token: str
+
+
+@app.post("/api/auth/pair")
+async def auth_pair(body: PairTokenBody, request: Request, response: Response):
+    """Consume a one-time QR pairing token for zero-typing instant login."""
+    client_ip = request.client.host if request.client else "unknown"
+    if not config.consume_pair_token(body.token):
+        raise HTTPException(status_code=401, detail="QR pairing code expired or already used. Refresh the QR code on the PC.")
+    token = config.create_session(client_ip, request.headers.get("User-Agent", ""))
+    max_age = int(config.data.get("session_ttl_hours", 168)) * 3600
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=token,
+        max_age=max_age,
+        httponly=True,
+        samesite="lax",
+        secure=_active_https,
+        path="/",
+    )
+    _notify_gui("pair_consumed", len(config.list_sessions()))
+    return {"ok": True, "token": token, "client_ip": client_ip}
+
+
+@app.get("/api/qr")
+async def api_qr_png(url: str = Query(""), _tok: str = Depends(require_auth)):
+    """Serve an offline QR code PNG (for adding another device or peer link)."""
+    target = url.strip() or _pairing_url()
+    # Allow only http(s) local URLs to prevent abuse
+    if not (target.startswith("http://") or target.startswith("https://")):
+        raise HTTPException(status_code=400, detail="Invalid URL.")
+    try:
+        png = diagnostics.generate_qr_png_bytes(target, box_size=7)
+        return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"QR generation failed: {e}")
+
+
+@app.get("/api/diagnostics")
+async def api_diagnostics(_tok: str = Depends(require_auth)):
+    return diagnostics.run_all_diagnostics(
+        http_port=int(config.data.get("port", 5050)),
+        https_port=int(config.data.get("https_port", 8443)),
+    )
+
+
+@app.post("/api/diagnostics/fix")
+async def api_diagnostics_fix(body: DiagnosticFixBody, _tok: str = Depends(require_auth)):
+    act = body.action.lower().strip()
+    if act == "fix_firewall":
+        ok, msg = diagnostics.fix_firewall_rules(
+            http_port=int(config.data.get("port", 5050)),
+            https_port=int(config.data.get("https_port", 8443)),
+        )
+    elif act == "fix_wifi_private":
+        ok, msg = diagnostics.fix_wifi_private(body.interface)
+    elif act == "regen_cert":
+        try:
+            ensure_self_signed_cert(get_local_ips())
+            ok, msg = True, "Local HTTPS certificate regenerated."
+        except Exception as e:
+            ok, msg = False, str(e)
+    elif act.startswith("open_"):
+        ok, msg = diagnostics.open_windows_setting(act[5:])
+    else:
+        raise HTTPException(status_code=400, detail=f"Unknown fix action: {act}")
+    if not ok:
+        raise HTTPException(status_code=400, detail=msg)
+    return {"ok": True, "message": msg}
+
+
+@app.get("/api/peers")
+async def api_peers(_tok: str = Depends(require_auth)):
+    return {
+        "self": {
+            "name": config.data.get("device_name", "PC"),
+            "url": _primary_url(),
+            "https": _active_https,
+            "port": _active_port,
+        },
+        "peers": discovery.list_peers(),
+    }
+
+
+@app.post("/api/peers/reverse-request")
+async def api_reverse_request(body: ReverseOfferBody, _tok: str = Depends(require_auth)):
+    ok = discovery.send_reverse_offer(
+        target_ip=body.target_ip.strip(),
+        url=_pairing_url(),
+        sender_name=str(config.data.get("device_name", "PC")),
+    )
+    if not ok:
+        raise HTTPException(status_code=400, detail="Could not send reverse control request.")
+    return {"ok": True, "message": f"Sent reverse control link to {body.target_ip}."}
 
 
 @app.post("/api/auth/logout")
@@ -453,6 +616,7 @@ async def auth_logout(request: Request, response: Response):
     if token:
         config.revoke_session(token)
     response.delete_cookie(COOKIE_NAME, path="/")
+    _notify_gui("session_changed", len(config.list_sessions()))
     return {"ok": True}
 
 
@@ -518,6 +682,7 @@ async def change_pin(body: ChangePinBody, request: Request, _tok: str = Depends(
 async def revoke_all_sessions(request: Request, _tok: str = Depends(require_auth)):
     current = _extract_token(request)
     removed = config.revoke_all_sessions(keep_token=current)
+    _notify_gui("session_changed", len(config.list_sessions()))
     return {"ok": True, "removed": removed}
 
 
@@ -604,7 +769,8 @@ async def preview_staged_print(staged_id: str, page: int = 0, _tok: str = Depend
         png = print_engine.render_preview_png(Path(meta["path"]), page_index=page, max_width=520)
         return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Preview unavailable: {e}")
+        png = print_engine._fallback_preview_png(Path(meta["path"]), meta.get("ext", ""), f"Preview error: {e}")
+        return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @app.delete("/api/print/stage/{staged_id}")
@@ -1050,11 +1216,15 @@ def _print_banner(host_ips: list[str], port: int, https: bool) -> None:
     print("  LANPulse — Local Wi-Fi Print & Remote PC Control Hub")
     print(f"{line}")
     print(f"  Status   : Running 100% locally (Zero internet / cloud)")
-    print(f"  Security : {'HTTPS (Self-Signed TLS)' if https else 'HTTP (LAN Only)'} | PIN Auth ON")
-    if config.initial_pin:
+    print(f"  Security : {'HTTPS (Encrypted TLS - DEFAULT)' if https else 'HTTP (Unencrypted LAN)'} | Dynamic PIN Auth ON")
+    dyn_pin = config.get_pairing_info().get("dynamic_pin")
+    if dyn_pin:
+        print(f"  LIVE PIN : >>> {dyn_pin} <<<   (Changes on every restart)")
+    elif config.initial_pin:
         print(f"  FIRST PIN: >>> {config.initial_pin} <<<   (Change anytime in Settings)")
     else:
-        print(f"  PIN      : Configured ({config.data.get('pin_length', 6)} digits) in config.json")
+        print(f"  PIN      : Custom static PIN ({config.data.get('pin_length', 6)} digits) in config.json")
+    print(f"  QR URL   : {_pairing_url()}")
     print(f"  Engine   : {printer_engine.engine_info()['engine']}")
     print("\n  Open on your PHONE (same Wi-Fi or hotspot):")
     for ip in host_ips:
@@ -1065,13 +1235,101 @@ def _print_banner(host_ips: list[str], port: int, https: bool) -> None:
     sys.stdout.flush()
 
 
+class EmbeddedServerController:
+    """Start / stop LANPulse cleanly from the PyQt5 desktop launcher GUI."""
+
+    def __init__(self, callbacks: dict[str, Any] | None = None) -> None:
+        self._server: uvicorn.Server | None = None
+        self._thread: threading.Thread | None = None
+        self.running = False
+        self.https = True
+        self.port = 8443
+        if callbacks:
+            _gui_callbacks.update(callbacks)
+
+    def start(self, https: bool = True, port: int | None = None) -> tuple[bool, str]:
+        global _active_https, _active_port
+        if self.running:
+            return True, _primary_url()
+
+        # Rotate dynamic pairing code fresh on every Start Sharing click!
+        config.rotate_pairing(keep_static_pin=True)
+        ips = get_local_ips()
+        _active_https = bool(https)
+        _active_port = port or (
+            int(config.data.get("https_port", 8443)) if _active_https else int(config.data.get("port", 5050))
+        )
+        self.https = _active_https
+        self.port = _active_port
+
+        ssl_kwargs: dict[str, Any] = {}
+        if _active_https:
+            cert_file, key_file = ensure_self_signed_cert(ips)
+            ssl_kwargs = {"ssl_certfile": str(cert_file), "ssl_keyfile": str(key_file)}
+
+        uv_config = uvicorn.Config(
+            app,
+            host="0.0.0.0",
+            port=_active_port,
+            log_level="warning",
+            use_colors=False,
+            ws_ping_interval=20,
+            ws_ping_timeout=20,
+            **ssl_kwargs,
+        )
+        self._server = uvicorn.Server(uv_config)
+        self.running = True
+
+        def _runner() -> None:
+            try:
+                self._server.run()
+            except Exception as e:
+                _notify_gui("server_error", str(e))
+            finally:
+                self.running = False
+                _notify_gui("server_stopped", None)
+
+        self._thread = threading.Thread(target=_runner, daemon=True)
+        self._thread.start()
+        return True, _primary_url()
+
+    def stop(self) -> None:
+        if self._server:
+            self._server.should_exit = True
+        self.running = False
+        discovery.stop()
+
+    def disconnect_all_devices(self) -> int:
+        removed = config.revoke_all_sessions(keep_token=None)
+        # Rotate QR pairing token & dynamic PIN immediately
+        config.rotate_pairing(keep_static_pin=True)
+        _notify_gui("session_changed", 0)
+        return removed
+
+    def rotate_pairing(self) -> dict[str, Any]:
+        info = config.rotate_pairing(keep_static_pin=True)
+        info["pairing_url"] = _pairing_url()
+        info["base_url"] = _primary_url()
+        return info
+
+    def get_pairing_snapshot(self) -> dict[str, Any]:
+        info = config.get_pairing_info()
+        info["pairing_url"] = _pairing_url()
+        info["base_url"] = _primary_url()
+        info["lan_ips"] = get_local_ips()
+        info["active_ws_clients"] = len(hub.clients)
+        info["sessions"] = config.list_sessions()
+        return info
+
+
 def main() -> None:
     global _active_https, _active_port
 
     parser = argparse.ArgumentParser(description="LANPulse Local Wi-Fi Print & Remote PC Hub")
     parser.add_argument("--host", default="0.0.0.0", help="Bind address (default 0.0.0.0)")
-    parser.add_argument("--port", type=int, default=None, help="Port number")
-    parser.add_argument("--https", action="store_true", help="Enable encrypted local HTTPS with self-signed cert")
+    parser.add_argument("--port", type=int, default=None, help="Port number (default 8443 for HTTPS, 5050 for HTTP)")
+    parser.add_argument("--https", action="store_true", help="Enable encrypted local HTTPS (default ON)")
+    parser.add_argument("--http", action="store_true", help="Run plain unencrypted HTTP instead of default HTTPS")
     parser.add_argument("--pin", default=None, help="Set a new 4-8 digit PIN on startup")
     args = parser.parse_args()
 
@@ -1083,8 +1341,11 @@ def main() -> None:
         print(f"[OK] PIN updated.")
 
     ips = get_local_ips()
-    _active_https = bool(args.https)
-    _active_port = args.port or (int(config.data.get("https_port", 8443)) if _active_https else int(config.data.get("port", 5050)))
+    # HTTPS is now DEFAULT for security & Android/iOS browser compatibility!
+    _active_https = not bool(args.http)
+    _active_port = args.port or (
+        int(config.data.get("https_port", 8443)) if _active_https else int(config.data.get("port", 5050))
+    )
 
     ssl_kwargs: dict[str, Any] = {}
     if _active_https:
@@ -1097,6 +1358,7 @@ def main() -> None:
         host=args.host,
         port=_active_port,
         log_level="warning",
+        use_colors=False,
         ws_ping_interval=20,
         ws_ping_timeout=20,
         **ssl_kwargs,
