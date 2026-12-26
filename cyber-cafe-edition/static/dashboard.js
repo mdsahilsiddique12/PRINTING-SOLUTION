@@ -8,6 +8,7 @@
     filter: "",
     jobs: [],
     printers: [],
+    defaults: null,
     selected: new Set(),
     pvJob: null,
     pvPage: 0,
@@ -234,10 +235,38 @@
     $("#pvNext").disabled = state.pvPage >= j.total_pages - 1;
   }
 
+  function fillPrinterSelect(el, selected) {
+    if (!el) return;
+    const opts = [`<option value="">Auto (Smart Routing)</option>`].concat(
+      state.printers.map((p) => `<option value="${esc(p.name)}">${esc(p.name)}${p.is_virtual ? " [Virtual]" : ""}</option>`)
+    );
+    el.innerHTML = opts.join("");
+    if (selected && state.printers.some((p) => p.name === selected)) el.value = selected;
+  }
+
+  function renderDefaultPrintersUI() {
+    const d = state.defaults || {};
+    $("#dpToggle").checked = Boolean(d.use_default_printers ?? true);
+    fillPrinterSelect($("#dpBw"), d.default_printer_bw || "");
+    fillPrinterSelect($("#dpColor"), d.default_printer_color || "");
+    fillPrinterSelect($("#dpOther"), d.default_printer_other || "");
+
+    // Show the ONE-TIME prompt modal ONLY if never answered/dismissed before!
+    if (d.prompt_dismissed === false) {
+      $("#mDpToggle").checked = Boolean(d.use_default_printers ?? true);
+      fillPrinterSelect($("#mDpBw"), d.default_printer_bw || "");
+      fillPrinterSelect($("#mDpColor"), d.default_printer_color || "");
+      fillPrinterSelect($("#mDpOther"), d.default_printer_other || "");
+      $("#defaultPrinterModal").classList.remove("hidden");
+    }
+  }
+
   // ---------- Printers ----------
   async function loadPrinters() {
     const data = await api("/api/counter/printers");
     state.printers = data.printers || [];
+    state.defaults = data.defaults || null;
+    renderDefaultPrintersUI();
     const wrap = $("#printersList");
     wrap.innerHTML = state.printers.map((p) => `
       <div class="row-item">
@@ -425,6 +454,41 @@
     toast(`Shredded ${res.wiped} file(s)!`);
     loadJobs();
   });
+
+  async function saveDefaultPrinters(payload, closeModal = false) {
+    const res = await api("/api/counter/default-printers", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    state.defaults = res.defaults;
+    if (closeModal) $("#defaultPrinterModal").classList.add("hidden");
+    renderDefaultPrintersUI();
+    toast(payload.use_default_printers ? "Default printers saved!" : "Manual printer selection enabled (won't ask again).");
+  }
+
+  $("#dpSaveBtn").addEventListener("click", () => saveDefaultPrinters({
+    use_default_printers: $("#dpToggle").checked,
+    default_printer_bw: $("#dpBw").value,
+    default_printer_color: $("#dpColor").value,
+    default_printer_other: $("#dpOther").value,
+    dismiss_prompt: true,
+  }));
+
+  $("#mDpSaveBtn").addEventListener("click", () => saveDefaultPrinters({
+    use_default_printers: $("#mDpToggle").checked,
+    default_printer_bw: $("#mDpBw").value,
+    default_printer_color: $("#mDpColor").value,
+    default_printer_other: $("#mDpOther").value,
+    dismiss_prompt: true,
+  }, true));
+
+  $("#mDpSkipBtn").addEventListener("click", () => saveDefaultPrinters({
+    use_default_printers: false,
+    default_printer_bw: "",
+    default_printer_color: "",
+    default_printer_other: "",
+    dismiss_prompt: true,
+  }, true));
 
   $("#pvClose").addEventListener("click", () => $("#previewModal").classList.add("hidden"));
   $("#pvPrev").addEventListener("click", () => { if (state.pvPage > 0) { state.pvPage--; renderPvPage(); } });

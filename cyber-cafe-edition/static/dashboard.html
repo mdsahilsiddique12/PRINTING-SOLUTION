@@ -72,6 +72,19 @@
       <!-- TAB: PRINTERS -->
       <section id="tab-printers" class="tab">
         <div class="card">
+          <div class="card-h">
+            <h3>Default Printer Assignment (Staff &amp; Owner Only)</h3>
+            <label class="chk" style="margin:0"><input type="checkbox" id="dpToggle" /> Auto-assign by job type</label>
+          </div>
+          <p class="muted" style="margin-top:-6px;margin-bottom:12px">Customers never see or choose printers. Incoming jobs automatically pick your default printer below — you can still override per order before approving.</p>
+          <div class="grid2" style="grid-template-columns:repeat(3,1fr)">
+            <div class="field"><label>Default B&amp;W Printer</label><select id="dpBw" class="select"></select></div>
+            <div class="field"><label>Default Color Printer</label><select id="dpColor" class="select"></select></div>
+            <div class="field"><label>Default Other / A3 Printer</label><select id="dpOther" class="select"></select></div>
+          </div>
+          <button id="dpSaveBtn" class="btn btn-hot btn-sm">Save Default Printers</button>
+        </div>
+        <div class="card mt">
           <div class="card-h"><h3>Registered Windows Printers &amp; Smart Routing</h3></div>
           <div id="printersList" class="list"></div>
         </div>
@@ -193,6 +206,27 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- One-Time Default Printer Setup Modal (Never nags again once answered!) -->
+  <div id="defaultPrinterModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-h">
+        <div>
+          <div class="tag">ONE-TIME COUNTER SETUP</div>
+          <strong style="font-size:1.1rem">Set Default Printers?</strong>
+        </div>
+      </div>
+      <p class="muted" style="margin-top:0">Customers never pick printers — only Staff &amp; Owner control assignment. Would you like to set default printers for B&amp;W, Color &amp; Other documents? You won't be asked again.</p>
+      <label class="chk" style="margin:10px 0 12px"><input type="checkbox" id="mDpToggle" checked /> Auto-assign default printers automatically</label>
+      <div class="field"><label>Black &amp; White Default</label><select id="mDpBw" class="select"></select></div>
+      <div class="field"><label>Color Default</label><select id="mDpColor" class="select"></select></div>
+      <div class="field"><label>Other / A3 Default</label><select id="mDpOther" class="select"></select></div>
+      <div class="row-btns" style="justify-content:flex-end;margin-top:14px">
+        <button id="mDpSkipBtn" class="btn">Skip — Don't Ask Again</button>
+        <button id="mDpSaveBtn" class="btn btn-hot">Save &amp; Don't Ask Again</button>
+      </div>
+    </div>
   </div>
 
   <!-- Document Preview Modal -->

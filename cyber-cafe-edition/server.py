@@ -111,11 +111,39 @@ class Hub:
 hub = Hub()
 
 
-def _notify_job(job: dict[str, Any], event: str = "job_update") -> None:
+def _resolve_order_printer(color_mode: str, paper_size: str, settings: dict[str, Any]) -> str:
+    """Resolve printer strictly on the server for Owner/Staff using shop defaults or smart routing."""
+    if settings.get("use_default_printers", True):
+        size_up = (paper_size or "A4").upper()
+        if size_up == "A3" and settings.get("default_printer_other"):
+            return str(settings["default_printer_other"])
+        if color_mode == "color" and settings.get("default_printer_color"):
+            return str(settings["default_printer_color"])
+        if color_mode == "bw" and settings.get("default_printer_bw"):
+            return str(settings["default_printer_bw"])
+        if settings.get("default_printer_other"):
+            return str(settings["default_printer_other"])
+    if settings.get("smart_routing_enabled", True):
+        try:
+            return print_engine.pick_smart_printer(color_mode, paper_size, db.get_printer_configs())
+        except Exception:
+            return ""
+    return ""
+
+
+def _public_customer_job(job: dict[str, Any]) -> dict[str, Any]:
+    """Strip internal server paths AND assigned printer names from customer-facing responses."""
     pub = db.public_job(job)
+    pub.pop("printer_name", None)
+    return pub
+
+
+def _notify_job(job: dict[str, Any], event: str = "job_update") -> None:
+    pub_counter = db.public_job(job)
+    pub_customer = _public_customer_job(job)
     if _main_loop and _main_loop.is_running():
-        asyncio.run_coroutine_threadsafe(hub.broadcast_counter(event, pub), _main_loop)
-        asyncio.run_coroutine_threadsafe(hub.send_customer(job["customer_token"], event, pub), _main_loop)
+        asyncio.run_coroutine_threadsafe(hub.broadcast_counter(event, pub_counter), _main_loop)
+        asyncio.run_coroutine_threadsafe(hub.send_customer(job["customer_token"], event, pub_customer), _main_loop)
 
 
 def _kiosk_url() -> str:
@@ -245,6 +273,14 @@ class PrinterConfigBody(BaseModel):
     role: str = "both"
     enabled: bool = True
     paper_sizes: list[str] = ["A4", "Letter", "Legal"]
+
+
+class DefaultPrintersBody(BaseModel):
+    use_default_printers: bool = True
+    default_printer_bw: str = ""
+    default_printer_color: str = ""
+    default_printer_other: str = ""
+    dismiss_prompt: bool = True
 
 
 class PinChangeBody(BaseModel):
@@ -441,11 +477,7 @@ async def kiosk_upload(
                 raise
 
     created_jobs: list[dict[str, Any]] = []
-    printer_configs = db.get_printer_configs()
-    try:
-        smart_printer = print_engine.pick_smart_printer(color_mode, paper_size, printer_configs) if s.get("smart_routing_enabled", True) else ""
-    except Exception:
-        smart_printer = ""
+    smart_printer = _resolve_order_printer(color_mode, paper_size, s)
 
     for clean_name, target, fsize in prepared:
         total_pages = print_engine.get_document_pages(target)
@@ -479,7 +511,7 @@ async def kiosk_upload(
             "status_message": "Received! Waiting for counter approval.",
             "source": "camera_scan" if merge_as_pdf else "kiosk",
         })
-        created_jobs.append(db.public_job(job))
+        created_jobs.append(_public_customer_job(job))
         _notify_job(job, event="new_job")
 
     return {"ok": True, "jobs": created_jobs}
@@ -490,7 +522,7 @@ async def kiosk_my_jobs(request: Request):
     ctok = request.cookies.get(CUSTOMER_COOKIE)
     if not ctok:
         return {"jobs": []}
-    return {"jobs": [db.public_job(j) for j in db.list_customer_jobs(ctok)]}
+    return {"jobs": [_public_customer_job(j) for j in db.list_customer_jobs(ctok)]}
 
 
 @app.delete("/api/kiosk/my-jobs/{job_id}")
@@ -625,8 +657,8 @@ async def counter_approve(job_id: str, body: ApproveBody, request: Request, sess
         raise HTTPException(status_code=404, detail="Job not found.")
     if job["wiped"] or not Path(job["stored_path"]).exists():
         raise HTTPException(status_code=400, detail="Customer file was already wiped.")
-    printer = body.printer_name.strip() or job["printer_name"] or print_engine.pick_smart_printer(
-        job["color_mode"], job["paper_size"], db.get_printer_configs()
+    printer = body.printer_name.strip() or job["printer_name"] or _resolve_order_printer(
+        job["color_mode"], job["paper_size"], db.get_settings()
     )
     if body.paid is not None:
         db.update_job(job_id, paid=body.paid)
@@ -644,8 +676,8 @@ async def counter_batch_print(body: BatchPrintBody, request: Request, sess: dict
         job = db.get_job(jid)
         if not job or job["wiped"] or not Path(job["stored_path"]).exists():
             continue
-        printer = body.printer_name.strip() or job["printer_name"] or print_engine.pick_smart_printer(
-            job["color_mode"], job["paper_size"], db.get_printer_configs()
+        printer = body.printer_name.strip() or job["printer_name"] or _resolve_order_printer(
+            job["color_mode"], job["paper_size"], db.get_settings()
         )
         threading.Thread(target=_execute_print_job_bg, args=(jid, printer, sess["role"], ip), daemon=True).start()
         started += 1
@@ -699,9 +731,47 @@ async def counter_receipt(job_id: str, _sess: dict = Depends(require_counter)):
 
 @app.get("/api/counter/printers")
 async def counter_printers(_sess: dict = Depends(require_counter)):
+    s = db.get_settings()
     return {
         "printers": print_engine.list_printers(db.get_printer_configs()),
         "spooler": print_engine.get_spooler_jobs(),
+        "defaults": {
+            "use_default_printers": bool(s.get("use_default_printers", True)),
+            "default_printer_bw": str(s.get("default_printer_bw", "")),
+            "default_printer_color": str(s.get("default_printer_color", "")),
+            "default_printer_other": str(s.get("default_printer_other", "")),
+            "prompt_dismissed": bool(s.get("default_printer_prompt_dismissed", False)),
+        },
+    }
+
+
+@app.post("/api/counter/default-printers")
+async def counter_save_default_printers(body: DefaultPrintersBody, request: Request, sess: dict = Depends(require_counter)):
+    """Save default B&W / Color / Other printers and permanently dismiss the one-time setup prompt."""
+    updated = db.update_settings(
+        {
+            "use_default_printers": bool(body.use_default_printers),
+            "default_printer_bw": body.default_printer_bw.strip(),
+            "default_printer_color": body.default_printer_color.strip(),
+            "default_printer_other": body.default_printer_other.strip(),
+            "default_printer_prompt_dismissed": bool(body.dismiss_prompt),
+        }
+    )
+    db.log_audit(
+        sess["role"],
+        "default_printers_updated",
+        f"auto={body.use_default_printers}, bw={body.default_printer_bw or 'auto'}, color={body.default_printer_color or 'auto'}, other={body.default_printer_other or 'auto'}",
+        request.client.host if request.client else "",
+    )
+    return {
+        "ok": True,
+        "defaults": {
+            "use_default_printers": bool(updated.get("use_default_printers", True)),
+            "default_printer_bw": str(updated.get("default_printer_bw", "")),
+            "default_printer_color": str(updated.get("default_printer_color", "")),
+            "default_printer_other": str(updated.get("default_printer_other", "")),
+            "prompt_dismissed": bool(updated.get("default_printer_prompt_dismissed", False)),
+        },
     }
 
 

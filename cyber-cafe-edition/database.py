@@ -31,6 +31,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "retention_hours": 1.0,
     "auto_delete_after_print": True,
     "smart_routing_enabled": True,
+    "use_default_printers": True,
+    "default_printer_bw": "",
+    "default_printer_color": "",
+    "default_printer_other": "",
+    "default_printer_prompt_dismissed": False,
     "max_upload_mb": 50,
     "kiosk_enabled": True,
     "receipt_footer": "Thank you for printing with us!",
@@ -170,7 +175,7 @@ class CafeDatabase:
                     v = max(0.0, float(v))
                 elif k == "max_upload_mb":
                     v = max(5, min(250, int(v)))
-                elif k in {"auto_delete_after_print", "smart_routing_enabled", "kiosk_enabled"}:
+                elif k in {"auto_delete_after_print", "smart_routing_enabled", "kiosk_enabled", "use_default_printers", "default_printer_prompt_dismissed"}:
                     v = bool(v)
                 else:
                     v = str(v).strip()[:120]
