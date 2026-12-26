@@ -68,6 +68,16 @@ CUSTOMER_COOKIE = "lanpulse_cafe_customer"
 _main_loop: asyncio.AbstractEventLoop | None = None
 _active_https = True
 _active_port = 8444
+_gui_callbacks: dict[str, Any] = {}
+
+
+def _notify_gui(event: str, payload: Any = None) -> None:
+    cb = _gui_callbacks.get(event)
+    if cb:
+        try:
+            cb(payload)
+        except Exception:
+            pass
 
 
 class Hub:
@@ -144,6 +154,7 @@ def _notify_job(job: dict[str, Any], event: str = "job_update") -> None:
     if _main_loop and _main_loop.is_running():
         asyncio.run_coroutine_threadsafe(hub.broadcast_counter(event, pub_counter), _main_loop)
         asyncio.run_coroutine_threadsafe(hub.send_customer(job["customer_token"], event, pub_customer), _main_loop)
+    _notify_gui(event, pub_counter)
 
 
 def _kiosk_url() -> str:
@@ -346,6 +357,23 @@ async def auth_login(body: LoginBody, request: Request, response: Response):
     )
     db.log_audit(role, "login", f"{role.capitalize()} signed in", ip)
     return {"ok": True, "role": role}
+
+
+@app.get("/admin-sso/{token}", include_in_schema=False)
+async def desktop_owner_sso(token: str, request: Request):
+    """One-time auto-login strictly from the local Desktop GUI app (loopback only)."""
+    ip = request.client.host if request.client else ""
+    if ip not in {"127.0.0.1", "::1", "localhost"}:
+        raise HTTPException(status_code=403, detail="Desktop SSO is only allowed on the host PC.")
+    sess_tok = auth.consume_desktop_owner_token(token, ip, request.headers.get("User-Agent", ""))
+    if not sess_tok:
+        return RedirectResponse(url="/", status_code=302)
+    resp = RedirectResponse(url="/", status_code=302)
+    resp.set_cookie(
+        ADMIN_COOKIE, sess_tok, max_age=7 * 86400, httponly=True, samesite="lax", secure=_active_https, path="/"
+    )
+    db.log_audit("owner", "desktop_sso", "Owner opened Admin Dashboard from Desktop GUI", ip)
+    return resp
 
 
 @app.post("/api/auth/logout")
@@ -995,6 +1023,89 @@ async def ws_kiosk(ws: WebSocket):
             bucket = hub.customer_clients.get(ctok)
             if bucket:
                 bucket.discard(ws)
+
+
+class EmbeddedCafeController:
+    """Start / stop the Cyber Cafe server cleanly inside the PyQt5 Desktop GUI."""
+
+    def __init__(self, callbacks: dict[str, Any] | None = None) -> None:
+        self._server: uvicorn.Server | None = None
+        self._thread: threading.Thread | None = None
+        self.running = False
+        self.https = True
+        self.port = 8444
+        if callbacks:
+            _gui_callbacks.update(callbacks)
+
+    def start(self, https: bool = True, port: int = 8444) -> tuple[bool, str]:
+        global _active_https, _active_port
+        if self.running:
+            return True, self.admin_url()
+        _active_https = bool(https)
+        _active_port = int(port)
+        self.https = _active_https
+        self.port = _active_port
+        ips = get_local_ips()
+        ssl_kwargs: dict[str, Any] = {}
+        if _active_https:
+            c, k = ensure_self_signed_cert(ips)
+            ssl_kwargs = {"ssl_certfile": str(c), "ssl_keyfile": str(k)}
+        uv_cfg = uvicorn.Config(
+            app, host="0.0.0.0", port=_active_port, log_level="warning", use_colors=False, **ssl_kwargs
+        )
+        self._server = uvicorn.Server(uv_cfg)
+        self.running = True
+
+        def _run() -> None:
+            try:
+                self._server.run()
+            except Exception as e:
+                _notify_gui("server_error", str(e))
+            finally:
+                self.running = False
+                _notify_gui("server_stopped", None)
+
+        self._thread = threading.Thread(target=_run, daemon=True)
+        self._thread.start()
+        return True, self.admin_url()
+
+    def stop(self) -> None:
+        if self._server:
+            self._server.should_exit = True
+        self.running = False
+
+    def kiosk_url(self) -> str:
+        return _kiosk_url()
+
+    def admin_url(self) -> str:
+        ip = get_local_ips()[0]
+        scheme = "https" if _active_https else "http"
+        return f"{scheme}://{ip}:{_active_port}/"
+
+    def admin_sso_url(self) -> str:
+        """Open on the host PC already logged in as Owner (zero PIN re-typing on the desk PC!)."""
+        scheme = "https" if _active_https else "http"
+        tok = auth.create_desktop_owner_token()
+        return f"{scheme}://127.0.0.1:{_active_port}/admin-sso/{tok}"
+
+    def poster_url(self) -> str:
+        scheme = "https" if _active_https else "http"
+        return f"{scheme}://127.0.0.1:{_active_port}/api/counter/poster"
+
+    def pending_count(self) -> int:
+        return len(db.list_jobs(status="awaiting_approval", limit=200))
+
+    def rotate_kiosk_qr(self) -> str:
+        auth.rotate_kiosk_secret()
+        return _kiosk_url()
+
+    def qr_png_pil(self):
+        import qrcode
+
+        qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=2)
+        qr.add_data(_kiosk_url())
+        qr.make(fit=True)
+        return qr.make_image(fill_color="#111113", back_color="#FFFFFF").convert("RGB")
 
 
 def main() -> None:

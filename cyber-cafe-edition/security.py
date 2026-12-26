@@ -147,6 +147,8 @@ class RoleAuthManager:
         self.data: dict[str, Any] = {}
         self.initial_owner_pin: str | None = None
         self.initial_staff_pin: str | None = None
+        self.needs_setup: bool = False
+        self.desktop_login_tokens: dict[str, float] = {}
         self.sessions: dict[str, dict[str, Any]] = {}
         self.failed_attempts: dict[str, list[float]] = {}
         self._load_or_create()
@@ -160,6 +162,7 @@ class RoleAuthManager:
                     self.data = {}
             changed = False
             if not self.data.get("owner_pin_hash"):
+                self.needs_setup = True
                 pin = f"{secrets.randbelow(900000) + 100000}"
                 salt, h = _hash_pin(pin)
                 self.data["owner_pin_salt"] = salt
@@ -179,6 +182,48 @@ class RoleAuthManager:
                 changed = True
             if changed:
                 self._save()
+
+    def complete_initial_setup(self, owner_pin: str, staff_pin: str) -> tuple[bool, str]:
+        """Called by the Desktop GUI first-time setup wizard so Owner picks their own PINs."""
+        ok1, m1 = self.change_pin("owner", owner_pin)
+        if not ok1:
+            return False, f"Owner PIN: {m1}"
+        if staff_pin.strip():
+            ok2, m2 = self.change_pin("staff", staff_pin)
+            if not ok2:
+                return False, f"Staff PIN: {m2}"
+        with self._lock:
+            self.data["setup_completed"] = True
+            self.needs_setup = False
+            self._save()
+        return True, "Shop credentials saved!"
+
+    def create_desktop_owner_token(self) -> str:
+        """One-time short-lived token (60s) so the Desktop GUI opens the Admin Dashboard logged in."""
+        tok = secrets.token_urlsafe(24)
+        with self._lock:
+            now = time.time()
+            self.desktop_login_tokens = {k: v for k, v in self.desktop_login_tokens.items() if v > now}
+            self.desktop_login_tokens[tok] = now + 60.0
+        return tok
+
+    def consume_desktop_owner_token(self, tok: str, ip: str, user_agent: str) -> str | None:
+        if not tok:
+            return None
+        with self._lock:
+            exp = self.desktop_login_tokens.pop(tok, None)
+            if not exp or exp < time.time():
+                return None
+            sess_tok = secrets.token_urlsafe(32)
+            self.sessions[sess_tok] = {
+                "role": "owner",
+                "ip": ip,
+                "device": _friendly_device(user_agent) + " (Desktop)",
+                "created_at": time.time(),
+                "last_seen": time.time(),
+                "expires_at": time.time() + 7 * 86400,
+            }
+            return sess_tok
 
     def _save(self) -> None:
         tmp = self.path.with_suffix(".tmp")

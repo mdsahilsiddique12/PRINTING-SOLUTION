@@ -4,12 +4,16 @@ A dedicated, **100% local, zero-cloud** counter system built specifically for **
 
 Customers scan a **permanent Counter QR code** on their phone, upload documents (or **scan pages with their camera → PDF**), see their exact **auto-calculated price**, and receive **live order status updates & printable receipts** — while staying **strictly isolated** from your PC desktop, files, and other customers' orders.
 
-## Quick Start
+## Quick Start (Desktop GUI — No Black Terminal Window!)
 
-1. *(One time)* Right-click **`setup_firewall.bat`** → **Run as administrator** (allows port `8444` on Private Wi-Fi only).
-2. Double-click **`start_cafe.bat`** (starts **encrypted HTTPS** on port `8444` — won't conflict with personal LANPulse on `8443`).
-3. Note the **First Owner PIN** and **First Staff PIN** printed in the console.
-4. Open the **Counter Dashboard** (`https://YOUR_IP:8444/`), sign in with the **Owner PIN**, go to **Counter QR Poster**, and click **Print Counter Poster** to place it on your shop desk!
+1. Double-click **`start_cafe.bat`** *(or run `python cafe_desktop_app.py`)*.
+2. On first launch, a clean **Setup Credentials** popup asks you to choose your **Shop Name**, **Owner PIN**, and **Staff PIN** — no hunting in a terminal window!
+3. *(One time)* Click **`⚙ Firewall Setup`** right inside the app to allow port `8444` on Private Wi-Fi.
+4. Click **`▶ Start Café Server (HTTPS :8444)`**.
+   - The **Customer Counter QR Code** appears **immediately inside the window** (with **Copy Link**, **Print Counter Poster**, **Preview Customer Kiosk**, and **Rotate QR** buttons!).
+   - Click **`🚀 Open Owner Dashboard`** to open the full Silver-Grey Neumorphic Admin Dashboard **already signed in as Owner** (one-time loopback-only SSO!).
+
+*(Optional headless terminal mode: `start_cafe_cli.bat`.)*
 
 ## Roles & Isolation
 
