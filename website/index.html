@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LANPulse — Local Print &amp; Remote PC Control, Zero Cloud</title>
+  <meta name="description" content="Turn your Windows PC into a 100% local, encrypted Wi-Fi print server, file dropzone, clipboard sync, and split-screen remote controller. Download LANPulse.exe free." />
+  <meta name="theme-color" content="#0B0B0D" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Subtle architectural paper grain -->
+  <div class="grain" aria-hidden="true"></div>
+
+  <!-- Top Navigation -->
+  <header class="nav" id="topNav">
+    <div class="nav-inner">
+      <a href="#top" class="brand" aria-label="LANPulse Home">
+        <span class="brand-mark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M6 9V3h12v6"/>
+            <rect x="4" y="9" width="16" height="8" rx="1"/>
+            <rect x="7" y="14" width="10" height="7" fill="#0B0B0D" stroke="currentColor"/>
+            <circle cx="17" cy="12" r="1.2" fill="#FF4D1C" stroke="none"/>
+          </svg>
+        </span>
+        <span class="brand-word">LANPulse</span>
+        <span class="brand-ver">v2.1</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#how">Workflow</a>
+        <a href="#security">Security</a>
+        <a href="#compare">Compare</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+
+      <div class="nav-cta">
+        <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION" target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm" aria-label="GitHub Repository">
+          <svg class="ic-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulse.exe" download="LANPulse.exe" class="btn-signal btn-sm js-download">
+          <span>Download .EXE</span>
+        </a>
+      </div>
+
+      <button class="nav-burger" id="navBurger" aria-label="Open menu" aria-expanded="false">
+        <span></span><span></span>
+      </button>
+    </div>
+
+    <div class="nav-drawer" id="navDrawer">
+      <a href="#features">Features</a>
+      <a href="#how">Workflow</a>
+      <a href="#security">Security</a>
+      <a href="#compare">Compare</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION" target="_blank" rel="noopener noreferrer">GitHub Repository ↗</a>
+      <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulse.exe" download="LANPulse.exe" class="btn-signal js-download">Download LANPulse.exe (76.4 MB)</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ==================== HERO ==================== -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <span class="crop crop-tl" aria-hidden="true"></span>
+        <span class="crop crop-tr" aria-hidden="true"></span>
+
+        <div class="hero-copy">
+          <div class="eyebrow">
+            <span class="led-live"></span>
+            <span class="mono">LOCAL-FIRST INSTRUMENT · WINDOWS 10/11 · v2.1</span>
+          </div>
+
+          <h1 class="display">
+            Print <em class="serif">silently.</em><br />
+            Control <em class="serif">locally.</em><br />
+            Leave the cloud out.
+          </h1>
+
+          <p class="hero-lead">
+            One portable Windows executable turns your laptop into an encrypted Wi-Fi print server,
+            zero-compression file dropzone, two-way clipboard, and split-screen remote controller.
+            No accounts. No subscriptions. No packets leave your room.
+          </p>
+
+          <div class="hero-actions">
+            <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulse.exe" download="LANPulse.exe" class="btn-signal btn-lg js-download" id="heroDownloadBtn">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/>
+              </svg>
+              <span>Download for Windows</span>
+              <span class="btn-meta">76.4 MB · .EXE</span>
+            </a>
+
+            <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION" target="_blank" rel="noopener noreferrer" class="btn-outline btn-lg">
+              <svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+              </svg>
+              <span>Inspect Source</span>
+            </a>
+          </div>
+
+          <div class="mobile-notice" id="mobileNotice" hidden>
+            <span class="mono">MOBILE DETECTED</span>
+            <span>Open this page on your Windows laptop to download <strong>LANPulse.exe</strong> directly — or copy the link below.</span>
+            <button type="button" class="link-btn js-copy-page">Copy page link</button>
+          </div>
+
+          <dl class="hero-specs">
+            <div>
+              <dt>PROTOCOL</dt>
+              <dd>HTTPS :8443</dd>
+            </div>
+            <div>
+              <dt>AUTH</dt>
+              <dd>Dynamic QR + PIN</dd>
+            </div>
+            <div>
+              <dt>HOST</dt>
+              <dd>Win 10 / 11 x64</dd>
+            </div>
+            <div>
+              <dt>COST</dt>
+              <dd>Free · Open Source</dd>
+            </div>
+          </dl>
+        </div>
+
+        <!-- Interactive Precision Console Simulator -->
+        <div class="console-wrap reveal">
+          <div class="console-bar">
+            <div class="console-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+            <div class="console-url mono">https://192.168.1.4:8443</div>
+            <div class="console-live mono"><span class="led-live"></span> LAN</div>
+          </div>
+
+          <div class="console-tabs" role="tablist" aria-label="Interactive feature preview">
+            <button class="ctab active" role="tab" aria-selected="true" data-ctab="print">01 Print</button>
+            <button class="ctab" role="tab" aria-selected="false" data-ctab="remote">02 Remote</button>
+            <button class="ctab" role="tab" aria-selected="false" data-ctab="qr">03 QR Pair</button>
+            <button class="ctab" role="tab" aria-selected="false" data-ctab="files">04 Files</button>
+          </div>
+
+          <div class="console-body">
+            <!-- Panel 01: Silent Print -->
+            <div class="cpanel active" data-cpanel="print">
+              <div class="sim-print-grid">
+                <div class="sim-sheet">
+                  <div class="sim-sheet-head mono">
+                    <span>QUARTERLY_INVOICE.PDF</span>
+                    <span>2 PAGES</span>
+                  </div>
+                  <div class="sim-paper" id="simPaper">
+                    <div class="sp-top"></div>
+                    <div class="sp-line w80"></div>
+                    <div class="sp-line w55"></div>
+                    <div class="sp-block">
+                      <span></span><span></span><span></span>
+                    </div>
+                    <div class="sp-line w90"></div>
+                    <div class="sp-line w65"></div>
+                    <div class="sp-line w40"></div>
+                    <div class="sp-stamp mono" id="simStamp">READY</div>
+                  </div>
+                </div>
+
+                <div class="sim-controls">
+                  <div class="sim-field">
+                    <span class="mono sim-lbl">MODE</span>
+                    <div class="sim-seg">
+                      <button type="button" class="active" data-sim-color="color">Color</button>
+                      <button type="button" data-sim-color="bw">B&amp;W</button>
+                    </div>
+                  </div>
+                  <div class="sim-field">
+                    <span class="mono sim-lbl">COPIES</span>
+                    <div class="sim-step">
+                      <button type="button" id="simCopyMinus" aria-label="Decrease copies">−</button>
+                      <span class="mono" id="simCopyVal">1</span>
+                      <button type="button" id="simCopyPlus" aria-label="Increase copies">+</button>
+                    </div>
+                  </div>
+                  <div class="sim-check mono">
+                    <span class="chk-on">✓</span> Zero-fill auto-delete after print
+                  </div>
+                  <button type="button" class="sim-print-btn mono" id="simPrintBtn">
+                    <span>PRINT SILENTLY</span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+                  <div class="sim-log mono" id="simPrintLog">Target: USB LaserJet · Idle</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 02: Split Remote -->
+            <div class="cpanel" data-cpanel="remote">
+              <div class="sim-remote-head">
+                <span class="mono sim-lbl">LAYOUT PREVIEW</span>
+                <div class="sim-seg">
+                  <button type="button" class="active" data-sim-orient="landscape">Landscape Split</button>
+                  <button type="button" data-sim-orient="portrait">Portrait Stack</button>
+                </div>
+              </div>
+              <div class="sim-remote-grid" id="simRemoteGrid">
+                <div class="sim-screen">
+                  <div class="ss-bar mono"><span>DESKTOP · 1024px</span><span>6 FPS</span></div>
+                  <div class="ss-win">
+                    <div class="ss-win-l"></div>
+                    <div class="ss-win-r"></div>
+                  </div>
+                  <div class="ss-cursor" id="simCursor" aria-hidden="true"></div>
+                </div>
+                <div class="sim-pad" id="simPad" title="Move pointer across trackpad">
+                  <span class="mono">TRACKPAD</span>
+                  <small class="mono">Slide to move cursor</small>
+                  <div class="sim-pad-btns mono"><span>L</span><span>DRAG</span><span>R</span></div>
+                </div>
+              </div>
+              <div class="sim-chips mono">
+                <span>⌨ Live Keys</span>
+                <span>⇄ Reverse Link</span>
+                <span>Wheel Scroll</span>
+                <span>Alt+Tab</span>
+              </div>
+            </div>
+
+            <!-- Panel 03: Smart Auto-Hide QR -->
+            <div class="cpanel" data-cpanel="qr">
+              <div class="sim-qr-stage" id="simQrStage">
+                <div class="sim-qr-box" id="simQrBox">
+                  <div class="sim-qr-grid" id="simQrGrid" aria-hidden="true"></div>
+                </div>
+                <div class="sim-qr-info">
+                  <div class="mono sim-lbl" id="simQrStateLbl">0 DEVICES · QR VISIBLE</div>
+                  <div class="sim-pin mono" id="simPin">482 916</div>
+                  <p class="sim-qr-copy">Scan once to log in with zero typing. As soon as your phone connects, the QR hides itself automatically.</p>
+                  <div class="sim-qr-actions">
+                    <button type="button" class="sim-mini-btn mono" id="simToggleConn">Simulate Phone Connect</button>
+                    <button type="button" class="sim-mini-btn mono" id="simNewPin">↻ New PIN</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 04: File Dropzone -->
+            <div class="cpanel" data-cpanel="files">
+              <div class="sim-files">
+                <div class="sim-file-row">
+                  <span class="sf-ext mono">PDF</span>
+                  <div class="sf-meta">
+                    <strong>Lab_Report_Final.pdf</strong>
+                    <span class="mono">4.2 MB · Uncompressed · Phone → PC</span>
+                  </div>
+                  <span class="sf-tag mono">PRINT</span>
+                </div>
+                <div class="sim-file-row">
+                  <span class="sf-ext mono">JPG</span>
+                  <div class="sf-meta">
+                    <strong>Product_Shot_RAW.jpg</strong>
+                    <span class="mono">11.8 MB · Original quality · PC → Phone</span>
+                  </div>
+                  <span class="sf-tag mono">↓ GET</span>
+                </div>
+                <div class="sim-file-row">
+                  <span class="sf-ext mono">DOCX</span>
+                  <div class="sf-meta">
+                    <strong>Client_Contract_v3.docx</strong>
+                    <span class="mono">384 KB · Local LAN · 94 MB/s</span>
+                  </div>
+                  <span class="sf-tag mono">SYNC</span>
+                </div>
+                <div class="sim-drop-foot mono">
+                  <span>SANDBOXED ALLOWLIST</span>
+                  <span>.EXE / .BAT / .PS1 BLOCKED</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Crisp Spec Ticker -->
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker-track mono">
+        <span>ZERO CLOUD</span><i>•</i>
+        <span>DEFAULT HTTPS :8443</span><i>•</i>
+        <span>PBKDF2-SHA256</span><i>•</i>
+        <span>AUTO-HIDE QR PAIRING</span><i>•</i>
+        <span>EPHEMERAL PRINT WIPE</span><i>•</i>
+        <span>SPLIT-SCREEN LANDSCAPE REMOTE</span><i>•</i>
+        <span>LAPTOP ↔ LAPTOP REVERSE LINK</span><i>•</i>
+        <span>76.4 MB PORTABLE .EXE</span><i>•</i>
+        <span>ZERO CLOUD</span><i>•</i>
+        <span>DEFAULT HTTPS :8443</span><i>•</i>
+        <span>PBKDF2-SHA256</span><i>•</i>
+        <span>AUTO-HIDE QR PAIRING</span><i>•</i>
+        <span>EPHEMERAL PRINT WIPE</span><i>•</i>
+        <span>SPLIT-SCREEN LANDSCAPE REMOTE</span><i>•</i>
+        <span>LAPTOP ↔ LAPTOP REVERSE LINK</span><i>•</i>
+        <span>76.4 MB PORTABLE .EXE</span><i>•</i>
+      </div>
+    </div>
+
+    <!-- ==================== ARCHIVAL PAPER BAND: WORKFLOW ==================== -->
+    <section class="paper-band" id="how">
+      <div class="container">
+        <div class="section-head head-split reveal">
+          <div>
+            <span class="kicker mono">01 / WORKFLOW</span>
+            <h2 class="h2-dark">From download to <em class="serif">connected</em><br />in under forty seconds.</h2>
+          </div>
+          <p class="lead-dark">
+            No drivers to hunt down. No Python environment. No router port forwarding.
+            One clean desktop application hosts everything directly from the PC wired to your printer.
+          </p>
+        </div>
+
+        <div class="steps-grid">
+          <article class="step reveal">
+            <div class="step-num mono">01</div>
+            <h3>Download LANPulse.exe</h3>
+            <p>Grab the standalone Windows executable directly from GitHub via the button on this page. It lands right in your <code>Downloads</code> folder — ready to run with zero installation bloat.</p>
+            <div class="step-meta mono">dist · 76.4 MB · Win 10/11 x64</div>
+          </article>
+
+          <article class="step reveal">
+            <div class="step-num mono">02</div>
+            <h3>Click Initial Setup once</h3>
+            <p>Open the desktop launcher and click <strong>Initial Setup</strong>. Built-in diagnostics verify your Wi-Fi profile, allow Private-network firewall ports, and give one-click fixes for any Windows setting.</p>
+            <div class="step-meta mono">UAC guided · Private Wi-Fi only</div>
+          </article>
+
+          <article class="step reveal">
+            <div class="step-num mono">03</div>
+            <h3>Start Sharing &amp; scan QR</h3>
+            <p>Press <strong>Start Sharing</strong>. Point your phone camera at the dynamic QR code to auto-login over encrypted HTTPS. The QR hides automatically the moment your device links.</p>
+            <div class="step-meta mono">One-time token · Auto-hiding QR</div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== FEATURES BENTO ==================== -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="kicker mono">02 / CAPABILITIES</span>
+          <h2 class="h2">Six instruments, <em class="serif">one</em> local hub.</h2>
+          <p class="lead">Built to replace fragile print apps, WhatsApp file transfers, sticky notes, and subscription remote-control suites on the same Wi-Fi.</p>
+        </div>
+
+        <div class="bento">
+          <article class="bento-card span-2 reveal">
+            <div class="bento-top mono">
+              <span>PRINT ENGINE</span>
+              <span>NATIVE WIN32 GDI + PYMUPDF</span>
+            </div>
+            <h3>Silent Background Print Studio</h3>
+            <p>Upload PDF, DOCX, JPG, PNG, GIF, WEBP, BMP, TIFF, TXT, or CSV with live multi-page previews. Pick Color or B&amp;W, copies (1–50), page ranges, orientation, and fit-to-page — zero pop-up print dialogs on the PC.</p>
+            <div class="bento-specs mono">
+              <span>✓ Multi-page previews</span>
+              <span>✓ Spooler queue cancel</span>
+              <span>✓ Zero-fill auto-delete</span>
+              <span>✓ Virtual printer alerts</span>
+            </div>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-top mono">
+              <span>DESKTOP GUI</span>
+              <span>PYQT5</span>
+            </div>
+            <h3>One-Click Diagnostics</h3>
+            <p>Live status lights for Wi-Fi profile (Private vs. Public), Firewall rules, printers, and SSL certificates — paired with direct buttons to open or repair each setting immediately.</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-top mono">
+              <span>PAIRING</span>
+              <span>DYNAMIC</span>
+            </div>
+            <h3>Auto-Hiding QR Login</h3>
+            <p>Fresh 6-digit PIN and single-use QR login token on every launch. Once connected, the QR conceals itself automatically until all devices disconnect.</p>
+          </article>
+
+          <article class="bento-card span-2 reveal">
+            <div class="bento-top mono">
+              <span>REMOTE CONTROL</span>
+              <span>MOBILE + LAPTOP ↔ LAPTOP</span>
+            </div>
+            <h3>Split-Screen Display &amp; Reverse Link</h3>
+            <p>Control your PC smoothly from a phone with live display + integrated trackpad stacked in Portrait and placed <strong>side-by-side in Landscape</strong>. On a second laptop, enable <strong>Live Keys</strong> for physical keyboard forwarding, drag-and-drop, scroll wheel, and one-click <strong>Reverse Control</strong> role swapping via LAN peer discovery.</p>
+            <div class="bento-specs mono">
+              <span>✓ Landscape Split Mode</span>
+              <span>✓ 2-finger scroll strip</span>
+              <span>✓ Core Audio volume</span>
+              <span>✓ Lock / Sleep / Power</span>
+            </div>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-top mono">
+              <span>TRANSFERS</span>
+              <span>UNCOMPRESSED</span>
+            </div>
+            <h3>LAN File Dropzone</h3>
+            <p>Move lab reports, raw photos, and project files between phone and laptop at full local Wi-Fi speed — with live progress bars and one-tap <em>Send to Printer</em>.</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-top mono">
+              <span>SYNC</span>
+              <span>RAM ONLY</span>
+            </div>
+            <h3>Two-Way Clipboard</h3>
+            <p>Copy a link, OTP, or note on your phone and paste instantly on your laptop. Auto-pushes laptop clipboard changes over WebSocket with zero disk persistence.</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-top mono">
+              <span>SYSTEM</span>
+              <span>TELEMETRY</span>
+            </div>
+            <h3>Live PC Vitals &amp; PWA</h3>
+            <p>Monitor CPU, RAM, Disk, Battery %, and uptime from your phone. Install LANPulse directly to your home screen for an instant app-like workflow.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECURITY ARCHITECTURE ==================== -->
+    <section class="section section-alt" id="security">
+      <div class="container">
+        <div class="sec-grid">
+          <div class="reveal">
+            <span class="kicker mono">03 / SECURITY ARCHITECTURE</span>
+            <h2 class="h2">Private by <em class="serif">physics,</em><br />locked down by design.</h2>
+            <p class="lead">Because LANPulse runs strictly over your router or mobile hotspot, sensitive invoices, medical reports, and passwords never pass through a third-party server.</p>
+
+            <ul class="sec-list">
+              <li>
+                <span class="sec-idx mono">S1</span>
+                <div>
+                  <strong>Default Local HTTPS (TLS)</strong>
+                  <p>Auto-generated X.509 self-signed certificate with SAN entries for your LAN IP encrypts every upload, keystroke, and screen frame on port <code>8443</code>.</p>
+                </div>
+              </li>
+              <li>
+                <span class="sec-idx mono">S2</span>
+                <div>
+                  <strong>Dynamic PIN + IP Allowlist</strong>
+                  <p>PBKDF2-SHA256 hashed credentials with brute-force cooldowns. Lock access exclusively to your own phone's IP address with one click.</p>
+                </div>
+              </li>
+              <li>
+                <span class="sec-idx mono">S3</span>
+                <div>
+                  <strong>File Sandboxing &amp; Magic-Byte Inspection</strong>
+                  <p>Strictly blocks executables (<code>.exe</code>, <code>.bat</code>, <code>.ps1</code>, scripts) and verifies real binary file headers before accepting any document.</p>
+                </div>
+              </li>
+              <li>
+                <span class="sec-idx mono">S4</span>
+                <div>
+                  <strong>Ephemeral Zero-Fill Shredding</strong>
+                  <p>Printed documents in the temp queue are overwritten with zeros and unlinked immediately after spooling — sensitive files never accumulate on disk.</p>
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          <div class="arch-card reveal">
+            <div class="arch-head mono">
+              <span>DATA PATH · VERIFIED LOCAL</span>
+              <span class="led-live"></span>
+            </div>
+            <div class="arch-diagram">
+              <div class="arch-node">
+                <span class="mono node-k">CLIENT</span>
+                <strong>Phone / 2nd Laptop</strong>
+                <small class="mono">PWA Browser · QR Auth</small>
+              </div>
+              <div class="arch-link mono">
+                <span>◄── HTTPS / WSS (LAN ONLY) ──►</span>
+              </div>
+              <div class="arch-node arch-node-hot">
+                <span class="mono node-k">HOST</span>
+                <strong>Windows PC · LANPulse.exe</strong>
+                <small class="mono">Sandbox · TLS · Zero-Fill Wipe</small>
+              </div>
+              <div class="arch-link mono">
+                <span>▼ USB / WIN32 GDI SPOOL</span>
+              </div>
+              <div class="arch-node">
+                <span class="mono node-k">OUTPUT</span>
+                <strong>Wired / Wi-Fi Printer</strong>
+                <small class="mono">Silent Direct Print</small>
+              </div>
+              <div class="arch-blocked mono">
+                ✕ PUBLIC INTERNET · ✕ THIRD-PARTY CLOUD · ✕ TELEMETRY
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== COMPARISON (PAPER BAND) ==================== -->
+    <section class="paper-band" id="compare">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="kicker mono">04 / COMPARISON</span>
+          <h2 class="h2-dark">Why small teams <em class="serif">switch.</em></h2>
+        </div>
+
+        <div class="table-wrap reveal">
+          <table class="cmp-table">
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th class="col-lp">LANPulse v2.1</th>
+                <th>Cloud Print Services</th>
+                <th>AnyDesk / TeamViewer</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Works with zero internet</td>
+                <td class="col-lp yes">✓ Native LAN</td>
+                <td class="no">✕ Requires cloud</td>
+                <td class="no">✕ Relay required</td>
+              </tr>
+              <tr>
+                <td>Documents stay off external servers</td>
+                <td class="col-lp yes">✓ 100% local</td>
+                <td class="no">✕ Uploaded online</td>
+                <td class="mid">Partial</td>
+              </tr>
+              <tr>
+                <td>Silent print + auto-delete queue</td>
+                <td class="col-lp yes">✓ Built-in</td>
+                <td class="mid">Add-on / paid</td>
+                <td class="no">✕ Not designed for it</td>
+              </tr>
+              <tr>
+                <td>Split-screen mobile trackpad + landscape</td>
+                <td class="col-lp yes">✓ Built-in</td>
+                <td class="no">✕ None</td>
+                <td class="mid">Cluttered mobile UI</td>
+              </tr>
+              <tr>
+                <td>Uncompressed LAN dropzone &amp; clipboard</td>
+                <td class="col-lp yes">✓ Built-in</td>
+                <td class="no">✕ None</td>
+                <td class="mid">Limited / throttled</td>
+              </tr>
+              <tr>
+                <td>Pricing for personal &amp; small setups</td>
+                <td class="col-lp yes">Free · Open Source</td>
+                <td class="no">Per-seat / monthly</td>
+                <td class="no">Paid commercial tiers</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== DOWNLOAD CENTER ==================== -->
+    <section class="section" id="download">
+      <div class="container">
+        <div class="dl-card reveal">
+          <span class="crop crop-tl" aria-hidden="true"></span>
+          <span class="crop crop-tr" aria-hidden="true"></span>
+          <span class="crop crop-bl" aria-hidden="true"></span>
+          <span class="crop crop-br" aria-hidden="true"></span>
+
+          <div class="dl-main">
+            <span class="kicker mono">05 / OFFICIAL RELEASE · GITHUB HOSTED</span>
+            <h2 class="h2">Ready for your <em class="serif">Windows</em> PC.</h2>
+            <p class="lead">Served directly from the official GitHub repository so you always download the authentic, unmodified <strong>LANPulse.exe</strong> straight to your <code>Downloads</code> folder.</p>
+
+            <div class="dl-actions">
+              <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulse.exe" download="LANPulse.exe" class="btn-signal btn-lg js-download">
+                <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 19h16"/>
+                </svg>
+                <span>Download LANPulse.exe</span>
+                <span class="btn-meta">76.4 MB</span>
+              </a>
+              <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION" target="_blank" rel="noopener noreferrer" class="btn-outline btn-lg">
+                <span>View on GitHub ↗</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="dl-spec-box mono">
+            <div class="ds-row">
+              <span>RELEASE</span>
+              <strong>v2.1.0 (Latest)</strong>
+            </div>
+            <div class="ds-row">
+              <span>PLATFORM</span>
+              <strong>Windows 10 / 11 (64-bit)</strong>
+            </div>
+            <div class="ds-row">
+              <span>FILE NAME</span>
+              <strong>LANPulse.exe</strong>
+            </div>
+            <div class="ds-row">
+              <span>FILE SIZE</span>
+              <strong>76.4 MB (80,112,342 B)</strong>
+            </div>
+            <div class="ds-row">
+              <span>SOURCE</span>
+              <strong>github.com/mdsahilsiddique12/PRINTING-SOLUTION</strong>
+            </div>
+            <div class="ds-hash">
+              <div class="ds-hash-top">
+                <span>SHA-256 CHECKSUM</span>
+                <button type="button" class="link-btn" id="copyShaBtn">Copy</button>
+              </div>
+              <code id="shaValue">A04061EDEAE2333164B37AFBB987E0DBA2BCAAC8DE43E878B270061F62AD421D</code>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== FAQ ==================== -->
+    <section class="section section-alt" id="faq">
+      <div class="container faq-wrap">
+        <div class="section-head reveal">
+          <span class="kicker mono">06 / FAQ</span>
+          <h2 class="h2">Common questions.</h2>
+        </div>
+
+        <div class="faq-list reveal">
+          <details class="faq-item" open>
+            <summary>Why does my phone show a security warning on the first HTTPS open?</summary>
+            <p>Because LANPulse generates a private, self-signed TLS certificate strictly for your own laptop's local IP address (no public domain or internet CA is involved). Tap <strong>Advanced → Proceed</strong> once on your phone to trust your PC; your traffic stays fully encrypted afterward.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Where does LANPulse.exe save, and do I need to install Python?</summary>
+            <p>No Python or extra libraries are needed. Clicking <strong>Download LANPulse.exe</strong> saves the standalone executable straight from GitHub into your browser's <code>Downloads</code> folder. Open it, click <strong>Initial Setup</strong> once, and press <strong>Start Sharing</strong>.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Can I control a distant PC that is NOT on the same Wi-Fi?</summary>
+            <p>Out of the box, LANPulse stays LAN-only for maximum security. To reach another PC in a different city for free with end-to-end encryption, install <strong>Tailscale</strong> (free personal tier) on both devices and open <code>https://&lt;tailscale-ip&gt;:8443</code> from anywhere.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Why does Windows show virtual printers like "Print to PDF"?</summary>
+            <p>Virtual Windows printers always open a Save dialog on the laptop screen. LANPulse clearly flags virtual vs. physical printers — plug in any USB or Wi-Fi printer (HP, Canon, Epson, Brother, etc.) for 100% silent background printing.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Why is the EXE downloaded from GitHub?</summary>
+            <p>Hosting the release binary directly on the official public GitHub repository guarantees full transparency, keeps every file inspectable alongside the source code, and matches the exact SHA-256 checksum listed above.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-left">
+        <a href="#top" class="brand">
+          <span class="brand-mark">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 9V3h12v6"/>
+              <rect x="4" y="9" width="16" height="8" rx="1"/>
+              <rect x="7" y="14" width="10" height="7" fill="#0B0B0D" stroke="currentColor"/>
+              <circle cx="17" cy="12" r="1.2" fill="#FF4D1C" stroke="none"/>
+            </svg>
+          </span>
+          <span class="brand-word">LANPulse</span>
+        </a>
+        <p class="footer-note">Local-first printing, file transfer &amp; remote PC control for Windows.</p>
+      </div>
+
+      <div class="footer-links mono">
+        <a href="#features">Features</a>
+        <a href="#security">Security</a>
+        <a href="#download">Download</a>
+        <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        <a href="#top">Top ↑</a>
+      </div>
+    </div>
+    <div class="container footer-bottom mono">
+      <span>© 2026 LANPulse · Built for local privacy</span>
+      <span>github.com/mdsahilsiddique12/PRINTING-SOLUTION</span>
+    </div>
+  </footer>
+
+  <!-- Download Started Modal -->
+  <div class="dl-modal" id="dlModal" hidden aria-modal="true" role="dialog" aria-labelledby="dlModalTitle">
+    <div class="dl-modal-card">
+      <button type="button" class="dl-modal-close" id="dlModalClose" aria-label="Close">✕</button>
+      <div class="eyebrow"><span class="led-live"></span><span class="mono">DOWNLOAD INITIATED</span></div>
+      <h3 id="dlModalTitle">LANPulse.exe is downloading.</h3>
+      <p class="dl-modal-sub">Fetching directly from GitHub (<code>76.4 MB</code>) into your <strong>Downloads</strong> folder.</p>
+
+      <ol class="dl-steps">
+        <li><span class="mono">01</span> Open your browser's <strong>Downloads</strong> folder (<code>Ctrl + J</code>).</li>
+        <li><span class="mono">02</span> Double-click <strong>LANPulse.exe</strong> and tap <strong>Initial Setup</strong> once.</li>
+        <li><span class="mono">03</span> Click <strong>Start Sharing</strong> and scan the QR code with your phone.</li>
+      </ol>
+
+      <div class="dl-modal-actions">
+        <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulse.exe" download="LANPulse.exe" class="btn-outline btn-sm">Restart Download</a>
+        <button type="button" class="btn-ghost btn-sm" id="copyDlLinkBtn">Copy Direct URL</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast mono" id="toast" hidden></div>
+
+  <script src="./script.js"></script>
+</body>
+</html>
