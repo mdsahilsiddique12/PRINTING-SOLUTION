@@ -1,0 +1,472 @@
+"""
+LANPulse Cyber Cafe Edition — Persistent SQLite Database Layer
+Stores orders, print jobs, pricing config, printer roles, revenue stats, and audit logs.
+Zero external database server required.
+"""
+
+from __future__ import annotations
+
+import datetime
+import json
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+
+DEFAULT_SETTINGS: dict[str, Any] = {
+    "shop_name": "LANPulse Print & Cyber Cafe",
+    "wifi_name": "",
+    "currency": "₹",
+    "rate_bw_a4": 2.0,
+    "rate_color_a4": 10.0,
+    "rate_bw_a3": 5.0,
+    "rate_color_a3": 20.0,
+    "rate_bw_letter": 2.0,
+    "rate_color_letter": 10.0,
+    "rate_bw_legal": 3.0,
+    "rate_color_legal": 12.0,
+    "duplex_discount_pct": 10.0,
+    "retention_hours": 1.0,
+    "auto_delete_after_print": True,
+    "smart_routing_enabled": True,
+    "max_upload_mb": 50,
+    "kiosk_enabled": True,
+    "receipt_footer": "Thank you for printing with us!",
+}
+
+
+def calculate_price(
+    settings: dict[str, Any],
+    billable_pages: int,
+    copies: int,
+    color_mode: str,
+    paper_size: str,
+    duplex: bool,
+    nup: int,
+) -> float:
+    """Transparent server-side print price calculator."""
+    pages = max(1, int(billable_pages))
+    copies = max(1, min(100, int(copies)))
+    nup = nup if nup in {1, 2, 4} else 1
+    sheets_per_copy = (pages + nup - 1) // nup
+
+    size = paper_size.lower() if paper_size.lower() in {"a4", "a3", "letter", "legal"} else "a4"
+    color = "color" if color_mode == "color" else "bw"
+    rate_key = f"rate_{color}_{size}"
+    unit_rate = float(settings.get(rate_key, settings.get(f"rate_{color}_a4", 2.0)))
+
+    total = sheets_per_copy * copies * unit_rate
+    if duplex and sheets_per_copy >= 2:
+        discount = max(0.0, min(50.0, float(settings.get("duplex_discount_pct", 0.0))))
+        total = total * (1.0 - discount / 100.0)
+    return round(total, 2)
+
+
+class CafeDatabase:
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = db_path
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        self._init_schema()
+
+    def _conn(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(str(self.db_path), timeout=15)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _init_schema(self) -> None:
+        with self._lock, self._conn() as conn:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS settings (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS printers (
+                    name TEXT PRIMARY KEY,
+                    role TEXT NOT NULL DEFAULT 'both',
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    paper_sizes TEXT NOT NULL DEFAULT 'A4,Letter,Legal',
+                    updated_at REAL NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS jobs (
+                    id TEXT PRIMARY KEY,
+                    ticket_no INTEGER NOT NULL,
+                    customer_name TEXT NOT NULL,
+                    customer_token TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    stored_path TEXT NOT NULL,
+                    ext TEXT NOT NULL,
+                    file_size INTEGER NOT NULL DEFAULT 0,
+                    total_pages INTEGER NOT NULL DEFAULT 1,
+                    billable_pages INTEGER NOT NULL DEFAULT 1,
+                    page_range TEXT NOT NULL DEFAULT 'all',
+                    copies INTEGER NOT NULL DEFAULT 1,
+                    color_mode TEXT NOT NULL DEFAULT 'bw',
+                    paper_size TEXT NOT NULL DEFAULT 'A4',
+                    duplex INTEGER NOT NULL DEFAULT 0,
+                    nup INTEGER NOT NULL DEFAULT 1,
+                    orientation TEXT NOT NULL DEFAULT 'auto',
+                    note TEXT NOT NULL DEFAULT '',
+                    printer_name TEXT NOT NULL DEFAULT '',
+                    price REAL NOT NULL DEFAULT 0.0,
+                    currency TEXT NOT NULL DEFAULT '₹',
+                    paid INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'awaiting_approval',
+                    status_message TEXT NOT NULL DEFAULT '',
+                    wiped INTEGER NOT NULL DEFAULT 0,
+                    source TEXT NOT NULL DEFAULT 'kiosk',
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL,
+                    completed_at REAL
+                );
+
+                CREATE TABLE IF NOT EXISTS audit_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    actor_role TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    details TEXT NOT NULL,
+                    ip TEXT NOT NULL DEFAULT '',
+                    ts REAL NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
+                CREATE INDEX IF NOT EXISTS idx_jobs_created ON jobs(created_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_jobs_ticket ON jobs(ticket_no);
+                CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_logs(ts DESC);
+                """
+            )
+            # Seed default settings
+            for k, v in DEFAULT_SETTINGS.items():
+                conn.execute(
+                    "INSERT OR IGNORE INTO settings(key, value) VALUES(?, ?)",
+                    (k, json.dumps(v)),
+                )
+            conn.commit()
+
+    # ---------- Settings ----------
+    def get_settings(self) -> dict[str, Any]:
+        with self._lock, self._conn() as conn:
+            rows = conn.execute("SELECT key, value FROM settings").fetchall()
+            out = dict(DEFAULT_SETTINGS)
+            for row in rows:
+                try:
+                    out[row["key"]] = json.loads(row["value"])
+                except Exception:
+                    out[row["key"]] = row["value"]
+            return out
+
+    def update_settings(self, updates: dict[str, Any]) -> dict[str, Any]:
+        allowed = set(DEFAULT_SETTINGS.keys())
+        with self._lock, self._conn() as conn:
+            for k, v in updates.items():
+                if k not in allowed:
+                    continue
+                if k.startswith("rate_") or k in {"duplex_discount_pct", "retention_hours"}:
+                    v = max(0.0, float(v))
+                elif k == "max_upload_mb":
+                    v = max(5, min(250, int(v)))
+                elif k in {"auto_delete_after_print", "smart_routing_enabled", "kiosk_enabled"}:
+                    v = bool(v)
+                else:
+                    v = str(v).strip()[:120]
+                conn.execute(
+                    "INSERT INTO settings(key, value) VALUES(?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (k, json.dumps(v)),
+                )
+            conn.commit()
+        return self.get_settings()
+
+    # ---------- Printer Roles ----------
+    def get_printer_configs(self) -> dict[str, dict[str, Any]]:
+        with self._lock, self._conn() as conn:
+            rows = conn.execute("SELECT * FROM printers").fetchall()
+            return {
+                r["name"]: {
+                    "name": r["name"],
+                    "role": r["role"],  # both | color | bw
+                    "enabled": bool(r["enabled"]),
+                    "paper_sizes": [s.strip() for s in r["paper_sizes"].split(",") if s.strip()],
+                }
+                for r in rows
+            }
+
+    def upsert_printer_config(self, name: str, role: str, enabled: bool, paper_sizes: list[str]) -> None:
+        role = role if role in {"both", "color", "bw"} else "both"
+        sizes_str = ",".join(s.strip().upper() for s in paper_sizes if s.strip()) or "A4,Letter,Legal"
+        with self._lock, self._conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO printers(name, role, enabled, paper_sizes, updated_at)
+                VALUES(?, ?, ?, ?, ?)
+                ON CONFLICT(name) DO UPDATE SET
+                    role=excluded.role,
+                    enabled=excluded.enabled,
+                    paper_sizes=excluded.paper_sizes,
+                    updated_at=excluded.updated_at
+                """,
+                (name, role, 1 if enabled else 0, sizes_str, time.time()),
+            )
+            conn.commit()
+
+    # ---------- Jobs / Orders ----------
+    def next_ticket_no(self) -> int:
+        # Daily-resetting ticket numbers starting at 101 so counter shouts are super clean!
+        day_start = datetime.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        with self._lock, self._conn() as conn:
+            row = conn.execute(
+                "SELECT MAX(ticket_no) AS mx FROM jobs WHERE created_at >= ?",
+                (day_start,),
+            ).fetchone()
+            mx = row["mx"] if row and row["mx"] else 100
+            return int(mx) + 1
+
+    def create_job(self, job: dict[str, Any]) -> dict[str, Any]:
+        now = time.time()
+        with self._lock, self._conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO jobs(
+                    id, ticket_no, customer_name, customer_token, filename, stored_path, ext,
+                    file_size, total_pages, billable_pages, page_range, copies, color_mode,
+                    paper_size, duplex, nup, orientation, note, printer_name, price, currency,
+                    paid, status, status_message, wiped, source, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    job["id"],
+                    int(job["ticket_no"]),
+                    job["customer_name"],
+                    job["customer_token"],
+                    job["filename"],
+                    job["stored_path"],
+                    job["ext"],
+                    int(job["file_size"]),
+                    int(job["total_pages"]),
+                    int(job["billable_pages"]),
+                    job["page_range"],
+                    int(job["copies"]),
+                    job["color_mode"],
+                    job["paper_size"],
+                    1 if job["duplex"] else 0,
+                    int(job["nup"]),
+                    job["orientation"],
+                    job.get("note", ""),
+                    job.get("printer_name", ""),
+                    float(job["price"]),
+                    job["currency"],
+                    1 if job.get("paid") else 0,
+                    job.get("status", "awaiting_approval"),
+                    job.get("status_message", "Waiting for counter approval."),
+                    0,
+                    job.get("source", "kiosk"),
+                    now,
+                    now,
+                ),
+            )
+            conn.commit()
+        return self.get_job(job["id"]) or {}
+
+    def _row_to_job(self, r: sqlite3.Row) -> dict[str, Any]:
+        d = dict(r)
+        d["duplex"] = bool(d["duplex"])
+        d["paid"] = bool(d["paid"])
+        d["wiped"] = bool(d["wiped"])
+        return d
+
+    def get_job(self, job_id: str) -> dict[str, Any] | None:
+        with self._lock, self._conn() as conn:
+            row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            return self._row_to_job(row) if row else None
+
+    def public_job(self, job: dict[str, Any]) -> dict[str, Any]:
+        """Strip server filesystem path before sending to any client."""
+        return {k: v for k, v in job.items() if k != "stored_path"}
+
+    def list_jobs(self, status: str | None = None, limit: int = 120) -> list[dict[str, Any]]:
+        with self._lock, self._conn() as conn:
+            if status:
+                rows = conn.execute(
+                    "SELECT * FROM jobs WHERE status = ? ORDER BY created_at DESC LIMIT ?",
+                    (status, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+            return [self._row_to_job(r) for r in rows]
+
+    def list_customer_jobs(self, customer_token: str) -> list[dict[str, Any]]:
+        with self._lock, self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM jobs WHERE customer_token = ? ORDER BY created_at DESC LIMIT 30",
+                (customer_token,),
+            ).fetchall()
+            return [self._row_to_job(r) for r in rows]
+
+    def update_job(self, job_id: str, **fields: Any) -> dict[str, Any] | None:
+        if not fields:
+            return self.get_job(job_id)
+        allowed = {
+            "status",
+            "status_message",
+            "printer_name",
+            "paid",
+            "wiped",
+            "completed_at",
+            "copies",
+            "color_mode",
+            "paper_size",
+            "duplex",
+            "nup",
+            "price",
+            "page_range",
+            "billable_pages",
+        }
+        cols: list[str] = []
+        vals: list[Any] = []
+        for k, v in fields.items():
+            if k not in allowed:
+                continue
+            if k in {"paid", "wiped", "duplex"}:
+                v = 1 if v else 0
+            cols.append(f"{k} = ?")
+            vals.append(v)
+        if not cols:
+            return self.get_job(job_id)
+        cols.append("updated_at = ?")
+        vals.append(time.time())
+        vals.append(job_id)
+        with self._lock, self._conn() as conn:
+            conn.execute(f"UPDATE jobs SET {', '.join(cols)} WHERE id = ?", vals)
+            conn.commit()
+        return self.get_job(job_id)
+
+    def list_unwiped_expired(self, retention_hours: float) -> list[dict[str, Any]]:
+        cutoff = time.time() - max(0.0, retention_hours) * 3600.0
+        with self._lock, self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM jobs
+                WHERE wiped = 0
+                  AND status IN ('completed', 'rejected', 'cancelled', 'failed')
+                  AND updated_at <= ?
+                """,
+                (cutoff,),
+            ).fetchall()
+            return [self._row_to_job(r) for r in rows]
+
+    # ---------- Revenue & Reports ----------
+    def get_revenue_stats(self) -> dict[str, Any]:
+        now = datetime.datetime.now()
+        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        week_start = today_start - 6 * 86400
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp()
+
+        def _agg(since_ts: float) -> dict[str, Any]:
+            with self._lock, self._conn() as conn:
+                row = conn.execute(
+                    """
+                    SELECT
+                        COUNT(*) AS jobs,
+                        COALESCE(SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END), 0) AS completed_jobs,
+                        COALESCE(SUM(CASE WHEN status='awaiting_approval' THEN 1 ELSE 0 END), 0) AS pending_jobs,
+                        COALESCE(SUM(CASE WHEN status='completed' AND color_mode='bw' THEN ((billable_pages + nup - 1) / nup) * copies ELSE 0 END), 0) AS bw_sheets,
+                        COALESCE(SUM(CASE WHEN status='completed' AND color_mode='color' THEN ((billable_pages + nup - 1) / nup) * copies ELSE 0 END), 0) AS color_sheets,
+                        COALESCE(SUM(CASE WHEN status='completed' THEN price ELSE 0 END), 0.0) AS total_revenue,
+                        COALESCE(SUM(CASE WHEN paid=1 THEN price ELSE 0 END), 0.0) AS paid_revenue,
+                        COALESCE(SUM(CASE WHEN status='completed' AND paid=0 THEN price ELSE 0 END), 0.0) AS unpaid_revenue
+                    FROM jobs
+                    WHERE created_at >= ?
+                    """,
+                    (since_ts,),
+                ).fetchone()
+                return {
+                    "jobs": int(row["jobs"]),
+                    "completed_jobs": int(row["completed_jobs"]),
+                    "pending_jobs": int(row["pending_jobs"]),
+                    "bw_sheets": int(row["bw_sheets"]),
+                    "color_sheets": int(row["color_sheets"]),
+                    "total_revenue": round(float(row["total_revenue"]), 2),
+                    "paid_revenue": round(float(row["paid_revenue"]), 2),
+                    "unpaid_revenue": round(float(row["unpaid_revenue"]), 2),
+                }
+
+        # Last 7 days daily breakdown for revenue chart
+        daily: list[dict[str, Any]] = []
+        with self._lock, self._conn() as conn:
+            for offset in range(6, -1, -1):
+                day_dt = now - datetime.timedelta(days=offset)
+                d_start = day_dt.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+                d_end = d_start + 86400
+                r = conn.execute(
+                    """
+                    SELECT
+                        COUNT(*) AS jobs,
+                        COALESCE(SUM(CASE WHEN status='completed' THEN price ELSE 0 END), 0.0) AS revenue
+                    FROM jobs WHERE created_at >= ? AND created_at < ?
+                    """,
+                    (d_start, d_end),
+                ).fetchone()
+                daily.append(
+                    {
+                        "date": day_dt.strftime("%a"),
+                        "full_date": day_dt.strftime("%Y-%m-%d"),
+                        "jobs": int(r["jobs"]),
+                        "revenue": round(float(r["revenue"]), 2),
+                    }
+                )
+
+            printer_rows = conn.execute(
+                """
+                SELECT printer_name, COUNT(*) AS jobs, COALESCE(SUM(price), 0.0) AS revenue
+                FROM jobs
+                WHERE status='completed' AND printer_name != '' AND created_at >= ?
+                GROUP BY printer_name
+                ORDER BY jobs DESC
+                """,
+                (month_start,),
+            ).fetchall()
+
+        return {
+            "today": _agg(today_start),
+            "week": _agg(week_start),
+            "month": _agg(month_start),
+            "daily_7d": daily,
+            "by_printer_month": [
+                {"printer": r["printer_name"], "jobs": int(r["jobs"]), "revenue": round(float(r["revenue"]), 2)}
+                for r in printer_rows
+            ],
+        }
+
+    def export_jobs_range(self, days: int = 30) -> list[dict[str, Any]]:
+        since = time.time() - max(1, days) * 86400
+        with self._lock, self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM jobs WHERE created_at >= ? ORDER BY created_at DESC",
+                (since,),
+            ).fetchall()
+            return [self._row_to_job(r) for r in rows]
+
+    # ---------- Audit Logs ----------
+    def log_audit(self, actor_role: str, action: str, details: str, ip: str = "") -> None:
+        with self._lock, self._conn() as conn:
+            conn.execute(
+                "INSERT INTO audit_logs(actor_role, action, details, ip, ts) VALUES(?, ?, ?, ?, ?)",
+                (actor_role, action, details[:300], ip[:64], time.time()),
+            )
+            conn.commit()
+
+    def list_audit_logs(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self._lock, self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM audit_logs ORDER BY ts DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]

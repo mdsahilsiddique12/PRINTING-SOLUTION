@@ -4,6 +4,9 @@ certs/
 *.key
 *.crt
 *.pem
+cyber-cafe-edition/auth.json
+cyber-cafe-edition/certs/
+cyber-cafe-edition/data/
 
 # Ephemeral uploads & print queue data
 data/dropzone/*

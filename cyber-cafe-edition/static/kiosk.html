@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#F2EFE9" />
+  <title>Send to Print — Guest Counter</title>
+  <link rel="stylesheet" href="/static/kiosk.css" />
+</head>
+<body>
+  <header class="khead">
+    <div>
+      <div class="ktag">GUEST PRINT COUNTER · NO APP NEEDED</div>
+      <h1 id="shopName">LANPulse Print Cafe</h1>
+    </div>
+    <span class="kpill" id="wsPill">● Live</span>
+  </header>
+
+  <main class="kwrap">
+    <div id="pausedBanner" class="kbanner hidden">
+      Uploads are temporarily paused by the counter staff. Please check with the desk.
+    </div>
+
+    <section class="kcard">
+      <div class="ktabs">
+        <button class="ktab active" data-mode="file">Upload Documents</button>
+        <button class="ktab" data-mode="camera">📸 Camera Scan → PDF</button>
+      </div>
+
+      <div class="kdrop" id="dropArea">
+        <input type="file" id="fileInput" hidden multiple accept=".pdf,.png,.jpg,.jpeg,.jfif,.bmp,.webp,.gif,.tif,.tiff,.txt,.md,.csv,.docx" />
+        <input type="file" id="camInput" hidden multiple accept="image/*" capture="environment" />
+        <div class="kdrop-ic" id="dropIcon">↑</div>
+        <strong id="dropTitle">Tap to choose PDF, DOCX, Photos or Text</strong>
+        <span id="dropSub">Multiple files supported • Auto-deleted after printing for privacy</span>
+      </div>
+      <div id="pickedList" class="kpicks"></div>
+
+      <div class="kfield">
+        <label for="custName">Your Name (called at counter)</label>
+        <input id="custName" class="kinput" maxlength="40" placeholder="e.g. Rahul / Table 3" />
+      </div>
+
+      <div class="kgrid2">
+        <div class="kfield">
+          <label>Color Mode</label>
+          <div class="kseg" id="colorSeg">
+            <button type="button" class="active" data-val="bw">B&amp;W</button>
+            <button type="button" data-val="color">Color</button>
+          </div>
+        </div>
+        <div class="kfield">
+          <label>Copies</label>
+          <div class="kstep">
+            <button type="button" id="cpMinus">−</button>
+            <span id="cpVal">1</span>
+            <button type="button" id="cpPlus">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="kgrid2">
+        <div class="kfield">
+          <label for="paperSize">Paper Size</label>
+          <select id="paperSize" class="kinput">
+            <option value="A4">A4</option>
+            <option value="A3">A3</option>
+            <option value="Letter">Letter</option>
+            <option value="Legal">Legal</option>
+          </select>
+        </div>
+        <div class="kfield">
+          <label for="nupSel">Pages per Sheet</label>
+          <select id="nupSel" class="kinput">
+            <option value="1">1-up (Normal)</option>
+            <option value="2">2-up (Save Paper)</option>
+            <option value="4">4-up (Handout)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="kgrid2">
+        <div class="kfield">
+          <label for="pageRange">Page Range (optional)</label>
+          <input id="pageRange" class="kinput" placeholder="e.g. 1-3, 5 (all)" />
+        </div>
+        <div class="kfield">
+          <label>Sides</label>
+          <div class="kseg" id="duplexSeg">
+            <button type="button" class="active" data-val="0">Single</button>
+            <button type="button" data-val="1">2-Sided</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="kfield">
+        <label for="custNote">Note for Counter (optional)</label>
+        <input id="custNote" class="kinput" maxlength="160" placeholder="e.g. staple top-left, urgent" />
+      </div>
+
+      <div class="krate" id="rateSummary">Estimated charge is calculated automatically at submission.</div>
+
+      <button id="submitBtn" class="ksubmit" disabled>Send to Print Counter →</button>
+      <div id="submitMsg" class="kmsg"></div>
+    </section>
+
+    <section class="kcard">
+      <div class="kcard-head">
+        <h2>My Orders</h2>
+        <button id="notifBtn" class="kmini">Enable Alerts</button>
+      </div>
+      <div id="myJobsList" class="korders">
+        <div class="kempty">Your uploaded print tickets will appear here with live status updates.</div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="kfoot">
+    <span>Your files stay on this shop's local Wi-Fi and are automatically shredded after retention.</span>
+  </footer>
+
+  <script src="/static/kiosk.js"></script>
+</body>
+</html>

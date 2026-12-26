@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LANPulse Cyber Cafe — Counter Control</title>
+  <link rel="stylesheet" href="/static/dashboard.css" />
+</head>
+<body>
+  <!-- Login Gate -->
+  <div id="loginView" class="login-wrap hidden">
+    <div class="login-card">
+      <div class="tag">CYBER CAFE &amp; PRINT SHOP EDITION</div>
+      <h1>LANPulse Counter</h1>
+      <p>Enter your <strong>Owner PIN</strong> (full control) or <strong>Staff PIN</strong> (orders &amp; print only).</p>
+      <input id="pinInput" class="input pin-box" type="password" inputmode="numeric" maxlength="8" placeholder="••••••" />
+      <div id="loginErr" class="err-text"></div>
+      <button id="loginBtn" class="btn btn-hot btn-block">Sign In to Counter</button>
+    </div>
+  </div>
+
+  <!-- Main Control Center -->
+  <div id="appView" class="shell hidden">
+    <aside class="side">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <strong>LANPulse Cafe</strong>
+          <small id="roleBadge">OWNER</small>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nbtn active" data-tab="orders">🧾 Orders &amp; Queue</button>
+        <button class="nbtn" data-tab="printers">🖨 Printers &amp; Routing</button>
+        <button class="nbtn" data-tab="poster">📱 Counter QR Poster</button>
+        <button class="nbtn owner-only" data-tab="revenue">📊 Revenue &amp; Reports</button>
+        <button class="nbtn owner-only" data-tab="settings">⚙ Shop &amp; Pricing</button>
+        <button class="nbtn owner-only" data-tab="audit">🛡 Audit Log</button>
+      </nav>
+
+      <div class="side-foot">
+        <div class="live-pill" id="wsStatus">● Counter Live</div>
+        <button id="logoutBtn" class="btn btn-sm btn-block">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="top">
+        <h2 id="pageTitle">Customer Orders &amp; Approval Queue</h2>
+        <div class="top-right">
+          <button id="batchPrintBtn" class="btn btn-hot btn-sm hidden">Print Selected (0)</button>
+          <button id="refreshBtn" class="btn btn-sm">↻ Refresh</button>
+        </div>
+      </header>
+
+      <!-- TAB: ORDERS -->
+      <section id="tab-orders" class="tab active">
+        <div class="filters">
+          <button class="chip active" data-filter="">All</button>
+          <button class="chip" data-filter="awaiting_approval">Awaiting Approval</button>
+          <button class="chip" data-filter="printing">Printing</button>
+          <button class="chip" data-filter="completed">Completed</button>
+          <button class="chip" data-filter="unpaid">Unpaid</button>
+          <button class="chip" data-filter="rejected">Rejected</button>
+        </div>
+        <div id="jobsList" class="jobs-list">
+          <div class="empty">No customer print orders yet. Share the Counter QR Poster to start receiving jobs!</div>
+        </div>
+      </section>
+
+      <!-- TAB: PRINTERS -->
+      <section id="tab-printers" class="tab">
+        <div class="card">
+          <div class="card-h"><h3>Registered Windows Printers &amp; Smart Routing</h3></div>
+          <div id="printersList" class="list"></div>
+        </div>
+        <div class="card mt">
+          <div class="card-h"><h3>Active Windows Spooler Queue</h3></div>
+          <div id="spoolerList" class="list"></div>
+        </div>
+      </section>
+
+      <!-- TAB: COUNTER QR POSTER -->
+      <section id="tab-poster" class="tab">
+        <div class="card poster-card">
+          <img id="kioskQrImg" class="qr-img" src="" alt="Counter QR Code" />
+          <div class="poster-info">
+            <div class="tag">PERMANENT CUSTOMER COUNTER QR</div>
+            <h3>Scan-to-Print Guest Portal</h3>
+            <p class="muted">Customers scan this once to upload PDFs, photos, or camera scans with zero app install. They <strong>never</strong> see your PC desktop, files, or other customers' orders.</p>
+            <code id="kioskUrlBox" class="url-box">—</code>
+            <div class="row-btns">
+              <button id="copyQrUrlBtn" class="btn">Copy Link</button>
+              <a href="/api/counter/poster" target="_blank" class="btn btn-hot">🖨 Print Counter Poster</a>
+              <a href="/kiosk" target="_blank" class="btn">Preview Kiosk ↗</a>
+              <button id="rotateQrBtn" class="btn btn-danger owner-only">Rotate QR Secret</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: REVENUE & REPORTS (OWNER ONLY) -->
+      <section id="tab-revenue" class="tab">
+        <div class="kpi-grid">
+          <div class="kpi"><span>Today Revenue</span><strong id="kpiToday">—</strong><small id="kpiTodayJobs">0 jobs</small></div>
+          <div class="kpi"><span>7-Day Revenue</span><strong id="kpiWeek">—</strong><small id="kpiWeekJobs">0 jobs</small></div>
+          <div class="kpi"><span>Month Revenue</span><strong id="kpiMonth">—</strong><small id="kpiMonthSheets">0 sheets</small></div>
+          <div class="kpi kpi-warn"><span>Unpaid (Month)</span><strong id="kpiUnpaid">—</strong><small id="kpiPaid">Paid: —</small></div>
+        </div>
+
+        <div class="card mt">
+          <div class="card-h">
+            <h3>7-Day Revenue Trend</h3>
+            <div class="row-btns">
+              <a href="/api/admin/report.csv?days=30" class="btn btn-sm">Export CSV (30d)</a>
+              <a href="/api/admin/report.html?days=30" target="_blank" class="btn btn-hot btn-sm">Printable PDF Report</a>
+            </div>
+          </div>
+          <div id="revChart" class="chart"></div>
+        </div>
+
+        <div class="card mt">
+          <div class="card-h"><h3>Printer Usage This Month</h3></div>
+          <div id="printerStatsList" class="list"></div>
+        </div>
+      </section>
+
+      <!-- TAB: SETTINGS & PRICING (OWNER ONLY) -->
+      <section id="tab-settings" class="tab">
+        <div class="grid2">
+          <div class="card">
+            <div class="card-h"><h3>Shop Profile &amp; Pricing Rates</h3></div>
+            <div class="field"><label>Shop Name</label><input id="sShopName" class="input" /></div>
+            <div class="grid2">
+              <div class="field"><label>Currency Symbol</label><input id="sCurrency" class="input" maxlength="4" /></div>
+              <div class="field"><label>Wi-Fi Name (on Poster)</label><input id="sWifi" class="input" /></div>
+            </div>
+            <div class="grid2">
+              <div class="field"><label>A4 B&amp;W / sheet</label><input id="sBwA4" type="number" step="0.5" class="input" /></div>
+              <div class="field"><label>A4 Color / sheet</label><input id="sColA4" type="number" step="0.5" class="input" /></div>
+              <div class="field"><label>A3 B&amp;W / sheet</label><input id="sBwA3" type="number" step="0.5" class="input" /></div>
+              <div class="field"><label>A3 Color / sheet</label><input id="sColA3" type="number" step="0.5" class="input" /></div>
+              <div class="field"><label>Letter B&amp;W</label><input id="sBwLet" type="number" step="0.5" class="input" /></div>
+              <div class="field"><label>Letter Color</label><input id="sColLet" type="number" step="0.5" class="input" /></div>
+              <div class="field"><label>Legal B&amp;W</label><input id="sBwLeg" type="number" step="0.5" class="input" /></div>
+              <div class="field"><label>Legal Color</label><input id="sColLeg" type="number" step="0.5" class="input" /></div>
+            </div>
+            <div class="grid2">
+              <div class="field"><label>Duplex Discount (%)</label><input id="sDuplexDisc" type="number" step="1" class="input" /></div>
+              <div class="field"><label>Retention Hours</label><input id="sRetention" type="number" step="0.5" class="input" /></div>
+            </div>
+            <label class="chk"><input type="checkbox" id="sAutoDel" /> Auto-shred files immediately after printing</label>
+            <label class="chk"><input type="checkbox" id="sSmartRoute" /> Smart printer auto-routing (Color vs B&amp;W)</label>
+            <label class="chk"><input type="checkbox" id="sKioskOn" /> Accept new Customer QR Kiosk uploads</label>
+            <button id="saveSettingsBtn" class="btn btn-hot btn-block mt">Save Shop Settings</button>
+          </div>
+
+          <div class="col-stack">
+            <div class="card">
+              <div class="card-h"><h3>Role PINs (Owner &amp; Staff)</h3></div>
+              <div class="field">
+                <label>New Owner PIN (4–8 digits)</label>
+                <div class="row-btns">
+                  <input id="newOwnerPin" class="input" type="password" inputmode="numeric" placeholder="New Owner PIN" />
+                  <button id="saveOwnerPinBtn" class="btn btn-sm">Update</button>
+                </div>
+              </div>
+              <div class="field">
+                <label>New Staff PIN (4–8 digits)</label>
+                <div class="row-btns">
+                  <input id="newStaffPin" class="input" type="password" inputmode="numeric" placeholder="New Staff PIN" />
+                  <button id="saveStaffPinBtn" class="btn btn-sm">Update</button>
+                </div>
+              </div>
+              <p class="muted">Staff can approve/print/mark paid, but are strictly blocked from Revenue, Pricing, PINs, and Audit Logs.</p>
+            </div>
+
+            <div class="card">
+              <div class="card-h"><h3>Customer File Privacy</h3></div>
+              <p class="muted">Immediately overwrite &amp; delete all completed, rejected, or cancelled customer files still sitting on disk.</p>
+              <button id="wipeExpiredBtn" class="btn btn-danger btn-block">Shred All Finished Customer Files</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: AUDIT LOG (OWNER ONLY) -->
+      <section id="tab-audit" class="tab">
+        <div class="card">
+          <div class="card-h"><h3>Security &amp; Operations Audit Log</h3></div>
+          <div id="auditList" class="list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Document Preview Modal -->
+  <div id="previewModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-h">
+        <strong id="pvTitle">Preview</strong>
+        <button id="pvClose" class="btn btn-sm">✕</button>
+      </div>
+      <div class="pv-box"><img id="pvImg" alt="Document preview" /></div>
+      <div class="pv-pager">
+        <button id="pvPrev" class="btn btn-sm">← Prev</button>
+        <span id="pvPageLbl" class="muted">1 / 1</span>
+        <button id="pvNext" class="btn btn-sm">Next →</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/dashboard.js"></script>
+</body>
+</html>

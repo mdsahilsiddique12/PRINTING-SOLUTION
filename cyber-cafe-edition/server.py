@@ -1,0 +1,963 @@
+"""
+LANPulse Cyber Cafe & Print Shop Edition — Server
+Strict isolation between Customer Counter QR Kiosk (/kiosk), Staff, and Owner Admin (/).
+Default HTTPS :8444 (keeps port 8443 free if personal LANPulse is also installed).
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import csv
+import datetime
+import html
+import io
+import secrets
+import sys
+import threading
+import time
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+import uvicorn
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+import print_engine
+from database import CafeDatabase, calculate_price
+from security import (
+    BASE_DIR,
+    RoleAuthManager,
+    ensure_self_signed_cert,
+    get_local_ips,
+    sanitize_filename,
+    secure_delete,
+    validate_upload,
+)
+
+DATA_DIR = BASE_DIR / "data"
+UPLOADS_DIR = DATA_DIR / "uploads"
+TEMP_DIR = DATA_DIR / "temp"
+STATIC_DIR = BASE_DIR / "static"
+
+for _d in (UPLOADS_DIR, TEMP_DIR, STATIC_DIR):
+    _d.mkdir(parents=True, exist_ok=True)
+
+db = CafeDatabase(DATA_DIR / "cafe.db")
+auth = RoleAuthManager()
+
+ADMIN_COOKIE = "lanpulse_cafe_session"
+CUSTOMER_COOKIE = "lanpulse_cafe_customer"
+
+_main_loop: asyncio.AbstractEventLoop | None = None
+_active_https = True
+_active_port = 8444
+
+
+class Hub:
+    def __init__(self) -> None:
+        self.counter_clients: set[WebSocket] = set()
+        self.customer_clients: dict[str, set[WebSocket]] = {}
+        self._lock = asyncio.Lock()
+
+    async def broadcast_counter(self, event: str, data: Any) -> None:
+        async with self._lock:
+            targets = list(self.counter_clients)
+        msg = {"event": event, "data": data, "ts": time.time()}
+        dead = []
+        for ws in targets:
+            try:
+                await ws.send_json(msg)
+            except Exception:
+                dead.append(ws)
+        if dead:
+            async with self._lock:
+                for ws in dead:
+                    self.counter_clients.discard(ws)
+
+    async def send_customer(self, customer_token: str, event: str, data: Any) -> None:
+        async with self._lock:
+            targets = list(self.customer_clients.get(customer_token, set()))
+        msg = {"event": event, "data": data, "ts": time.time()}
+        dead = []
+        for ws in targets:
+            try:
+                await ws.send_json(msg)
+            except Exception:
+                dead.append(ws)
+        if dead:
+            async with self._lock:
+                bucket = self.customer_clients.get(customer_token, set())
+                for ws in dead:
+                    bucket.discard(ws)
+
+
+hub = Hub()
+
+
+def _notify_job(job: dict[str, Any], event: str = "job_update") -> None:
+    pub = db.public_job(job)
+    if _main_loop and _main_loop.is_running():
+        asyncio.run_coroutine_threadsafe(hub.broadcast_counter(event, pub), _main_loop)
+        asyncio.run_coroutine_threadsafe(hub.send_customer(job["customer_token"], event, pub), _main_loop)
+
+
+def _kiosk_url() -> str:
+    ip = get_local_ips()[0]
+    scheme = "https" if _active_https else "http"
+    return f"{scheme}://{ip}:{_active_port}/k/{auth.get_kiosk_secret()}"
+
+
+def _make_qr_png(url: str) -> bytes:
+    import qrcode
+
+    qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=2)
+    qr.add_data(url)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="#111113", back_color="#FFFFFF").convert("RGB")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _retention_worker(stop: threading.Event) -> None:
+    """Automatically shreds expired customer files per shop privacy retention setting."""
+    while not stop.wait(45.0):
+        try:
+            settings = db.get_settings()
+            hours = float(settings.get("retention_hours", 1.0))
+            if hours <= 0:
+                continue
+            expired = db.list_unwiped_expired(hours)
+            for job in expired:
+                p = Path(job["stored_path"])
+                if secure_delete(p):
+                    updated = db.update_job(job["id"], wiped=True)
+                    if updated:
+                        _notify_job(updated)
+                    db.log_audit("system", "auto_wipe", f"Shredded expired ticket #{job['ticket_no']} ({job['filename']})")
+        except Exception:
+            pass
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    global _main_loop
+    _main_loop = asyncio.get_running_loop()
+    stop = threading.Event()
+    t = threading.Thread(target=_retention_worker, args=(stop,), daemon=True)
+    t.start()
+    yield
+    stop.set()
+
+
+app = FastAPI(title="LANPulse Cyber Cafe Edition", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "SAMEORIGIN"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    return resp
+
+
+def _get_session(request: Request) -> dict[str, Any] | None:
+    tok = request.cookies.get(ADMIN_COOKIE) or request.headers.get("X-Auth-Token")
+    return auth.get_session(tok)
+
+
+def require_counter(request: Request) -> dict[str, Any]:
+    sess = _get_session(request)
+    if not sess or sess["role"] not in {"owner", "staff"}:
+        raise HTTPException(status_code=401, detail="Staff or Owner sign-in required.")
+    return sess
+
+
+def require_owner(request: Request) -> dict[str, Any]:
+    sess = _get_session(request)
+    if not sess:
+        raise HTTPException(status_code=401, detail="Owner sign-in required.")
+    if sess["role"] != "owner":
+        raise HTTPException(status_code=403, detail="Owner permission required (Staff account restricted).")
+    return sess
+
+
+# ============================================================
+# Pydantic Models
+# ============================================================
+
+class LoginBody(BaseModel):
+    pin: str
+
+
+class QuoteBody(BaseModel):
+    pages: int = 1
+    copies: int = 1
+    color_mode: str = "bw"
+    paper_size: str = "A4"
+    duplex: bool = False
+    nup: int = 1
+
+
+class ApproveBody(BaseModel):
+    printer_name: str = ""
+    paid: bool | None = None
+
+
+class RejectBody(BaseModel):
+    reason: str = "Unable to print this order."
+
+
+class PaidBody(BaseModel):
+    paid: bool
+
+
+class BatchPrintBody(BaseModel):
+    job_ids: list[str]
+    printer_name: str = ""
+
+
+class CancelSpoolerBody(BaseModel):
+    printer: str
+    job_id: int
+
+
+class PrinterConfigBody(BaseModel):
+    name: str
+    role: str = "both"
+    enabled: bool = True
+    paper_sizes: list[str] = ["A4", "Letter", "Legal"]
+
+
+class PinChangeBody(BaseModel):
+    role: str
+    new_pin: str
+
+
+# ============================================================
+# Static Page Routes (Strict Separation!)
+# ============================================================
+
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/", include_in_schema=False)
+async def serve_dashboard():
+    return FileResponse(STATIC_DIR / "dashboard.html", media_type="text/html")
+
+
+@app.get("/staff", include_in_schema=False)
+async def serve_staff_dashboard():
+    return FileResponse(STATIC_DIR / "dashboard.html", media_type="text/html")
+
+
+@app.get("/kiosk", include_in_schema=False)
+async def serve_kiosk():
+    return FileResponse(STATIC_DIR / "kiosk.html", media_type="text/html")
+
+
+@app.get("/k/{secret}", include_in_schema=False)
+async def serve_kiosk_qr(secret: str):
+    if secret != auth.get_kiosk_secret():
+        return HTMLResponse("<h2>Counter QR expired. Please scan the latest QR at the print counter.</h2>", status_code=403)
+    resp = RedirectResponse(url="/kiosk", status_code=302)
+    resp.set_cookie("lanpulse_kiosk_ok", secret, max_age=86400 * 30, httponly=True, samesite="lax", secure=_active_https)
+    return resp
+
+
+# ============================================================
+# Auth Routes (Owner / Staff)
+# ============================================================
+
+@app.get("/api/auth/me")
+async def auth_me(request: Request):
+    sess = _get_session(request)
+    if not sess:
+        return {"authenticated": False, "role": None}
+    return {"authenticated": True, "role": sess["role"], "device": sess["device"]}
+
+
+@app.post("/api/auth/login")
+async def auth_login(body: LoginBody, request: Request, response: Response):
+    ip = request.client.host if request.client else "unknown"
+    ok, wait = auth.check_rate_limit(ip)
+    if not ok:
+        raise HTTPException(status_code=429, detail=f"Too many wrong PINs. Wait {wait}s.")
+    token, role = auth.login_with_pin(body.pin, ip, request.headers.get("User-Agent", ""))
+    if not token or not role:
+        db.log_audit("anonymous", "login_failed", "Wrong PIN attempt", ip)
+        raise HTTPException(status_code=401, detail="Invalid Owner or Staff PIN.")
+    response.set_cookie(
+        ADMIN_COOKIE, token, max_age=7 * 86400, httponly=True, samesite="lax", secure=_active_https, path="/"
+    )
+    db.log_audit(role, "login", f"{role.capitalize()} signed in", ip)
+    return {"ok": True, "role": role}
+
+
+@app.post("/api/auth/logout")
+async def auth_logout(request: Request, response: Response):
+    tok = request.cookies.get(ADMIN_COOKIE)
+    if tok:
+        auth.revoke_session(tok)
+    response.delete_cookie(ADMIN_COOKIE, path="/")
+    return {"ok": True}
+
+
+# ============================================================
+# Isolated Customer Kiosk API (ZERO admin / PC / remote exposure!)
+# ============================================================
+
+def _ensure_customer_token(request: Request, response: Response) -> str:
+    tok = request.cookies.get(CUSTOMER_COOKIE)
+    if not tok or len(tok) < 12:
+        tok = secrets.token_urlsafe(18)
+        response.set_cookie(CUSTOMER_COOKIE, tok, max_age=86400 * 7, httponly=True, samesite="lax", secure=_active_https, path="/")
+    return tok
+
+
+@app.get("/api/kiosk/info")
+async def kiosk_info(request: Request, response: Response):
+    _ensure_customer_token(request, response)
+    s = db.get_settings()
+    return {
+        "shop_name": s["shop_name"],
+        "currency": s["currency"],
+        "kiosk_enabled": bool(s.get("kiosk_enabled", True)),
+        "rates": {
+            "bw_a4": s["rate_bw_a4"],
+            "color_a4": s["rate_color_a4"],
+            "bw_a3": s["rate_bw_a3"],
+            "color_a3": s["rate_color_a3"],
+            "bw_letter": s["rate_bw_letter"],
+            "color_letter": s["rate_color_letter"],
+            "bw_legal": s["rate_bw_legal"],
+            "color_legal": s["rate_color_legal"],
+            "duplex_discount_pct": s["duplex_discount_pct"],
+        },
+        "max_upload_mb": int(s.get("max_upload_mb", 50)),
+        "retention_hours": float(s.get("retention_hours", 1.0)),
+    }
+
+
+@app.post("/api/kiosk/quote")
+async def kiosk_quote(body: QuoteBody):
+    s = db.get_settings()
+    price = calculate_price(s, body.pages, body.copies, body.color_mode, body.paper_size, body.duplex, body.nup)
+    sheets = ((max(1, body.pages) + (body.nup if body.nup in {1, 2, 4} else 1) - 1) // (body.nup if body.nup in {1, 2, 4} else 1)) * max(1, body.copies)
+    return {"price": price, "currency": s["currency"], "total_sheets": sheets}
+
+
+@app.post("/api/kiosk/upload")
+async def kiosk_upload(
+    request: Request,
+    response: Response,
+    files: list[UploadFile] = File(...),
+    customer_name: str = Form("Walk-in Guest"),
+    copies: int = Form(1),
+    color_mode: str = Form("bw"),
+    paper_size: str = Form("A4"),
+    duplex: bool = Form(False),
+    nup: int = Form(1),
+    page_range: str = Form("all"),
+    orientation: str = Form("auto"),
+    note: str = Form(""),
+    merge_as_pdf: bool = Form(False),
+):
+    s = db.get_settings()
+    if not s.get("kiosk_enabled", True):
+        raise HTTPException(status_code=503, detail="Print counter uploads are currently paused.")
+    if not files:
+        raise HTTPException(status_code=400, detail="Please attach at least one document.")
+
+    ctok = _ensure_customer_token(request, response)
+    max_bytes = int(s.get("max_upload_mb", 50)) * 1024 * 1024
+    color_mode = "color" if color_mode == "color" else "bw"
+    paper_size = paper_size.upper() if paper_size.upper() in {"A4", "A3", "LETTER", "LEGAL"} else "A4"
+    nup = nup if nup in {1, 2, 4} else 1
+    copies = max(1, min(100, int(copies)))
+    cname = (customer_name or "Walk-in Guest").strip()[:48] or "Walk-in Guest"
+
+    # Camera-to-PDF scan mode: merge multiple photos into one clean PDF!
+    prepared: list[tuple[str, Path, int]] = []
+    if merge_as_pdf and len(files) >= 1:
+        img_blobs: list[bytes] = []
+        for f in files:
+            data = await f.read(max_bytes + 1)
+            if len(data) > max_bytes:
+                raise HTTPException(status_code=413, detail=f"Image exceeds {s['max_upload_mb']} MB.")
+            ok, res = validate_upload(f.filename or "scan.jpg", data[:4096])
+            if not ok:
+                raise HTTPException(status_code=400, detail=res)
+            img_blobs.append(data)
+        try:
+            pdf_bytes = print_engine.images_to_pdf_bytes(img_blobs)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Could not convert scan to PDF: {e}")
+        target = UPLOADS_DIR / f"scan_{uuid.uuid4().hex[:10]}.pdf"
+        target.write_bytes(pdf_bytes)
+        prepared.append((f"Scan_{datetime.datetime.now().strftime('%H%M')}.pdf", target, len(pdf_bytes)))
+    else:
+        for f in files:
+            head = await f.read(4096)
+            ok, res = validate_upload(f.filename or "", head)
+            if not ok:
+                raise HTTPException(status_code=400, detail=res)
+            clean_name = res
+            ext = Path(clean_name).suffix.lower()
+            target = UPLOADS_DIR / f"job_{uuid.uuid4().hex[:10]}{ext}"
+            total = len(head)
+            try:
+                with open(target, "wb") as out:
+                    out.write(head)
+                    while True:
+                        chunk = await f.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        total += len(chunk)
+                        if total > max_bytes:
+                            raise HTTPException(status_code=413, detail=f"File exceeds {s['max_upload_mb']} MB.")
+                        out.write(chunk)
+                prepared.append((clean_name, target, total))
+            except Exception:
+                secure_delete(target)
+                raise
+
+    created_jobs: list[dict[str, Any]] = []
+    printer_configs = db.get_printer_configs()
+    try:
+        smart_printer = print_engine.pick_smart_printer(color_mode, paper_size, printer_configs) if s.get("smart_routing_enabled", True) else ""
+    except Exception:
+        smart_printer = ""
+
+    for clean_name, target, fsize in prepared:
+        total_pages = print_engine.get_document_pages(target)
+        idxs = print_engine.parse_page_range(page_range, total_pages)
+        billable = len(idxs)
+        price = calculate_price(s, billable, copies, color_mode, paper_size, duplex, nup)
+        ticket = db.next_ticket_no()
+        job = db.create_job({
+            "id": uuid.uuid4().hex[:12],
+            "ticket_no": ticket,
+            "customer_name": cname,
+            "customer_token": ctok,
+            "filename": clean_name,
+            "stored_path": str(target),
+            "ext": target.suffix.lower(),
+            "file_size": fsize,
+            "total_pages": total_pages,
+            "billable_pages": billable,
+            "page_range": page_range.strip() or "all",
+            "copies": copies,
+            "color_mode": color_mode,
+            "paper_size": paper_size,
+            "duplex": duplex,
+            "nup": nup,
+            "orientation": orientation if orientation in {"auto", "portrait", "landscape"} else "auto",
+            "note": (note or "")[:200],
+            "printer_name": smart_printer,
+            "price": price,
+            "currency": s["currency"],
+            "status": "awaiting_approval",
+            "status_message": "Received! Waiting for counter approval.",
+            "source": "camera_scan" if merge_as_pdf else "kiosk",
+        })
+        created_jobs.append(db.public_job(job))
+        _notify_job(job, event="new_job")
+
+    return {"ok": True, "jobs": created_jobs}
+
+
+@app.get("/api/kiosk/my-jobs")
+async def kiosk_my_jobs(request: Request):
+    ctok = request.cookies.get(CUSTOMER_COOKIE)
+    if not ctok:
+        return {"jobs": []}
+    return {"jobs": [db.public_job(j) for j in db.list_customer_jobs(ctok)]}
+
+
+@app.delete("/api/kiosk/my-jobs/{job_id}")
+async def kiosk_cancel_my_job(job_id: str, request: Request):
+    ctok = request.cookies.get(CUSTOMER_COOKIE)
+    job = db.get_job(job_id)
+    if not job or not ctok or job["customer_token"] != ctok:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    if job["status"] != "awaiting_approval":
+        raise HTTPException(status_code=400, detail="Cannot cancel once printing has started.")
+    wiped = secure_delete(Path(job["stored_path"]))
+    updated = db.update_job(job_id, status="cancelled", status_message="Cancelled by customer.", wiped=wiped)
+    if updated:
+        _notify_job(updated)
+    return {"ok": True}
+
+
+def _render_receipt_html(job: dict[str, Any], s: dict[str, Any]) -> str:
+    dt = datetime.datetime.fromtimestamp(job["created_at"]).strftime("%Y-%m-%d %H:%M")
+    status_label = "PAID" if job["paid"] else "UNPAID"
+    return f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Receipt #{job['ticket_no']}</title>
+<style>
+body{{font-family:ui-monospace,Consolas,monospace;background:#f4f1ea;color:#111;padding:24px;display:flex;justify-content:center}}
+.r{{width:340px;background:#fff;border:1px solid #222;padding:22px}}
+h1{{margin:0 0 4px;font-size:18px;text-align:center}}
+.sub{{text-align:center;font-size:11px;color:#555;margin-bottom:14px}}
+.tk{{text-align:center;font-size:28px;font-weight:900;border:2px dashed #FF4D1C;padding:8px;margin:10px 0;color:#FF4D1C}}
+.row{{display:flex;justify-content:space-between;font-size:12px;padding:5px 0;border-bottom:1px dotted #ccc}}
+.tot{{font-size:16px;font-weight:900;border-top:2px solid #111;border-bottom:none;padding-top:10px;margin-top:6px}}
+.foot{{text-align:center;font-size:11px;color:#555;margin-top:14px}}
+.pbtn{{width:100%;padding:10px;background:#111;color:#fff;border:none;cursor:pointer;margin-top:14px;font-weight:700}}
+@media print{{.pbtn{{display:none}}body{{background:#fff;padding:0}}.r{{border:none}}}}
+</style></head><body><div class="r">
+<h1>{html.escape(s['shop_name'])}</h1>
+<div class="sub">{dt}</div>
+<div class="tk">#{job['ticket_no']}</div>
+<div class="row"><span>Customer</span><strong>{html.escape(job['customer_name'])}</strong></div>
+<div class="row"><span>File</span><strong>{html.escape(job['filename'][:22])}</strong></div>
+<div class="row"><span>Pages / Range</span><span>{job['billable_pages']} ({html.escape(job['page_range'])})</span></div>
+<div class="row"><span>Copies / N-Up</span><span>{job['copies']}× · {job['nup']}-up</span></div>
+<div class="row"><span>Mode / Size</span><span>{'Color' if job['color_mode']=='color' else 'B&W'} · {job['paper_size']}</span></div>
+<div class="row"><span>Duplex</span><span>{'Double-Sided' if job['duplex'] else 'Single'}</span></div>
+<div class="row"><span>Status</span><span>{job['status'].replace('_',' ').upper()} · {status_label}</span></div>
+<div class="row tot"><span>TOTAL</span><span>{html.escape(job['currency'])}{job['price']:.2f}</span></div>
+<div class="foot">{html.escape(s.get('receipt_footer','Thank you!'))}</div>
+<button class="pbtn" onclick="window.print()">Print Receipt</button>
+</div></body></html>"""
+
+
+@app.get("/api/kiosk/receipt/{job_id}", response_class=HTMLResponse)
+async def kiosk_receipt(job_id: str, request: Request):
+    ctok = request.cookies.get(CUSTOMER_COOKIE)
+    job = db.get_job(job_id)
+    if not job or not ctok or job["customer_token"] != ctok:
+        raise HTTPException(status_code=404, detail="Receipt not found.")
+    return HTMLResponse(_render_receipt_html(job, db.get_settings()))
+
+
+# ============================================================
+# Staff & Owner Counter API
+# ============================================================
+
+def _execute_print_job_bg(job_id: str, printer_name: str, actor_role: str, actor_ip: str) -> None:
+    job = db.get_job(job_id)
+    if not job:
+        return
+    file_path = Path(job["stored_path"])
+    if not file_path.exists():
+        u = db.update_job(job_id, status="failed", status_message="File already deleted or missing.", wiped=True)
+        if u:
+            _notify_job(u)
+        return
+    u = db.update_job(job_id, status="printing", printer_name=printer_name, status_message=f"Printing on {printer_name}...")
+    if u:
+        _notify_job(u)
+    try:
+        sheets, is_virtual = print_engine.print_job_silent(
+            file_path=file_path,
+            job_title=f"#{job['ticket_no']} {job['filename']}",
+            printer_name=printer_name,
+            copies=job["copies"],
+            color_mode=job["color_mode"],
+            page_range=job["page_range"],
+            orientation=job["orientation"],
+            duplex=job["duplex"],
+            nup=job["nup"],
+            temp_dir=TEMP_DIR,
+        )
+        msg = (
+            f"Sent {sheets} sheet(s) to virtual printer (check PC screen)."
+            if is_virtual
+            else f"Printed {sheets} sheet(s) × {job['copies']} on {printer_name}!"
+        )
+        wiped = False
+        if db.get_settings().get("auto_delete_after_print", True):
+            wiped = secure_delete(file_path)
+        done = db.update_job(job_id, status="completed", status_message=msg, completed_at=time.time(), wiped=wiped)
+        db.log_audit(actor_role, "print_completed", f"Ticket #{job['ticket_no']} printed on {printer_name}", actor_ip)
+        if done:
+            _notify_job(done)
+    except Exception as e:
+        fail = db.update_job(job_id, status="failed", status_message=f"Print error: {e}")
+        db.log_audit(actor_role, "print_failed", f"Ticket #{job['ticket_no']}: {e}", actor_ip)
+        if fail:
+            _notify_job(fail)
+
+
+@app.get("/api/counter/jobs")
+async def counter_jobs(status: str | None = None, _sess: dict = Depends(require_counter)):
+    jobs = db.list_jobs(status=status, limit=150)
+    return {"jobs": [db.public_job(j) for j in jobs]}
+
+
+@app.get("/api/counter/jobs/{job_id}/preview")
+async def counter_preview(job_id: str, page: int = 0, _sess: dict = Depends(require_counter)):
+    job = db.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    p = Path(job["stored_path"])
+    if not p.exists():
+        png = print_engine._fallback_preview(p, "File already wiped for privacy")
+        return Response(content=png, media_type="image/png")
+    png = print_engine.render_preview_png(p, page_index=page, max_width=560)
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/counter/jobs/{job_id}/approve")
+async def counter_approve(job_id: str, body: ApproveBody, request: Request, sess: dict = Depends(require_counter)):
+    job = db.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    if job["wiped"] or not Path(job["stored_path"]).exists():
+        raise HTTPException(status_code=400, detail="Customer file was already wiped.")
+    printer = body.printer_name.strip() or job["printer_name"] or print_engine.pick_smart_printer(
+        job["color_mode"], job["paper_size"], db.get_printer_configs()
+    )
+    if body.paid is not None:
+        db.update_job(job_id, paid=body.paid)
+    ip = request.client.host if request.client else ""
+    db.log_audit(sess["role"], "approve_print", f"Approved ticket #{job['ticket_no']} -> {printer}", ip)
+    threading.Thread(target=_execute_print_job_bg, args=(job_id, printer, sess["role"], ip), daemon=True).start()
+    return {"ok": True, "printer": printer}
+
+
+@app.post("/api/counter/batch-print")
+async def counter_batch_print(body: BatchPrintBody, request: Request, sess: dict = Depends(require_counter)):
+    ip = request.client.host if request.client else ""
+    started = 0
+    for jid in body.job_ids[:25]:
+        job = db.get_job(jid)
+        if not job or job["wiped"] or not Path(job["stored_path"]).exists():
+            continue
+        printer = body.printer_name.strip() or job["printer_name"] or print_engine.pick_smart_printer(
+            job["color_mode"], job["paper_size"], db.get_printer_configs()
+        )
+        threading.Thread(target=_execute_print_job_bg, args=(jid, printer, sess["role"], ip), daemon=True).start()
+        started += 1
+    db.log_audit(sess["role"], "batch_print", f"Batch printed {started} job(s)", ip)
+    return {"ok": True, "started": started}
+
+
+@app.post("/api/counter/jobs/{job_id}/reject")
+async def counter_reject(job_id: str, body: RejectBody, request: Request, sess: dict = Depends(require_counter)):
+    job = db.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    wiped = secure_delete(Path(job["stored_path"]))
+    updated = db.update_job(job_id, status="rejected", status_message=body.reason[:180], wiped=wiped)
+    db.log_audit(sess["role"], "reject_job", f"Rejected ticket #{job['ticket_no']}: {body.reason}", request.client.host if request.client else "")
+    if updated:
+        _notify_job(updated)
+    return {"ok": True}
+
+
+@app.post("/api/counter/jobs/{job_id}/paid")
+async def counter_paid(job_id: str, body: PaidBody, request: Request, sess: dict = Depends(require_counter)):
+    updated = db.update_job(job_id, paid=body.paid)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    db.log_audit(sess["role"], "payment_update", f"Ticket #{updated['ticket_no']} marked {'PAID' if body.paid else 'UNPAID'}", request.client.host if request.client else "")
+    _notify_job(updated)
+    return {"ok": True, "job": db.public_job(updated)}
+
+
+@app.post("/api/counter/jobs/{job_id}/wipe")
+async def counter_wipe_job(job_id: str, request: Request, sess: dict = Depends(require_counter)):
+    job = db.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    wiped = secure_delete(Path(job["stored_path"]))
+    updated = db.update_job(job_id, wiped=True)
+    db.log_audit(sess["role"], "manual_wipe", f"Shredded file for ticket #{job['ticket_no']}", request.client.host if request.client else "")
+    if updated:
+        _notify_job(updated)
+    return {"ok": True, "wiped": wiped}
+
+
+@app.get("/api/counter/receipt/{job_id}", response_class=HTMLResponse)
+async def counter_receipt(job_id: str, _sess: dict = Depends(require_counter)):
+    job = db.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    return HTMLResponse(_render_receipt_html(job, db.get_settings()))
+
+
+@app.get("/api/counter/printers")
+async def counter_printers(_sess: dict = Depends(require_counter)):
+    return {
+        "printers": print_engine.list_printers(db.get_printer_configs()),
+        "spooler": print_engine.get_spooler_jobs(),
+    }
+
+
+@app.post("/api/counter/spooler/cancel")
+async def counter_cancel_spooler(body: CancelSpoolerBody, _sess: dict = Depends(require_counter)):
+    ok, msg = print_engine.cancel_spooler_job(body.printer, body.job_id)
+    if not ok:
+        raise HTTPException(status_code=400, detail=msg)
+    return {"ok": True, "message": msg}
+
+
+@app.get("/api/counter/kiosk-info")
+async def counter_kiosk_info(_sess: dict = Depends(require_counter)):
+    return {"kiosk_url": _kiosk_url(), "shop_name": db.get_settings()["shop_name"]}
+
+
+@app.get("/api/counter/kiosk-qr")
+async def counter_kiosk_qr(_sess: dict = Depends(require_counter)):
+    png = _make_qr_png(_kiosk_url())
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/counter/poster", response_class=HTMLResponse)
+async def counter_poster(_sess: dict = Depends(require_counter)):
+    s = db.get_settings()
+    url = _kiosk_url()
+    wifi_line = f"<div class='wifi'>Wi-Fi: <strong>{html.escape(s['wifi_name'])}</strong></div>" if s.get("wifi_name") else ""
+    cur = html.escape(s["currency"])
+    return HTMLResponse(f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Counter QR Poster - {html.escape(s['shop_name'])}</title>
+<style>
+body{{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:#f2efe9;color:#111;display:flex;justify-content:center;padding:30px}}
+.poster{{width:560px;background:#fff;border:6px solid #111;padding:38px;text-align:center}}
+.tag{{display:inline-block;background:#FF4D1C;color:#fff;font-size:12px;font-weight:800;letter-spacing:2px;padding:6px 14px;margin-bottom:14px}}
+h1{{margin:0;font-size:32px;letter-spacing:-0.5px}}
+.sub{{color:#555;font-size:15px;margin:8px 0 22px}}
+.qr{{width:280px;height:280px;border:3px solid #111;padding:12px;margin:0 auto 16px;background:#fff}}
+.url{{font-family:Consolas,monospace;font-size:13px;background:#f4f1ea;padding:8px 12px;display:inline-block;margin-bottom:10px}}
+.wifi{{font-size:15px;margin:6px 0 20px}}
+.rates{{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-top:2px solid #111;padding-top:18px;margin-top:14px;text-align:left}}
+.rc{{background:#f4f1ea;padding:12px 14px;display:flex;justify-content:space-between;font-weight:700}}
+.pbtn{{margin-top:22px;padding:12px 26px;background:#111;color:#fff;border:none;font-size:14px;font-weight:700;cursor:pointer}}
+@media print{{body{{background:#fff;padding:0}}.poster{{border:4px solid #111;width:100%;max-width:680px}}.pbtn{{display:none}}}}
+</style></head><body><div class="poster">
+<div class="tag">SCAN TO PRINT · NO APP NEEDED</div>
+<h1>{html.escape(s['shop_name'])}</h1>
+<div class="sub">Upload PDF, Photos or Camera Scans straight from your phone</div>
+<img class="qr" src="/api/counter/kiosk-qr" alt="Counter QR Code"/>
+<div><span class="url">{html.escape(url)}</span></div>
+{wifi_line}
+<div class="rates">
+  <div class="rc"><span>A4 Black &amp; White</span><span>{cur}{s['rate_bw_a4']:.2f}</span></div>
+  <div class="rc"><span>A4 Color</span><span>{cur}{s['rate_color_a4']:.2f}</span></div>
+  <div class="rc"><span>A3 Black &amp; White</span><span>{cur}{s['rate_bw_a3']:.2f}</span></div>
+  <div class="rc"><span>A3 Color</span><span>{cur}{s['rate_color_a3']:.2f}</span></div>
+</div>
+<div style="margin-top:12px;font-size:12px;color:#666">Double-sided discount: {s['duplex_discount_pct']}% · Files auto-deleted for your privacy</div>
+<button class="pbtn" onclick="window.print()">Print Counter Poster</button>
+</div></body></html>""")
+
+
+# ============================================================
+# Owner-Only Admin API (Staff blocked with 403!)
+# ============================================================
+
+@app.get("/api/admin/stats")
+async def admin_stats(_sess: dict = Depends(require_owner)):
+    s = db.get_settings()
+    return {"currency": s["currency"], "stats": db.get_revenue_stats()}
+
+
+@app.get("/api/admin/settings")
+async def admin_get_settings(_sess: dict = Depends(require_owner)):
+    return {
+        "settings": db.get_settings(),
+        "kiosk_url": _kiosk_url(),
+        "sessions": auth.list_sessions(),
+    }
+
+
+@app.patch("/api/admin/settings")
+async def admin_update_settings(request: Request, sess: dict = Depends(require_owner)):
+    body = await request.json()
+    updated = db.update_settings(body if isinstance(body, dict) else {})
+    db.log_audit(sess["role"], "settings_updated", f"Updated keys: {', '.join(list(body.keys())[:8])}", request.client.host if request.client else "")
+    return {"ok": True, "settings": updated}
+
+
+@app.put("/api/admin/printers")
+async def admin_save_printer(body: PrinterConfigBody, request: Request, sess: dict = Depends(require_owner)):
+    db.upsert_printer_config(body.name, body.role, body.enabled, body.paper_sizes)
+    db.log_audit(sess["role"], "printer_config", f"Set {body.name} role={body.role} enabled={body.enabled}", request.client.host if request.client else "")
+    return {"ok": True, "printers": print_engine.list_printers(db.get_printer_configs())}
+
+
+@app.post("/api/admin/pin")
+async def admin_change_pin(body: PinChangeBody, request: Request, sess: dict = Depends(require_owner)):
+    ok, msg = auth.change_pin(body.role, body.new_pin)
+    if not ok:
+        raise HTTPException(status_code=400, detail=msg)
+    db.log_audit(sess["role"], "pin_changed", f"Changed {body.role} PIN", request.client.host if request.client else "")
+    return {"ok": True, "message": msg}
+
+
+@app.post("/api/admin/rotate-kiosk-qr")
+async def admin_rotate_qr(request: Request, sess: dict = Depends(require_owner)):
+    auth.rotate_kiosk_secret()
+    db.log_audit(sess["role"], "qr_rotated", "Rotated permanent counter QR link", request.client.host if request.client else "")
+    return {"ok": True, "kiosk_url": _kiosk_url()}
+
+
+@app.post("/api/admin/wipe-expired")
+async def admin_wipe_expired(request: Request, sess: dict = Depends(require_owner)):
+    expired = db.list_unwiped_expired(0.0)
+    count = 0
+    for job in expired:
+        if secure_delete(Path(job["stored_path"])):
+            db.update_job(job["id"], wiped=True)
+            count += 1
+    db.log_audit(sess["role"], "wipe_completed", f"Manually shredded {count} finished customer file(s)", request.client.host if request.client else "")
+    return {"ok": True, "wiped": count}
+
+
+@app.get("/api/admin/audit")
+async def admin_audit(_sess: dict = Depends(require_owner)):
+    return {"logs": db.list_audit_logs(120)}
+
+
+@app.get("/api/admin/report.csv")
+async def admin_report_csv(days: int = Query(30, ge=1, le=365), _sess: dict = Depends(require_owner)):
+    jobs = db.export_jobs_range(days)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Ticket", "Date", "Customer", "File", "Pages", "Copies", "Color", "Size", "Duplex", "N-Up", "Printer", "Status", "Paid", "Price", "Currency", "Wiped"])
+    for j in jobs:
+        dt = datetime.datetime.fromtimestamp(j["created_at"]).strftime("%Y-%m-%d %H:%M")
+        w.writerow([j["ticket_no"], dt, j["customer_name"], j["filename"], j["billable_pages"], j["copies"], j["color_mode"], j["paper_size"], j["duplex"], j["nup"], j["printer_name"], j["status"], j["paid"], f"{j['price']:.2f}", j["currency"], j["wiped"]])
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="lanpulse_cafe_report_{days}d.csv"'},
+    )
+
+
+@app.get("/api/admin/report.html", response_class=HTMLResponse)
+async def admin_report_html(days: int = Query(30, ge=1, le=365), _sess: dict = Depends(require_owner)):
+    s = db.get_settings()
+    stats = db.get_revenue_stats()
+    jobs = db.export_jobs_range(days)[:100]
+    cur = html.escape(s["currency"])
+    rows_html = "".join(
+        f"<tr><td>#{j['ticket_no']}</td><td>{datetime.datetime.fromtimestamp(j['created_at']).strftime('%m-%d %H:%M')}</td>"
+        f"<td>{html.escape(j['customer_name'])}</td><td>{html.escape(j['filename'][:28])}</td>"
+        f"<td>{j['billable_pages']}×{j['copies']} ({j['color_mode'].upper()})</td><td>{j['status']}</td>"
+        f"<td>{'Yes' if j['paid'] else 'No'}</td><td style='text-align:right'>{cur}{j['price']:.2f}</td></tr>"
+        for j in jobs
+    )
+    return HTMLResponse(f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>{html.escape(s['shop_name'])} - Print Report</title>
+<style>
+body{{font-family:"Segoe UI",Arial,sans-serif;padding:28px;color:#111;max-width:960px;margin:auto}}
+.kpis{{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}}
+.kpi{{border:1px solid #ddd;padding:14px;background:#f8f6f2}}
+.kpi span{{font-size:11px;color:#555;display:block}}.kpi strong{{font-size:22px}}
+table{{width:100%;border-collapse:collapse;font-size:12px}}
+th,td{{border-bottom:1px solid #ddd;padding:8px;text-align:left}}
+@media print{{.pbtn{{display:none}}}}
+</style></head><body>
+<h1>{html.escape(s['shop_name'])} — Print Revenue Report ({days}d)</h1>
+<div class="kpis">
+  <div class="kpi"><span>Today Revenue</span><strong>{cur}{stats['today']['total_revenue']:.2f}</strong></div>
+  <div class="kpi"><span>7-Day Revenue</span><strong>{cur}{stats['week']['total_revenue']:.2f}</strong></div>
+  <div class="kpi"><span>Month Revenue</span><strong>{cur}{stats['month']['total_revenue']:.2f}</strong></div>
+  <div class="kpi"><span>Unpaid Completed</span><strong>{cur}{stats['month']['unpaid_revenue']:.2f}</strong></div>
+</div>
+<table><thead><tr><th>Ticket</th><th>Time</th><th>Customer</th><th>File</th><th>Details</th><th>Status</th><th>Paid</th><th style="text-align:right">Price</th></tr></thead>
+<tbody>{rows_html}</tbody></table>
+<button class="pbtn" style="margin-top:18px;padding:10px 20px" onclick="window.print()">Print / Save as PDF</button>
+</body></html>""")
+
+
+# ============================================================
+# WebSockets (Real-Time Order Updates!)
+# ============================================================
+
+@app.websocket("/ws/counter")
+async def ws_counter(ws: WebSocket):
+    sess = auth.get_session(ws.cookies.get(ADMIN_COOKIE))
+    if not sess or sess["role"] not in {"owner", "staff"}:
+        await ws.close(code=4401)
+        return
+    await ws.accept()
+    async with hub._lock:
+        hub.counter_clients.add(ws)
+    try:
+        while True:
+            await ws.receive_text()
+    except (WebSocketDisconnect, Exception):
+        pass
+    finally:
+        async with hub._lock:
+            hub.counter_clients.discard(ws)
+
+
+@app.websocket("/ws/kiosk")
+async def ws_kiosk(ws: WebSocket):
+    ctok = ws.cookies.get(CUSTOMER_COOKIE)
+    if not ctok:
+        await ws.close(code=4401)
+        return
+    await ws.accept()
+    async with hub._lock:
+        hub.customer_clients.setdefault(ctok, set()).add(ws)
+    try:
+        while True:
+            await ws.receive_text()
+    except (WebSocketDisconnect, Exception):
+        pass
+    finally:
+        async with hub._lock:
+            bucket = hub.customer_clients.get(ctok)
+            if bucket:
+                bucket.discard(ws)
+
+
+def main() -> None:
+    global _active_https, _active_port
+    parser = argparse.ArgumentParser(description="LANPulse Cyber Cafe Edition")
+    parser.add_argument("--port", type=int, default=8444)
+    parser.add_argument("--http", action="store_true", help="Run unencrypted HTTP instead of default HTTPS")
+    args = parser.parse_args()
+
+    _active_https = not args.http
+    _active_port = args.port
+    ips = get_local_ips()
+    scheme = "https" if _active_https else "http"
+
+    ssl_kwargs: dict[str, Any] = {}
+    if _active_https:
+        c, k = ensure_self_signed_cert(ips)
+        ssl_kwargs = {"ssl_certfile": str(c), "ssl_keyfile": str(k)}
+
+    print("\n" + "=" * 64)
+    print("  LANPulse Cyber Cafe & Print Shop Edition")
+    print("=" * 64)
+    print(f"  Owner / Staff Counter : {scheme}://{ips[0]}:{_active_port}/")
+    print(f"  Customer QR Kiosk     : {_kiosk_url()}")
+    if auth.initial_owner_pin:
+        print(f"  FIRST OWNER PIN       : >>> {auth.initial_owner_pin} <<<")
+    if auth.initial_staff_pin:
+        print(f"  FIRST STAFF PIN       : >>> {auth.initial_staff_pin} <<<")
+    print("=" * 64 + "\n")
+    sys.stdout.flush()
+
+    uvicorn.run(app, host="0.0.0.0", port=_active_port, log_level="warning", use_colors=False, **ssl_kwargs)
+
+
+if __name__ == "__main__":
+    main()

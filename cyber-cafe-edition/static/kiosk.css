@@ -1,0 +1,264 @@
+:root {
+  --bg: #f2efe9;
+  --card: #ffffff;
+  --ink: #111113;
+  --muted: #5a5750;
+  --line: rgba(17, 17, 19, 0.14);
+  --accent: #ff4d1c;
+  --green: #0f8a43;
+  --amber: #b45309;
+  --red: #be123c;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  min-height: 100vh;
+}
+.hidden { display: none !important; }
+.khead {
+  background: var(--ink);
+  color: #f5f4f0;
+  padding: 18px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.ktag {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  font-weight: 700;
+}
+.khead h1 { margin: 4px 0 0; font-size: 1.28rem; letter-spacing: -0.02em; }
+.kpill {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  padding: 4px 10px;
+  border-radius: 99px;
+}
+.kwrap {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 16px 14px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.kbanner {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: var(--red);
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.kcard {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+  box-shadow: 0 10px 28px -18px rgba(17, 17, 19, 0.25);
+}
+.kcard-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.kcard h2 { margin: 0; font-size: 1.08rem; }
+.ktabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 3px;
+  margin-bottom: 14px;
+}
+.ktab {
+  padding: 9px 8px;
+  border: none;
+  background: none;
+  font-weight: 700;
+  font-size: 0.84rem;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--muted);
+}
+.ktab.active { background: var(--ink); color: #fff; }
+.kdrop {
+  border: 2px dashed rgba(255, 77, 28, 0.5);
+  background: #fdf9f5;
+  border-radius: 12px;
+  padding: 24px 16px;
+  text-align: center;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+}
+.kdrop.over { background: #fff1ec; border-color: var(--accent); }
+.kdrop-ic {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+.kdrop strong { font-size: 0.96rem; }
+.kdrop span { font-size: 0.78rem; color: var(--muted); }
+.kpicks { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.kpick-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+}
+.kpick-row button {
+  background: none;
+  border: none;
+  color: var(--red);
+  font-weight: 800;
+  cursor: pointer;
+}
+.kfield { margin-top: 12px; }
+.kfield label {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.kinput {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 0.95rem;
+  background: #fff;
+  color: var(--ink);
+}
+.kgrid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.kseg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.kseg button {
+  padding: 10px 6px;
+  border: none;
+  background: #fff;
+  font-weight: 700;
+  font-size: 0.86rem;
+  cursor: pointer;
+  color: var(--muted);
+}
+.kseg button.active { background: var(--ink); color: #fff; }
+.kstep {
+  display: grid;
+  grid-template-columns: 42px 1fr 42px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+  align-items: center;
+  text-align: center;
+  font-weight: 800;
+}
+.kstep button {
+  height: 40px;
+  border: none;
+  background: var(--bg);
+  font-size: 1.2rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.krate {
+  margin-top: 14px;
+  padding: 10px 12px;
+  background: #f8f5ef;
+  border-left: 3px solid var(--accent);
+  font-size: 0.84rem;
+  color: var(--ink);
+}
+.ksubmit {
+  margin-top: 14px;
+  width: 100%;
+  padding: 15px;
+  border: none;
+  border-radius: 11px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ksubmit:disabled { opacity: 0.45; cursor: not-allowed; }
+.kmsg { margin-top: 10px; font-size: 0.84rem; font-weight: 600; text-align: center; }
+.kmsg.ok { color: var(--green); }
+.kmsg.err { color: var(--red); }
+.kmini {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.korders { display: flex; flex-direction: column; gap: 10px; }
+.korder {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  background: #faf9f6;
+}
+.korder-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.kticket {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 1rem;
+  font-weight: 900;
+  color: var(--accent);
+}
+.kstatus {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 99px;
+  text-transform: uppercase;
+}
+.st-awaiting_approval { background: #fef3c7; color: var(--amber); }
+.st-printing { background: #dbeafe; color: #1d4ed8; }
+.st-completed { background: #dcfce7; color: var(--green); }
+.st-rejected, .st-cancelled, .st-failed { background: #ffe4e6; color: var(--red); }
+.korder-name { font-weight: 700; font-size: 0.9rem; margin-top: 6px; word-break: break-word; }
+.korder-meta { font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
+.korder-actions { display: flex; gap: 8px; margin-top: 9px; align-items: center; }
+.korder-actions a, .korder-actions button {
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+.kempty { text-align: center; color: var(--muted); font-size: 0.85rem; padding: 18px 8px; }
+.kfoot { text-align: center; color: var(--muted); font-size: 0.74rem; padding: 0 18px 26px; }
