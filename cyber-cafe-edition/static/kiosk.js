@@ -7,6 +7,7 @@
     mode: "file", // file | camera
     files: [],
     exFiles: [],
+    customerName: "",
     color: "bw",
     copies: 1,
     duplex: false,
@@ -16,6 +17,55 @@
     pendingTotal: 0,
     installPrompt: null,
   };
+
+  function updateNameChip() {
+    const chip = $("#kNameChip");
+    if (chip) {
+      chip.textContent = state.customerName ? `👤 ${state.customerName}` : "👤 Set your name";
+    }
+    const nm = $("#custName");
+    if (nm && state.customerName && !nm.value) nm.value = state.customerName;
+  }
+
+  function openNameModal(force = false) {
+    const modal = $("#kNameModal");
+    if (!modal) return;
+    $("#kNameInput").value = state.customerName || "";
+    $("#kNameErr").classList.add("hidden");
+    modal.dataset.force = force ? "1" : "0";
+    modal.classList.remove("hidden");
+    setTimeout(() => $("#kNameInput").focus(), 60);
+  }
+
+  async function saveCustomerName() {
+    const val = ($("#kNameInput").value || "").trim();
+    if (val.length < 2) {
+      $("#kNameErr").textContent = "Please enter your name (at least 2 letters) so the counter can identify your order.";
+      $("#kNameErr").classList.remove("hidden");
+      $("#kNameInput").focus();
+      return;
+    }
+    const btn = $("#kNameSaveBtn");
+    btn.disabled = true;
+    try {
+      const res = await fetch("/api/kiosk/name", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: val }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Could not save name.");
+      state.customerName = data.customer_name;
+      $("#custName").value = state.customerName;
+      updateNameChip();
+      $("#kNameModal").classList.add("hidden");
+    } catch (e) {
+      $("#kNameErr").textContent = e.message;
+      $("#kNameErr").classList.remove("hidden");
+    } finally {
+      btn.disabled = false;
+    }
+  }
 
   function esc(s) {
     const d = document.createElement("div");
@@ -142,7 +192,12 @@
     state.info = await res.json();
     $("#shopName").textContent = state.info.shop_name;
     $("#pausedBanner").classList.toggle("hidden", state.info.kiosk_enabled);
+    if (state.info.customer_name && state.info.customer_name.toLowerCase() !== "walk-in guest") {
+      state.customerName = state.info.customer_name;
+    }
+    updateNameChip();
     updateRateHint();
+    if (!state.customerName) openNameModal(true);
   }
 
   async function loadMyJobs() {
@@ -226,11 +281,10 @@
         <div class="kdoc-card">
           <div class="kdoc-main">
             <div class="kdoc-name">${esc(x.filename)}</div>
-            <div class="kdoc-pills"><span class="kbadge-mint">FROM COUNTER · MANUAL DOWNLOAD</span></div>
+            <div class="kdoc-pills"><span class="kbadge-mint">FROM COUNTER · READ-ONLY</span></div>
             <div class="kdoc-meta">${fmtBytes(x.file_size)}${x.note ? ` · ${esc(x.note)}` : ""} · ${new Date(x.created_at * 1000).toLocaleTimeString()}</div>
             <a class="kdoc-dl" href="/api/kiosk/exchange/download/${esc(x.id)}" download="${esc(x.filename)}">↓ Download File</a>
           </div>
-          <button type="button" class="ktrash-btn" data-exdel="${esc(x.id)}" aria-label="Remove">${TRASH_SVG}</button>
         </div>`).join("") : `<div class="kempty">No files received from the counter yet.</div>`;
 
       const tWrap = $("#exToCafeList");
@@ -354,8 +408,16 @@
     renderExPicked();
   });
   $("#exRefreshBtn").addEventListener("click", loadExchange);
+  $("#kNameChip").addEventListener("click", () => openNameModal(false));
+  $("#kNameSaveBtn").addEventListener("click", saveCustomerName);
+  $("#kNameInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); saveCustomerName(); }
+  });
+
   $("#exSendBtn").addEventListener("click", async () => {
     if (!state.exFiles.length) return;
+    const activeName = ($("#custName").value.trim() || state.customerName).trim();
+    if (activeName.length < 2) { openNameModal(true); return; }
     const btn = $("#exSendBtn");
     const msg = $("#exMsg");
     btn.disabled = true;
@@ -363,7 +425,7 @@
     msg.textContent = "Sending file(s) to counter...";
     const fd = new FormData();
     state.exFiles.forEach((f) => fd.append("files", f));
-    fd.append("customer_name", $("#custName").value.trim() || "Walk-in Guest");
+    fd.append("customer_name", activeName);
     fd.append("note", $("#exNote").value.trim());
     try {
       const res = await fetch("/api/kiosk/exchange/upload", { method: "POST", body: fd });
@@ -538,6 +600,8 @@
 
   $("#submitBtn").addEventListener("click", async () => {
     if (!state.files.length) return;
+    const activeName = ($("#custName").value.trim() || state.customerName).trim();
+    if (activeName.length < 2) { openNameModal(true); return; }
     const btn = $("#submitBtn");
     const msg = $("#submitMsg");
     btn.disabled = true;
@@ -546,7 +610,7 @@
 
     const fd = new FormData();
     state.files.forEach((f) => fd.append("files", f));
-    fd.append("customer_name", $("#custName").value.trim() || "Walk-in Guest");
+    fd.append("customer_name", activeName);
     fd.append("copies", String(state.copies));
     fd.append("color_mode", state.color);
     fd.append("paper_size", $("#paperSize").value);

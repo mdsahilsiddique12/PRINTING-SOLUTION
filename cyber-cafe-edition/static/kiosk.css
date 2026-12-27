@@ -76,6 +76,18 @@ html, body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.kname-chip {
+  margin-top: 5px;
+  align-self: flex-start;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font-size: 0.67rem;
+  font-weight: 700;
+  border-radius: 99px;
+  padding: 3px 9px;
+  cursor: pointer;
+}
 .kpill {
   display: inline-flex;
   align-items: center;

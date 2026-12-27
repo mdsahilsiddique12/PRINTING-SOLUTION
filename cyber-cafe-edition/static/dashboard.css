@@ -257,6 +257,56 @@ body {
 .tab { display: none; }
 .tab.active { display: block; }
 
+/* ---------- Horizontal Sub-Tabs (File Dropzone) ---------- */
+.subtabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 6px;
+  margin-bottom: 16px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #d3dae5, #e9edf3);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow: var(--shadow-in);
+}
+.subtab {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-soft);
+  font-weight: 800;
+  font-size: 0.84rem;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.subtab.active {
+  background: linear-gradient(135deg, #ff5d30, var(--accent));
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #fff;
+  box-shadow: 4px 5px 14px rgba(255, 77, 28, 0.28);
+}
+.folder-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.folder-card {
+  background: rgba(255, 255, 255, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: var(--shadow-sm);
+}
+.folder-card p { font-size: 0.78rem; margin: 6px 0 10px; }
+.folder-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.folder-top code, .folder-card code {
+  font-family: ui-monospace, Consolas, monospace;
+  background: rgba(18, 24, 38, 0.06);
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.82rem;
+}
+@media (max-width: 900px) {
+  .subtabs, .folder-grid { grid-template-columns: 1fr; }
+}
+
 /* ---------- Glass & Neumorphic Cards ---------- */
 .card {
   background: linear-gradient(140deg, rgba(255, 255, 255, 0.66), rgba(229, 235, 244, 0.52));

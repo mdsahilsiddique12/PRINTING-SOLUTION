@@ -105,23 +105,48 @@
         </div>
       </section>
 
-      <!-- TAB: COUNTER & STAFF QR -->
+      <!-- TAB: COUNTER & STAFF QR (DUAL MODE: 5G DEFAULT + WI-FI LAN SIMULTANEOUS!) -->
       <section id="tab-poster" class="tab">
+        <div class="card" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+          <div>
+            <div class="tag" style="margin-bottom:2px">AUTHORITATIVE ORGANISATION ID (STAFF EXE BINDING READY)</div>
+            <strong id="orgIdBadge" style="font-family:Consolas,monospace;font-size:1.15rem;letter-spacing:0.08em">LP-••••-••••</strong>
+          </div>
+          <div class="row-btns">
+            <span id="mode5gBadge" class="badge b-unpaid">⚡ 5G Drop: Checking...</span>
+            <span class="badge b-paid">📶 Café Wi-Fi LAN: LIVE</span>
+          </div>
+        </div>
+
         <div class="card poster-card">
-          <img id="kioskQrImg" class="qr-img" src="" alt="Counter QR Code" />
+          <img id="tunnelQrImg" class="qr-img" src="" alt="5G Drop Cloudflare QR" />
           <div class="poster-info">
-            <div class="tag">PERMANENT CUSTOMER COUNTER QR</div>
-            <h3>Scan-to-Print Guest Portal</h3>
-            <p class="muted">Customers scan this once to upload PDFs, photos, or camera scans with zero app install. They <strong>never</strong> see your PC desktop, printers, or other customers' orders.</p>
+            <div class="tag">DEFAULT MODE · ⚡ 5G DROP (CLOUDFLARE HTTPS)</div>
+            <h3>Instant 4G/5G Guest QR</h3>
+            <p class="muted">Customers scan on their own mobile data — <strong>zero Wi-Fi sharing</strong>, green-lock HTTPS, and native <strong>WhatsApp Share Sheet</strong> install works automatically. Runs strictly on isolated kiosk port <code>:8445</code>.</p>
+            <code id="tunnelUrlBox" class="url-box">Start 5G Drop from the desktop launcher to activate</code>
+            <div class="row-btns">
+              <button id="copyTunnelUrlBtn" class="btn btn-hot">Copy 5G Link</button>
+              <a href="/kiosk" target="_blank" class="btn">Preview Kiosk ↗</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="card poster-card mt">
+          <img id="kioskQrImg" class="qr-img" src="" alt="Wi-Fi LAN Counter QR Code" />
+          <div class="poster-info">
+            <div class="tag">ACTIVE IN PARALLEL · 📶 CAFÉ WI-FI (LARGE FILES)</div>
+            <h3>Fast Local Wi-Fi Guest QR</h3>
+            <p class="muted">Runs <strong>at the same time</strong> as 5G Drop! Best for huge 100 MB+ scans and raw photo batches at full local Wi-Fi speed. Customers never see your PC desktop, printers, or other customers' orders.</p>
             <code id="kioskUrlBox" class="url-box">—</code>
             <div class="row-btns">
-              <button id="copyQrUrlBtn" class="btn">Copy Link</button>
+              <button id="copyQrUrlBtn" class="btn">Copy Wi-Fi Link</button>
               <a href="/api/counter/poster" target="_blank" class="btn btn-hot">🖨 Print Counter Poster</a>
-              <a href="/kiosk" target="_blank" class="btn">Preview Kiosk ↗</a>
               <button id="rotateQrBtn" class="btn btn-danger owner-only">Rotate QR Secret</button>
             </div>
           </div>
         </div>
+
         <div class="card poster-card mt">
           <img id="staffQrImg" class="qr-img" src="" alt="Staff Login QR Code" />
           <div class="poster-info">
@@ -170,6 +195,7 @@
         <div class="grid2">
           <div class="card">
             <div class="card-h"><h3>Shop Profile &amp; Pricing Rates</h3></div>
+            <div class="field"><label>Organisation ID (Immutable · Staff EXE Binding)</label><input id="sOrgId" class="input" readonly style="font-family:Consolas,monospace;font-weight:800;letter-spacing:0.06em" /></div>
             <div class="field"><label>Shop Name</label><input id="sShopName" class="input" /></div>
             <div class="grid2">
               <div class="field"><label>Currency Symbol</label><input id="sCurrency" class="input" maxlength="4" /></div>
@@ -346,39 +372,122 @@
         </div>
       </section>
 
-      <!-- TAB: FILE DROPZONE (CUSTOMER EXCHANGE + STAFF/OWNER DROPZONE) -->
+      <!-- TAB: FILE DROPZONE (3 HORIZONTAL SUB-TABS!) -->
       <section id="tab-files" class="tab">
-        <div class="card" style="margin-bottom:14px">
-          <div class="card-h">
-            <h3>Two-Way Customer File Exchange</h3>
-            <button id="exCounterRefreshBtn" class="btn btn-sm">↻ Refresh</button>
-          </div>
-          <p class="muted" style="margin-top:-6px">Receive files from customers (no print required) or send finished files back to a specific customer's phone. Customer receives a <strong>manual Download button</strong> only — never auto-saved.</p>
-          <div class="grid2" style="margin-top:10px">
-            <div class="field">
-              <label>Send to Active Customer</label>
-              <select id="exCustSel" class="select"></select>
-            </div>
-            <div class="field">
-              <label>Optional Note</label>
-              <input id="exCounterNote" class="input" placeholder="e.g. Edited PDF / passport photo" maxlength="160" />
-            </div>
-          </div>
-          <div class="row-btns">
-            <input type="file" id="exCounterInput" multiple class="input" style="flex:1" />
-            <button id="exCounterSendBtn" class="btn btn-hot">Send to Customer →</button>
-          </div>
-          <div id="exCounterList" class="list mt"></div>
+        <div class="subtabs" role="tablist" aria-label="Dropzone sections">
+          <button type="button" class="subtab active" data-dztab="exchange">⇄ Customer Exchange</button>
+          <button type="button" class="subtab" data-dztab="pc">💻 Staff / Owner PC Drop</button>
+          <button type="button" class="subtab" data-dztab="storage">🗂 Storage Folders &amp; Guide</button>
         </div>
 
-        <div class="card">
-          <div class="card-h"><h3>Private PC File Dropzone</h3><button id="dzRefreshBtn" class="btn btn-sm">↻ Refresh</button></div>
-          <p class="muted" style="margin-top:-6px">Send files between Staff &amp; Owner PCs at full Wi-Fi speed without compression.</p>
-          <div class="row-btns">
-            <input type="file" id="dzInput" multiple class="input" style="flex:1" />
-            <button id="dzUploadBtn" class="btn btn-hot">Upload to PC</button>
+        <!-- Sub-Tab 1: Two-Way Customer Exchange -->
+        <div id="dzpane-exchange" class="dzpane active">
+          <div class="card">
+            <div class="card-h">
+              <h3>Two-Way Customer File Exchange</h3>
+              <button id="exCounterRefreshBtn" class="btn btn-sm">↻ Refresh</button>
+            </div>
+            <p class="muted" style="margin-top:-6px">Customers enter their name on check-in so you can pick the exact person below. Files sent from the café are <strong>read-only with manual Download</strong> on the customer's phone — customers cannot delete files sent by the counter.</p>
+            <div class="grid2" style="margin-top:10px">
+              <div class="field">
+                <label>Send to Active Customer</label>
+                <select id="exCustSel" class="select"></select>
+              </div>
+              <div class="field">
+                <label>Optional Note</label>
+                <input id="exCounterNote" class="input" placeholder="e.g. Edited PDF / passport photo" maxlength="160" />
+              </div>
+            </div>
+            <div class="row-btns">
+              <input type="file" id="exCounterInput" multiple class="input" style="flex:1" />
+              <button id="exCounterSendBtn" class="btn btn-hot">Send to Customer →</button>
+            </div>
+            <div id="exCounterList" class="list mt"></div>
           </div>
-          <div id="dzList" class="list mt"></div>
+        </div>
+
+        <!-- Sub-Tab 2: Private Staff / Owner PC Dropzone -->
+        <div id="dzpane-pc" class="dzpane hidden">
+          <div class="card">
+            <div class="card-h"><h3>Private PC File Dropzone</h3><button id="dzRefreshBtn" class="btn btn-sm">↻ Refresh</button></div>
+            <p class="muted" style="margin-top:-6px">Send files between Staff &amp; Owner PCs at full Wi-Fi speed without compression. Never visible to customers.</p>
+            <div class="row-btns">
+              <input type="file" id="dzInput" multiple class="input" style="flex:1" />
+              <button id="dzUploadBtn" class="btn btn-hot">Upload to PC</button>
+            </div>
+            <div id="dzList" class="list mt"></div>
+          </div>
+        </div>
+
+        <!-- Sub-Tab 3: Storage Folders & Clear Guide -->
+        <div id="dzpane-storage" class="dzpane hidden">
+          <div class="card">
+            <div class="card-h">
+              <h3>Where Your Café Files Are Saved</h3>
+              <button id="stOpenDataBtn" class="btn btn-sm">📂 Open Main Data Folder</button>
+            </div>
+            <p class="muted" style="margin-top:-6px;margin-bottom:14px">
+              Leave a box empty to keep the café's default folder, or paste any full Windows folder path (e.g. <code>D:\CafeFiles\PrintOrders</code>) to change where new files are stored.
+            </p>
+
+            <div class="folder-grid">
+              <div class="folder-card">
+                <div class="folder-top">
+                  <strong>1. <code>uploads/</code> — Customer Print Orders</strong>
+                  <span class="badge b-unpaid">AUTO-SHRED</span>
+                </div>
+                <p class="muted">Every PDF/photo uploaded to the Print Queue. Auto-shredded after printing or retention expiry. Customers can delete only files inside this folder.</p>
+                <div class="row-btns">
+                  <input id="pathUploads" class="input" placeholder="Default: data\uploads" style="flex:1" />
+                  <button type="button" class="btn btn-sm" data-openfolder="uploads">Open</button>
+                </div>
+              </div>
+
+              <div class="folder-card">
+                <div class="folder-top">
+                  <strong>2. <code>exchange/</code> — Customer Drop Zone</strong>
+                  <span class="badge b-unpaid">AUTO-SHRED</span>
+                </div>
+                <p class="muted">Two-way files shared between customers &amp; counter without printing. Files sent by the café are read-only to customers.</p>
+                <div class="row-btns">
+                  <input id="pathExchange" class="input" placeholder="Default: data\exchange" style="flex:1" />
+                  <button type="button" class="btn btn-sm" data-openfolder="exchange">Open</button>
+                </div>
+              </div>
+
+              <div class="folder-card">
+                <div class="folder-top">
+                  <strong>3. <code>dropzone/</code> — Staff &amp; Owner PC Drop</strong>
+                  <span class="badge b-paid">PRIVATE · MANUAL</span>
+                </div>
+                <p class="muted">Internal files shared between Staff and Owner PCs only. Never exposed to customers, stays until you click Shred.</p>
+                <div class="row-btns">
+                  <input id="pathDropzone" class="input" placeholder="Default: data\dropzone" style="flex:1" />
+                  <button type="button" class="btn btn-sm" data-openfolder="dropzone">Open</button>
+                </div>
+              </div>
+
+              <div class="folder-card folder-info">
+                <div class="folder-top">
+                  <strong>4. <code>temp/</code> &amp; <code>cafe.db</code> — System Files</strong>
+                  <span class="badge">MANAGED AUTOMATICALLY</span>
+                </div>
+                <p class="muted" style="margin:0">
+                  <strong><code>temp/</code></strong> holds temporary DOCX→PDF conversions (deleted right after spooling).<br />
+                  <strong><code>cafe.db</code></strong> stores order tickets, pricing, revenue &amp; audit logs (<strong>zero</strong> PDF passwords or file bytes!).
+                </p>
+                <div class="row-btns" style="margin-top:10px">
+                  <button type="button" class="btn btn-sm" data-openfolder="temp">Open temp/</button>
+                  <button type="button" class="btn btn-sm" data-openfolder="data">Open cafe.db folder</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="row-btns" style="margin-top:14px;justify-content:flex-end">
+              <button type="button" id="stResetBtn" class="btn">Reset All to Default</button>
+              <button type="button" id="stSaveBtn" class="btn btn-hot">Save Folder Locations</button>
+            </div>
+          </div>
         </div>
       </section>
 

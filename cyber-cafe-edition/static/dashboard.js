@@ -141,7 +141,7 @@
       loadHealth();
       window._hpTimer = setInterval(loadHealth, 3500);
     }
-    if (tab === "files") { loadExchangeCounter(); loadDropzone(); }
+    if (tab === "files") { loadExchangeCounter(); loadDropzone(); loadStorage(); }
     if (tab === "clip") loadClipboard();
     if (tab === "remote" && state.role === "owner") loadStaffScreens();
     if (tab === "settings" && state.role === "owner") { loadSettings(); loadStaffAccounts(); }
@@ -386,11 +386,22 @@
     }));
   }
 
-  // ---------- Poster & Staff Quick-Connect QR ----------
+  // ---------- Poster & Staff Quick-Connect QR (Dual Mode: 5G Drop + Wi-Fi LAN) ----------
   async function loadPoster() {
     const info = await api("/api/counter/kiosk-info");
     $("#kioskUrlBox").textContent = info.kiosk_url;
     $("#kioskQrImg").src = `/api/counter/kiosk-qr?t=${Date.now()}`;
+    if ($("#orgIdBadge")) $("#orgIdBadge").textContent = info.org_id || "—";
+    if ($("#mode5gBadge")) {
+      $("#mode5gBadge").textContent = info.tunnel_live ? "⚡ 5G Drop: LIVE" : "⚡ 5G Drop: Standby (Launch in GUI)";
+      $("#mode5gBadge").className = `badge ${info.tunnel_live ? "b-paid" : "b-unpaid"}`;
+    }
+    if ($("#tunnelUrlBox")) {
+      $("#tunnelUrlBox").textContent = info.tunnel_live ? info.tunnel_url : "Open desktop launcher → click 5G Drop (auto-starts by default)";
+    }
+    if ($("#tunnelQrImg")) {
+      $("#tunnelQrImg").src = `/api/counter/tunnel-qr?t=${Date.now()}`;
+    }
     if ($("#staffUrlBox")) $("#staffUrlBox").textContent = info.staff_url || "";
     if ($("#staffQrImg")) $("#staffQrImg").src = `/api/counter/staff-qr?t=${Date.now()}`;
   }
@@ -425,6 +436,7 @@
   // ---------- Settings (Owner) ----------
   async function loadSettings() {
     const { settings: s } = await api("/api/admin/settings");
+    if ($("#sOrgId")) $("#sOrgId").value = s.org_id || "";
     $("#sShopName").value = s.shop_name;
     $("#sCurrency").value = s.currency;
     $("#sWifi").value = s.wifi_name || "";
@@ -812,7 +824,12 @@
       if (sel) {
         const prev = sel.value;
         sel.innerHTML = (customers || []).length
-          ? customers.map((c) => `<option value="${esc(c.customer_token)}">${esc(c.customer_name)} · ${new Date(c.last_seen * 1000).toLocaleTimeString()}</option>`).join("")
+          ? customers.map((c) => {
+            const label = (c.customer_name && c.customer_name.trim() && c.customer_name.toLowerCase() !== "walk-in guest")
+              ? c.customer_name
+              : "Customer (No Name Yet)";
+            return `<option value="${esc(c.customer_token)}">${esc(label)} · ${new Date(c.last_seen * 1000).toLocaleTimeString()}</option>`;
+          }).join("")
           : `<option value="">No active customers yet (ask customer to scan QR)</option>`;
         if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
       }
@@ -849,6 +866,84 @@
         } catch (e) { toast(e.message); }
       }));
     } catch (_) {}
+  }
+
+  async function loadStorage() {
+    try {
+      const s = await api("/api/counter/storage");
+      if ($("#pathUploads")) {
+        $("#pathUploads").value = s.uploads_custom || "";
+        $("#pathUploads").placeholder = `Default: ${s.uploads_default}`;
+      }
+      if ($("#pathExchange")) {
+        $("#pathExchange").value = s.exchange_custom || "";
+        $("#pathExchange").placeholder = `Default: ${s.exchange_default}`;
+      }
+      if ($("#pathDropzone")) {
+        $("#pathDropzone").value = s.dropzone_custom || "";
+        $("#pathDropzone").placeholder = `Default: ${s.dropzone_default}`;
+      }
+    } catch (_) {}
+  }
+
+  $$(".subtab[data-dztab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.dztab;
+      $$(".subtab[data-dztab]").forEach((b) => b.classList.toggle("active", b === btn));
+      ["exchange", "pc", "storage"].forEach((p) => {
+        const el = $(`#dzpane-${p}`);
+        if (el) el.classList.toggle("hidden", p !== key);
+      });
+      if (key === "storage") loadStorage();
+      if (key === "pc") loadDropzone();
+      if (key === "exchange") loadExchangeCounter();
+    });
+  });
+  $$("[data-openfolder]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try { await api("/api/counter/storage/open", { method: "POST", body: JSON.stringify({ folder: btn.dataset.openfolder }) }); }
+      catch (e) { toast(e.message); }
+    });
+  });
+  if ($("#stOpenDataBtn")) {
+    $("#stOpenDataBtn").addEventListener("click", async () => {
+      try { await api("/api/counter/storage/open", { method: "POST", body: JSON.stringify({ folder: "data" }) }); }
+      catch (e) { toast(e.message); }
+    });
+  }
+  if ($("#stSaveBtn")) {
+    $("#stSaveBtn").addEventListener("click", async () => {
+      try {
+        await api("/api/counter/storage", {
+          method: "PUT",
+          body: JSON.stringify({
+            uploads_dir: $("#pathUploads").value.trim(),
+            exchange_dir: $("#pathExchange").value.trim(),
+            dropzone_dir: $("#pathDropzone").value.trim(),
+          }),
+        });
+        toast("Folder locations saved!");
+        loadStorage();
+      } catch (e) { toast(e.message); }
+    });
+  }
+  if ($("#stResetBtn")) {
+    $("#stResetBtn").addEventListener("click", async () => {
+      try {
+        await api("/api/counter/storage", { method: "PUT", body: JSON.stringify({ uploads_dir: "", exchange_dir: "", dropzone_dir: "" }) });
+        toast("Reset all folders to default!");
+        loadStorage();
+      } catch (e) { toast(e.message); }
+    });
+  }
+  if ($("#copyTunnelUrlBtn")) {
+    $("#copyTunnelUrlBtn").addEventListener("click", async () => {
+      const txt = ($("#tunnelUrlBox").textContent || "").trim();
+      if (txt.startsWith("http")) {
+        await navigator.clipboard.writeText(txt);
+        toast("Copied 5G Drop HTTPS link!");
+      } else toast("Start 5G Drop from the desktop launcher first.");
+    });
   }
 
   async function loadDropzone() {

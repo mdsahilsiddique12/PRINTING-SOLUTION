@@ -66,6 +66,33 @@ for _d in (UPLOADS_DIR, EXCHANGE_DIR, DROPZONE_DIR, TEMP_DIR, STATIC_DIR):
 db = CafeDatabase(DATA_DIR / "cafe.db")
 auth = RoleAuthManager()
 
+
+def _resolve_configured_dir(setting_key: str, default_dir: Path) -> Path:
+    """Return user-configured folder path if valid/creatable, else default café folder."""
+    raw = str(db.get_settings().get(setting_key) or "").strip()
+    if raw:
+        try:
+            p = Path(raw).expanduser()
+            p.mkdir(parents=True, exist_ok=True)
+            if p.is_dir():
+                return p
+        except Exception:
+            pass
+    default_dir.mkdir(parents=True, exist_ok=True)
+    return default_dir
+
+
+def _uploads_dir() -> Path:
+    return _resolve_configured_dir("uploads_dir", UPLOADS_DIR)
+
+
+def _exchange_dir() -> Path:
+    return _resolve_configured_dir("exchange_dir", EXCHANGE_DIR)
+
+
+def _dropzone_dir() -> Path:
+    return _resolve_configured_dir("dropzone_dir", DROPZONE_DIR)
+
 ADMIN_COOKIE = "lanpulse_cafe_session"
 CUSTOMER_COOKIE = "lanpulse_cafe_customer"
 
@@ -352,15 +379,17 @@ def _make_qr_png(url: str) -> bytes:
     return buf.getvalue()
 
 
-def _safe_delete_in_dir(path: Path, allowed_dir: Path) -> tuple[bool, bool]:
-    """Delete ONLY if the resolved path sits strictly inside the café's default folder.
+def _safe_delete_in_dir(path: Path, allowed_dir: Path, extra_default: Path | None = None) -> tuple[bool, bool]:
+    """Delete ONLY if the resolved path sits strictly inside the café's configured (or default) folder.
     Returns (in_allowed_dir, deleted)."""
     try:
-        base = allowed_dir.resolve()
         target = path.resolve()
+        allowed_bases = [allowed_dir.resolve()]
+        if extra_default is not None:
+            allowed_bases.append(extra_default.resolve())
     except Exception:
         return False, False
-    if base not in target.parents:
+    if not any(base in target.parents for base in allowed_bases):
         return False, False
     if not target.is_file():
         return True, False
@@ -379,7 +408,7 @@ def _retention_worker(stop: threading.Event) -> None:
             expired = db.list_unwiped_expired(hours)
             for job in expired:
                 p = Path(job["stored_path"])
-                allowed, deleted = _safe_delete_in_dir(p, UPLOADS_DIR)
+                allowed, deleted = _safe_delete_in_dir(p, _uploads_dir(), UPLOADS_DIR)
                 if allowed and deleted:
                     _clear_job_pdf_password(job["id"])
                     updated = db.update_job(job["id"], wiped=True)
@@ -387,7 +416,7 @@ def _retention_worker(stop: threading.Event) -> None:
                         _notify_job(updated)
                     db.log_audit("system", "auto_wipe", f"Shredded expired ticket #{job['ticket_no']} ({job['filename']})")
             for ex in db.list_expired_exchange(hours):
-                allowed, deleted = _safe_delete_in_dir(Path(ex["stored_path"]), EXCHANGE_DIR)
+                allowed, deleted = _safe_delete_in_dir(Path(ex["stored_path"]), _exchange_dir(), EXCHANGE_DIR)
                 if allowed and deleted:
                     db.mark_exchange_wiped(ex["id"])
                     db.log_audit("system", "auto_wipe_exchange", f"Shredded expired exchange file ({ex['filename']})")
@@ -500,6 +529,20 @@ class KioskUnlockBody(BaseModel):
 
 class KioskSendLockedBody(BaseModel):
     pending_id: str
+
+
+class KioskNameBody(BaseModel):
+    name: str
+
+
+class StorageUpdateBody(BaseModel):
+    uploads_dir: str = ""
+    exchange_dir: str = ""
+    dropzone_dir: str = ""
+
+
+class StorageOpenBody(BaseModel):
+    folder: str  # uploads | exchange | dropzone | temp | data
 
 
 class ApproveBody(BaseModel):
@@ -814,12 +857,14 @@ def _notify_exchange(item: dict[str, Any], event: str = "exchange_update") -> No
 
 @app.get("/api/kiosk/info")
 async def kiosk_info(request: Request, response: Response):
-    _ensure_customer_token(request, response)
+    ctok = _ensure_customer_token(request, response)
+    sess = db.get_customer_session(ctok) or {}
     s = db.get_settings()
     return {
         "shop_name": s["shop_name"],
         "currency": s["currency"],
         "kiosk_enabled": bool(s.get("kiosk_enabled", True)),
+        "customer_name": str(sess.get("customer_name") or ""),
         "rates": {
             "bw_a4": s["rate_bw_a4"],
             "color_a4": s["rate_color_a4"],
@@ -834,6 +879,17 @@ async def kiosk_info(request: Request, response: Response):
         "max_upload_mb": int(s.get("max_upload_mb", 50)),
         "retention_hours": float(s.get("retention_hours", 1.0)),
     }
+
+
+@app.post("/api/kiosk/name")
+async def kiosk_set_name(body: KioskNameBody, request: Request, response: Response):
+    """Save customer reference name so the counter calls their ticket & sends files to the right person."""
+    name = (body.name or "").strip()[:48]
+    if not name or len(name) < 2:
+        raise HTTPException(status_code=400, detail="Please enter your name (at least 2 characters).")
+    ctok = _ensure_customer_token(request, response)
+    db.upsert_customer_session(ctok, name)
+    return {"ok": True, "customer_name": name}
 
 
 @app.post("/api/kiosk/quote")
@@ -891,7 +947,7 @@ async def kiosk_upload(
             pdf_bytes = print_engine.images_to_pdf_bytes(img_blobs)
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Could not build PDF from images: {e}")
-        target = UPLOADS_DIR / f"scan_{uuid.uuid4().hex[:10]}.pdf"
+        target = _uploads_dir() / f"scan_{uuid.uuid4().hex[:10]}.pdf"
         target.write_bytes(pdf_bytes)
         prepared.append((f"Scan_{datetime.datetime.now().strftime('%H%M')}.pdf", target, len(pdf_bytes)))
     else:
@@ -902,7 +958,7 @@ async def kiosk_upload(
                 raise HTTPException(status_code=400, detail=res)
             clean_name = res
             ext = Path(clean_name).suffix.lower()
-            target = UPLOADS_DIR / f"job_{uuid.uuid4().hex[:10]}{ext}"
+            target = _uploads_dir() / f"job_{uuid.uuid4().hex[:10]}{ext}"
             total = len(head)
             try:
                 with open(target, "wb") as out:
@@ -1031,7 +1087,7 @@ async def kiosk_unlock_pdf(body: KioskUnlockBody, request: Request):
         raise HTTPException(status_code=400, detail=f"Could not open PDF: {e}")
 
     # Valid password! Write ONLY the original ENCRYPTED bytes to disk — zero decrypted copy on disk.
-    target = UPLOADS_DIR / f"job_{uuid.uuid4().hex[:10]}.pdf"
+    target = _uploads_dir() / f"job_{uuid.uuid4().hex[:10]}.pdf"
     target.write_bytes(entry["raw_bytes"])
 
     s = db.get_settings()
@@ -1086,7 +1142,7 @@ async def kiosk_send_locked_pdf(body: KioskSendLockedBody, request: Request):
     if not entry or not ctok or entry["customer_token"] != ctok:
         raise HTTPException(status_code=404, detail="Upload expired. Please re-upload your PDF.")
 
-    target = UPLOADS_DIR / f"job_{uuid.uuid4().hex[:10]}.pdf"
+    target = _uploads_dir() / f"job_{uuid.uuid4().hex[:10]}.pdf"
     target.write_bytes(entry["raw_bytes"])
     s = db.get_settings()
     ticket = db.next_ticket_no()
@@ -1142,7 +1198,7 @@ async def kiosk_cancel_my_job(job_id: str, request: Request):
     if job["status"] == "printing":
         raise HTTPException(status_code=400, detail="Cannot delete while actively printing.")
     p = Path(job["stored_path"])
-    allowed, deleted = _safe_delete_in_dir(p, UPLOADS_DIR)
+    allowed, deleted = _safe_delete_in_dir(p, _uploads_dir(), UPLOADS_DIR)
     if not allowed:
         raise HTTPException(
             status_code=403,
@@ -1235,7 +1291,7 @@ async def kiosk_exchange_upload(
             raise HTTPException(status_code=400, detail=res)
         clean_name = res
         ext = Path(clean_name).suffix.lower()
-        target = EXCHANGE_DIR / f"ex_{uuid.uuid4().hex[:12]}{ext}"
+        target = _exchange_dir() / f"ex_{uuid.uuid4().hex[:12]}{ext}"
         total = len(head)
         try:
             with open(target, "wb") as out:
@@ -1287,11 +1343,17 @@ async def kiosk_exchange_download(file_id: str, request: Request):
 
 @app.delete("/api/kiosk/exchange/{file_id}")
 async def kiosk_exchange_delete(file_id: str, request: Request):
+    """Tight Customer Rule: Customer may ONLY delete files THEY sent (to_cafe), NEVER files sent by the café (to_customer)!"""
     ctok = request.cookies.get(CUSTOMER_COOKIE)
     item = db.get_exchange_file(file_id)
     if not item or not ctok or item["customer_token"] != ctok:
         raise HTTPException(status_code=404, detail="File not found.")
-    allowed, _deleted = _safe_delete_in_dir(Path(item["stored_path"]), EXCHANGE_DIR)
+    if item["direction"] != "to_cafe":
+        raise HTTPException(
+            status_code=403,
+            detail="You can only delete files you sent. Files sent by the counter can only be managed by the café.",
+        )
+    allowed, _deleted = _safe_delete_in_dir(Path(item["stored_path"]), _exchange_dir(), EXCHANGE_DIR)
     if not allowed:
         raise HTTPException(
             status_code=403,
@@ -1331,7 +1393,7 @@ async def counter_exchange_send(
             raise HTTPException(status_code=400, detail=res)
         clean_name = res
         ext = Path(clean_name).suffix.lower()
-        target = EXCHANGE_DIR / f"to_cust_{uuid.uuid4().hex[:12]}{ext}"
+        target = _exchange_dir() / f"to_cust_{uuid.uuid4().hex[:12]}{ext}"
         total = len(head)
         try:
             with open(target, "wb") as out:
@@ -1385,7 +1447,7 @@ async def counter_exchange_delete(file_id: str, _sess: dict = Depends(require_co
     item = db.get_exchange_file(file_id)
     if not item:
         raise HTTPException(status_code=404, detail="File not found.")
-    allowed, _deleted = _safe_delete_in_dir(Path(item["stored_path"]), EXCHANGE_DIR)
+    allowed, _deleted = _safe_delete_in_dir(Path(item["stored_path"]), _exchange_dir(), EXCHANGE_DIR)
     if not allowed:
         raise HTTPException(
             status_code=403,
@@ -1406,7 +1468,7 @@ async def counter_exchange_to_print(file_id: str, sess: dict = Depends(require_c
     src = Path(item["stored_path"])
     if not src.is_file():
         raise HTTPException(status_code=404, detail="File missing.")
-    dst = UPLOADS_DIR / f"job_{uuid.uuid4().hex[:10]}{item['ext']}"
+    dst = _uploads_dir() / f"job_{uuid.uuid4().hex[:10]}{item['ext']}"
     dst.write_bytes(src.read_bytes())
     pdf_locked = False
     try:
@@ -1497,7 +1559,7 @@ def _execute_print_job_bg(job_id: str, printer_name: str, actor_role: str, actor
         )
         wiped = False
         if db.get_settings().get("auto_delete_after_print", True):
-            _allowed, wiped = _safe_delete_in_dir(file_path, UPLOADS_DIR)
+            _allowed, wiped = _safe_delete_in_dir(file_path, _uploads_dir(), UPLOADS_DIR)
         _clear_job_pdf_password(job_id)
         done = db.update_job(job_id, status="completed", status_message=msg, completed_at=time.time(), wiped=wiped)
         db.log_audit(actor_role, "print_completed", f"Ticket #{job['ticket_no']} printed on {printer_name}", actor_ip)
@@ -1619,7 +1681,7 @@ async def counter_reject(job_id: str, body: RejectBody, request: Request, sess: 
     job = db.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found.")
-    allowed, wiped = _safe_delete_in_dir(Path(job["stored_path"]), UPLOADS_DIR)
+    allowed, wiped = _safe_delete_in_dir(Path(job["stored_path"]), _uploads_dir(), UPLOADS_DIR)
     if not allowed:
         raise HTTPException(
             status_code=403,
@@ -1648,7 +1710,7 @@ async def counter_wipe_job(job_id: str, request: Request, sess: dict = Depends(r
     job = db.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found.")
-    allowed, wiped = _safe_delete_in_dir(Path(job["stored_path"]), UPLOADS_DIR)
+    allowed, wiped = _safe_delete_in_dir(Path(job["stored_path"]), _uploads_dir(), UPLOADS_DIR)
     if not allowed:
         raise HTTPException(
             status_code=403,
@@ -1726,11 +1788,90 @@ async def counter_cancel_spooler(body: CancelSpoolerBody, _sess: dict = Depends(
 
 @app.get("/api/counter/kiosk-info")
 async def counter_kiosk_info(_sess: dict = Depends(require_owner)):
+    s = db.get_settings()
+    tunnel_kiosk = f"{_active_tunnel_url.rstrip('/')}/k/{auth.get_kiosk_secret()}" if _active_tunnel_url else ""
     return {
         "kiosk_url": _kiosk_url(),
+        "tunnel_url": tunnel_kiosk,
+        "tunnel_live": bool(_active_tunnel_url),
         "staff_url": _staff_url(),
-        "shop_name": db.get_settings()["shop_name"],
+        "shop_name": s["shop_name"],
+        "org_id": s.get("org_id", ""),
+        "default_mode": s.get("default_mode", "5g_drop"),
     }
+
+
+@app.get("/api/counter/tunnel-qr")
+async def counter_tunnel_qr(_sess: dict = Depends(require_owner)):
+    url = f"{_active_tunnel_url.rstrip('/')}/k/{auth.get_kiosk_secret()}" if _active_tunnel_url else _kiosk_url()
+    png = _make_qr_png(url)
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+# ---------- Configurable Storage Folders & Plain-English Guide ----------
+@app.get("/api/counter/storage")
+async def counter_storage_get(_sess: dict = Depends(require_counter)):
+    s = db.get_settings()
+    return {
+        "org_id": s.get("org_id", ""),
+        "uploads_dir": str(_uploads_dir()),
+        "uploads_default": str(UPLOADS_DIR),
+        "uploads_custom": str(s.get("uploads_dir") or ""),
+        "exchange_dir": str(_exchange_dir()),
+        "exchange_default": str(EXCHANGE_DIR),
+        "exchange_custom": str(s.get("exchange_dir") or ""),
+        "dropzone_dir": str(_dropzone_dir()),
+        "dropzone_default": str(DROPZONE_DIR),
+        "dropzone_custom": str(s.get("dropzone_dir") or ""),
+        "temp_dir": str(TEMP_DIR),
+        "db_path": str(DATA_DIR / "cafe.db"),
+    }
+
+
+@app.put("/api/counter/storage")
+async def counter_storage_update(body: StorageUpdateBody, request: Request, sess: dict = Depends(require_counter)):
+    updates: dict[str, str] = {}
+    for key, val in (
+        ("uploads_dir", body.uploads_dir.strip()),
+        ("exchange_dir", body.exchange_dir.strip()),
+        ("dropzone_dir", body.dropzone_dir.strip()),
+    ):
+        if not val:
+            updates[key] = ""
+            continue
+        p = Path(val).expanduser()
+        if not p.is_absolute():
+            raise HTTPException(status_code=400, detail=f"Please enter a full folder path for {key} (e.g. D:\\CafeFiles\\Uploads).")
+        try:
+            p.mkdir(parents=True, exist_ok=True)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Cannot create folder '{val}': {e}")
+        updates[key] = str(p)
+    db.update_settings(updates)
+    db.log_audit(_actor_label(sess), "storage_paths_updated", f"Updated save folders: {updates}", request.client.host if request.client else "")
+    return await counter_storage_get(sess)
+
+
+@app.post("/api/counter/storage/open")
+async def counter_storage_open(body: StorageOpenBody, _sess: dict = Depends(require_counter)):
+    import os
+    mapping = {
+        "uploads": _uploads_dir(),
+        "exchange": _exchange_dir(),
+        "dropzone": _dropzone_dir(),
+        "temp": TEMP_DIR,
+        "data": DATA_DIR,
+    }
+    target = mapping.get(body.folder)
+    if target is None:
+        raise HTTPException(status_code=400, detail="Unknown folder.")
+    target.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        try:
+            os.startfile(str(target))  # type: ignore[attr-defined]
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Could not open Explorer: {e}")
+    return {"ok": True, "path": str(target)}
 
 
 @app.get("/api/counter/staff-qr")
@@ -1898,13 +2039,13 @@ async def admin_wipe_expired(request: Request, sess: dict = Depends(require_owne
     expired = db.list_unwiped_expired(0.0)
     count = 0
     for job in expired:
-        allowed, deleted = _safe_delete_in_dir(Path(job["stored_path"]), UPLOADS_DIR)
+        allowed, deleted = _safe_delete_in_dir(Path(job["stored_path"]), _uploads_dir(), UPLOADS_DIR)
         if allowed and deleted:
             _clear_job_pdf_password(job["id"])
             db.update_job(job["id"], wiped=True)
             count += 1
     for ex in db.list_expired_exchange(0.0):
-        allowed, deleted = _safe_delete_in_dir(Path(ex["stored_path"]), EXCHANGE_DIR)
+        allowed, deleted = _safe_delete_in_dir(Path(ex["stored_path"]), _exchange_dir(), EXCHANGE_DIR)
         if allowed and deleted:
             db.mark_exchange_wiped(ex["id"])
             count += 1
@@ -2095,8 +2236,9 @@ async def owner_peers(_sess: dict = Depends(require_counter)):
 
 
 def _owner_dropzone_list() -> list[dict[str, Any]]:
+    dz = _dropzone_dir()
     items = []
-    for p in DROPZONE_DIR.iterdir():
+    for p in dz.iterdir():
         if p.is_file() and not p.name.startswith("."):
             st = p.stat()
             items.append({"name": p.name, "size": st.st_size, "modified": st.st_mtime})
@@ -2106,11 +2248,12 @@ def _owner_dropzone_list() -> list[dict[str, Any]]:
 
 @app.get("/api/owner/dropzone")
 async def owner_dropzone_get(_sess: dict = Depends(require_counter)):
-    return {"files": _owner_dropzone_list()}
+    return {"files": _owner_dropzone_list(), "folder": str(_dropzone_dir())}
 
 
 @app.post("/api/owner/dropzone/upload")
 async def owner_dropzone_upload(files: list[UploadFile] = File(...), _sess: dict = Depends(require_counter)):
+    dz = _dropzone_dir()
     uploaded = []
     errors = []
     for f in files:
@@ -2119,12 +2262,12 @@ async def owner_dropzone_upload(files: list[UploadFile] = File(...), _sess: dict
         if not ok:
             errors.append(f"{f.filename}: {res}")
             continue
-        target = DROPZONE_DIR / res
+        target = dz / res
         if target.exists():
             stem, suf = Path(res).stem, Path(res).suffix
             i = 1
             while target.exists():
-                target = DROPZONE_DIR / f"{stem} ({i}){suf}"
+                target = dz / f"{stem} ({i}){suf}"
                 i += 1
         with open(target, "wb") as out:
             out.write(head)
@@ -2139,18 +2282,20 @@ async def owner_dropzone_upload(files: list[UploadFile] = File(...), _sess: dict
 
 @app.get("/api/owner/dropzone/download/{filename}")
 async def owner_dropzone_download(filename: str, _sess: dict = Depends(require_counter)):
+    dz = _dropzone_dir()
     safe = sanitize_filename(filename)
-    path = (DROPZONE_DIR / safe).resolve()
-    if not path.is_file() or DROPZONE_DIR.resolve() not in path.parents:
+    path = (dz / safe).resolve()
+    if not path.is_file() or dz.resolve() not in path.parents:
         raise HTTPException(status_code=404, detail="File not found.")
     return FileResponse(path, filename=path.name)
 
 
 @app.delete("/api/owner/dropzone/{filename}")
 async def owner_dropzone_delete(filename: str, _sess: dict = Depends(require_counter)):
+    dz = _dropzone_dir()
     safe = sanitize_filename(filename)
-    path = (DROPZONE_DIR / safe).resolve()
-    if not path.is_file() or DROPZONE_DIR.resolve() not in path.parents:
+    path = (dz / safe).resolve()
+    if not path.is_file() or dz.resolve() not in path.parents:
         raise HTTPException(status_code=404, detail="File not found.")
     secure_delete(path)
     return {"ok": True, "files": _owner_dropzone_list()}
@@ -2482,6 +2627,7 @@ kiosk_app.add_api_route("/kiosk", serve_kiosk, methods=["GET"], include_in_schem
 kiosk_app.add_api_route("/manifest.webmanifest", kiosk_manifest, methods=["GET"], include_in_schema=False)
 kiosk_app.add_api_route("/sw.js", kiosk_service_worker, methods=["GET"], include_in_schema=False)
 kiosk_app.add_api_route("/api/kiosk/info", kiosk_info, methods=["GET"])
+kiosk_app.add_api_route("/api/kiosk/name", kiosk_set_name, methods=["POST"])
 kiosk_app.add_api_route("/api/kiosk/quote", kiosk_quote, methods=["POST"])
 kiosk_app.add_api_route("/api/kiosk/upload", kiosk_upload, methods=["POST"])
 kiosk_app.add_api_route("/api/kiosk/unlock", kiosk_unlock_pdf, methods=["POST"])
@@ -2600,6 +2746,16 @@ class EmbeddedCafeController:
 
     def kiosk_secret(self) -> str:
         return auth.get_kiosk_secret()
+
+    def set_tunnel_url(self, tunnel_base: str) -> None:
+        global _active_tunnel_url
+        _active_tunnel_url = (tunnel_base or "").strip()
+
+    def get_org_id(self) -> str:
+        return db.get_org_id()
+
+    def exchange_count(self) -> int:
+        return len(db.list_exchange_all(200))
 
     def kiosk_url(self) -> str:
         return _kiosk_url()

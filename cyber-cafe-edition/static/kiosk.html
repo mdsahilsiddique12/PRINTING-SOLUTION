@@ -20,6 +20,7 @@
       <div class="kbrand">
         <span class="kbrand-main">LANPulse <span class="kbrand-sep">//</span> PRINT DROP</span>
         <span class="kbrand-shop" id="shopName">LANPulse Print Cafe</span>
+        <button type="button" id="kNameChip" class="kname-chip" title="Tap to change your reference name">👤 Set your name</button>
       </div>
       <span class="kpill" id="wsPill"><span class="kdot"></span> ENCRYPTED · AUTO-SHRED</span>
     </header>
@@ -233,6 +234,23 @@
 
       <div class="kdock-foot">ZERO STORAGE · SHREDDED INSTANTLY AFTER PRINT · NO DISK TRACE</div>
     </footer>
+  </div>
+
+  <!-- Customer Reference Name Modal -->
+  <div id="kNameModal" class="kmodal hidden" role="dialog" aria-modal="true" aria-labelledby="kNameTitle">
+    <div class="kmodal-card">
+      <div class="kbadge-mint">QUICK CHECK-IN</div>
+      <h2 id="kNameTitle">What's your name?</h2>
+      <p class="kstamp-tip" style="text-align:left;font-size:0.8rem;line-height:1.45;margin:4px 0 12px">
+        We ask for your name only as a <strong>reference at the counter</strong> — so staff can call out your print ticket and send the right files back to your phone instead of showing &ldquo;Walk-in Guest&rdquo;. It is never shared publicly and clears automatically.
+      </p>
+      <label for="kNameInput" class="kmodal-label">Your Name (e.g. Rahul, Priya)</label>
+      <input id="kNameInput" class="kinput" maxlength="40" autocomplete="given-name" placeholder="Enter your first name" />
+      <div id="kNameErr" class="kmsg err hidden" style="margin-top:8px"></div>
+      <button type="button" id="kNameSaveBtn" class="ksend-black" style="margin-top:12px;min-height:46px">
+        <span>CONTINUE TO PRINT</span><span aria-hidden="true">→</span>
+      </button>
+    </div>
   </div>
 
   <!-- Protected PDF In-Memory Unlock Modal -->

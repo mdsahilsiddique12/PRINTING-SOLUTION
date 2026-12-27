@@ -217,14 +217,16 @@ class CafeDesktopWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("LANPulse Cyber Café — Counter Launcher")
-        self.resize(780, 650)
-        self.setMinimumSize(700, 580)
+        self.setWindowTitle("LANPulse Cyber Café — Counter Control Studio")
+        self.resize(860, 680)
+        self.setMinimumSize(760, 600)
         self.setStyleSheet(STYLESHEET)
 
-        self.qr_mode = "customer"  # customer | staff
-        self.conn_mode = "wifi"    # wifi (Fast LAN/Hotspot) | 5g_drop (Cloudflare Quick Tunnel)
+        # Dual-Mode! Both 5G Drop (Cloudflare HTTPS — DEFAULT!) and Café Wi-Fi LAN run simultaneously.
+        # qr_view controls ONLY which QR is displayed on screen without disconnecting either mode.
+        self.qr_view = "5g_drop"   # 5g_drop | wifi | staff
         self.tunnel = tunnel_manager.QuickTunnelManager(Path(__file__).resolve().parent, local_kiosk_port=8445)
+        self.tunnel_state = "stopped"
         self.tunnel_msg = ""
         self.controller = cafe_server.EmbeddedCafeController(
             callbacks={
@@ -272,11 +274,38 @@ class CafeDesktopWindow(QMainWindow):
         self.status_pill.setObjectName("pillOff")
         head.addWidget(self.status_pill)
 
+        self.org_pill = QLabel(f"ORG: {self.controller.get_org_id()}")
+        self.org_pill.setFont(QFont("Consolas", 10, QFont.Bold))
+        self.org_pill.setStyleSheet("color: #0f172a; background: rgba(255,255,255,0.85); border: 1px solid #cbd5e1; border-radius: 10px; padding: 5px 10px;")
+        self.org_pill.setToolTip("Permanent Organisation ID — used to bind future Staff EXE clients securely to this café.")
+        head.addWidget(self.org_pill)
+
         fw_btn = QPushButton("⚙ Firewall Setup")
         fw_btn.setObjectName("setupBtn")
         fw_btn.clicked.connect(self._run_fw)
         head.addWidget(fw_btn)
         outer.addLayout(head)
+
+        # ---- Dual-Mode Live Status Strip ----
+        mstrip = QFrame()
+        mstrip.setObjectName("card")
+        ml = QHBoxLayout(mstrip)
+        ml.setContentsMargins(14, 9, 14, 9)
+        ml.setSpacing(10)
+        self.pill_5g = QLabel("⚡ 5G Drop (Default): Stopped")
+        self.pill_5g.setObjectName("pillOff")
+        self.pill_wifi = QLabel("📶 Café Wi-Fi LAN: Stopped")
+        self.pill_wifi.setObjectName("pillOff")
+        self.pill_staff = QLabel("👥 Staff Portal: /staff")
+        self.pill_staff.setStyleSheet("color:#334155;font-weight:700;font-size:12px;background:#e6ebf2;border-radius:10px;padding:4px 10px;")
+        ml.addWidget(self.pill_5g)
+        ml.addWidget(self.pill_wifi)
+        ml.addWidget(self.pill_staff)
+        ml.addStretch()
+        b_hs = QPushButton("📡 Hotspot Settings")
+        b_hs.clicked.connect(tunnel_manager.open_windows_hotspot_settings)
+        ml.addWidget(b_hs)
+        outer.addWidget(mstrip)
 
         # ---- Main Control Bar ----
         ctrl = QFrame()
@@ -346,32 +375,21 @@ class CafeDesktopWindow(QMainWindow):
         info = QVBoxLayout()
         info.setSpacing(9)
         info.addStretch()
+        # Clean 3-Way QR Preview Switcher (BOTH 5G Drop & Café Wi-Fi stay LIVE simultaneously!)
         it_row = QHBoxLayout()
-        self.btn_qr_cust = QPushButton("📱 Customer QR")
-        self.btn_qr_cust.setObjectName("hotBtn")
-        self.btn_qr_cust.clicked.connect(lambda: self._switch_qr_mode("customer"))
+        self.btn_mode_5g = QPushButton("⚡ 5G Drop QR (Default)")
+        self.btn_mode_5g.setObjectName("hotBtn")
+        self.btn_mode_5g.setToolTip("Valid green-lock Cloudflare HTTPS QR · No café Wi-Fi needed · Native WhatsApp Share Sheet install!")
+        self.btn_mode_5g.clicked.connect(lambda: self._switch_qr_view("5g_drop"))
+        self.btn_mode_wifi = QPushButton("📶 Café Wi-Fi QR (Large Files)")
+        self.btn_mode_wifi.setToolTip("Runs AT THE SAME TIME as 5G Drop! Fastest local LAN speed for 100 MB+ files.")
+        self.btn_mode_wifi.clicked.connect(lambda: self._switch_qr_view("wifi"))
         self.btn_qr_staff = QPushButton("👥 Staff Login QR")
-        self.btn_qr_staff.clicked.connect(lambda: self._switch_qr_mode("staff"))
-        it_row.addWidget(self.btn_qr_cust)
-        it_row.addWidget(self.btn_qr_staff)
+        self.btn_qr_staff.clicked.connect(lambda: self._switch_qr_view("staff"))
+        it_row.addWidget(self.btn_mode_5g, 2)
+        it_row.addWidget(self.btn_mode_wifi, 2)
+        it_row.addWidget(self.btn_qr_staff, 1)
         info.addLayout(it_row)
-
-        # Clean 2-Mode Customer Connection Switch (Fast Wi-Fi LAN vs Instant 5G Drop!)
-        mode_row = QHBoxLayout()
-        self.btn_mode_5g = QPushButton("⚡ 5G Drop (Cloudflare HTTPS)")
-        self.btn_mode_5g.setToolTip("No café Wi-Fi needed! Valid HTTPS QR enables native WhatsApp Share Sheet install.")
-        self.btn_mode_5g.clicked.connect(lambda: self._switch_conn_mode("5g_drop"))
-        self.btn_mode_wifi = QPushButton("📶 Café Wi-Fi (Large Files)")
-        self.btn_mode_wifi.setObjectName("hotBtn")
-        self.btn_mode_wifi.setToolTip("Fastest local Wi-Fi / Hotspot speed for 100 MB+ files & zero internet use.")
-        self.btn_mode_wifi.clicked.connect(lambda: self._switch_conn_mode("wifi"))
-        self.btn_hotspot = QPushButton("Hotspot")
-        self.btn_hotspot.setToolTip("Open Windows Mobile Hotspot settings (protected by Firewall Setup)")
-        self.btn_hotspot.clicked.connect(tunnel_manager.open_windows_hotspot_settings)
-        mode_row.addWidget(self.btn_mode_5g, 2)
-        mode_row.addWidget(self.btn_mode_wifi, 2)
-        mode_row.addWidget(self.btn_hotspot)
-        info.addLayout(mode_row)
 
         self.qr_title_lbl = QLabel("Customer Counter QR Code")
         self.qr_title_lbl.setFont(QFont("Segoe UI", 14, QFont.Bold))
@@ -438,6 +456,15 @@ class CafeDesktopWindow(QMainWindow):
         self.pending_lbl = QLabel("0")
         self.pending_lbl.setObjectName("pendingBig")
         bl.addWidget(self.pending_lbl)
+
+        sep_lbl = QLabel("  |  Dropzone:")
+        sep_lbl.setObjectName("muted")
+        bl.addWidget(sep_lbl)
+
+        self.ex_lbl = QLabel("0")
+        self.ex_lbl.setFont(QFont("Consolas", 20, QFont.Bold))
+        self.ex_lbl.setStyleSheet("color:#2563eb;")
+        bl.addWidget(self.ex_lbl)
         outer.addWidget(bot)
 
     def _open_first_time_setup(self) -> None:
@@ -460,6 +487,8 @@ class CafeDesktopWindow(QMainWindow):
     def toggle_server(self) -> None:
         if self.controller.running:
             self.tunnel.stop()
+            self.controller.set_tunnel_url("")
+            self.tunnel_state = "stopped"
             self.controller.stop()
             self._set_ui_running(False)
             self.refresh_state()
@@ -471,36 +500,41 @@ class CafeDesktopWindow(QMainWindow):
             QMessageBox.warning(self, "Could Not Start Server", info)
             return
         self._set_ui_running(True)
-        if self.conn_mode == "5g_drop":
-            self._start_5g_tunnel()
+        # Cloudflare 5G Drop is the DEFAULT mode and auto-starts alongside Café Wi-Fi LAN!
+        self._start_5g_tunnel()
         self.refresh_state()
 
     def _on_tunnel_status(self, st: str, msg: str) -> None:
+        self.tunnel_state = st
         self.tunnel_msg = msg
+        if st == "live":
+            self.controller.set_tunnel_url(msg)
+        elif st in {"stopped", "error"}:
+            self.controller.set_tunnel_url("")
         if st == "error":
             QMessageBox.warning(self, "5G Drop Tunnel", msg)
         self.refresh_state()
 
     def _start_5g_tunnel(self) -> None:
+        self.tunnel_state = "starting"
         self.tunnel_msg = "Starting encrypted 5G Drop HTTPS tunnel..."
         self.tunnel.start(
-            on_url=lambda _u: self.sig_refresh.emit(),
+            on_url=lambda u: (self.controller.set_tunnel_url(u), self.sig_refresh.emit()),
             on_status=lambda st, m: self.sig_tunnel_status.emit(st, m),
             auto_download=True,
         )
 
-    def _switch_conn_mode(self, mode: str) -> None:
-        self.conn_mode = mode
-        self.btn_mode_5g.setObjectName("hotBtn" if mode == "5g_drop" else "")
-        self.btn_mode_wifi.setObjectName("hotBtn" if mode == "wifi" else "")
-        for b in (self.btn_mode_5g, self.btn_mode_wifi):
+    def _switch_qr_view(self, view: str) -> None:
+        # Switches ONLY the displayed QR preview — BOTH 5G Drop & Café Wi-Fi stay LIVE simultaneously!
+        self.qr_view = view
+        self.btn_mode_5g.setObjectName("hotBtn" if view == "5g_drop" else "")
+        self.btn_mode_wifi.setObjectName("hotBtn" if view == "wifi" else "")
+        self.btn_qr_staff.setObjectName("hotBtn" if view == "staff" else "")
+        for b in (self.btn_mode_5g, self.btn_mode_wifi, self.btn_qr_staff):
             b.style().unpolish(b)
             b.style().polish(b)
-        if mode == "5g_drop" and self.controller.running:
+        if view == "5g_drop" and self.controller.running and not self.tunnel.is_running():
             self._start_5g_tunnel()
-        elif mode == "wifi":
-            self.tunnel.stop()
-            self.tunnel_msg = ""
         self.refresh_state()
 
     def _set_ui_running(self, running: bool) -> None:
@@ -531,53 +565,66 @@ class CafeDesktopWindow(QMainWindow):
             self.controller.rotate_kiosk_qr()
             self.refresh_state()
 
-    def _switch_qr_mode(self, mode: str) -> None:
-        self.qr_mode = mode
-        self.btn_qr_cust.setObjectName("hotBtn" if mode == "customer" else "")
-        self.btn_qr_staff.setObjectName("hotBtn" if mode == "staff" else "")
-        for b in (self.btn_qr_cust, self.btn_qr_staff):
-            b.style().unpolish(b)
-            b.style().polish(b)
-        self.refresh_state()
-
     def _active_customer_url(self) -> str:
-        if self.conn_mode == "5g_drop" and self.tunnel.public_url:
+        if self.qr_view == "5g_drop" and self.tunnel.public_url:
             return self.controller.kiosk_tunnel_url(self.tunnel.public_url)
         return self.controller.kiosk_url()
 
     def _copy_active_url(self) -> None:
         if not self.controller.running:
             return
-        url = self.controller.staff_url() if self.qr_mode == "staff" else self._active_customer_url()
+        url = self.controller.staff_url() if self.qr_view == "staff" else self._active_customer_url()
         QApplication.clipboard().setText(url)
 
     def refresh_state(self) -> None:
         self.pending_lbl.setText(str(self.controller.pending_count()))
+        if hasattr(self, "ex_lbl"):
+            self.ex_lbl.setText(str(self.controller.exchange_count()))
         if not self.controller.running:
             self._set_ui_running(False)
+            self.pill_5g.setText("⚡ 5G Drop (Default): Stopped")
+            self.pill_5g.setObjectName("pillOff")
+            self.pill_wifi.setText("📶 Café Wi-Fi LAN: Stopped")
+            self.pill_wifi.setObjectName("pillOff")
+            for p in (self.pill_5g, self.pill_wifi):
+                p.style().unpolish(p); p.style().polish(p)
             self.stack.setCurrentIndex(0)
             return
         self._set_ui_running(True)
         self.stack.setCurrentIndex(1)
-        if self.qr_mode == "staff":
+        self.pill_wifi.setText("📶 Café Wi-Fi LAN: LIVE (:8444)")
+        self.pill_wifi.setObjectName("pillOn")
+        if self.tunnel.public_url:
+            self.pill_5g.setText("⚡ 5G Drop (Default): LIVE HTTPS")
+            self.pill_5g.setObjectName("pillOn")
+        elif self.tunnel_state in {"starting", "downloading"}:
+            self.pill_5g.setText("⚡ 5G Drop: Starting...")
+            self.pill_5g.setObjectName("pillOff")
+        else:
+            self.pill_5g.setText("⚡ 5G Drop: Standby")
+            self.pill_5g.setObjectName("pillOff")
+        for p in (self.pill_5g, self.pill_wifi):
+            p.style().unpolish(p); p.style().polish(p)
+
+        if self.qr_view == "staff":
             target_url = self.controller.staff_url()
-            self.qr_title_lbl.setText("Staff Quick-Connect QR Code")
-            self.qr_hint_lbl.setText("Staff scan this once to open the counter login directly (no typing long URLs!). Enter the Staff PIN to approve & print orders.")
-        elif self.conn_mode == "5g_drop":
+            self.qr_title_lbl.setText("👥 Staff Quick-Connect QR (Both Modes Active)")
+            self.qr_hint_lbl.setText("Staff scan once to open the counter login directly. Both 5G Drop and Café Wi-Fi keep running in the background.")
+        elif self.qr_view == "5g_drop":
             if self.tunnel.public_url:
                 target_url = self._active_customer_url()
-                self.qr_title_lbl.setText("⚡ 5G Drop QR (Valid HTTPS · No Wi-Fi Needed)")
-                self.qr_hint_lbl.setText("Customers scan on their own 4G/5G — zero Wi-Fi sharing, zero HTTPS warning, and native WhatsApp Share Sheet install works! Isolated to kiosk port :8445 only.")
+                self.qr_title_lbl.setText("⚡ 5G Drop QR — LIVE (Default Mode)")
+                self.qr_hint_lbl.setText("Active Mode: Cloudflare HTTPS (:8445 kiosk-only). Zero Wi-Fi sharing, green-lock HTTPS, WhatsApp Share Sheet ready! Café Wi-Fi QR also works in parallel.")
             else:
                 target_url = self.controller.kiosk_url()
-                self.qr_title_lbl.setText("⚡ Starting 5G Drop Tunnel...")
-                self.qr_hint_lbl.setText(self.tunnel_msg or "Connecting Cloudflare Quick Tunnel (no account required). Showing local Wi-Fi QR in the meantime.")
+                self.qr_title_lbl.setText("⚡ Starting 5G Drop Tunnel (Showing Wi-Fi QR)")
+                self.qr_hint_lbl.setText(self.tunnel_msg or "Connecting Cloudflare Quick Tunnel (zero account required). Customers can already use Café Wi-Fi QR meanwhile.")
         else:
             target_url = self.controller.kiosk_url()
-            self.qr_title_lbl.setText("📶 Café Wi-Fi Counter QR (Fastest for Large Files)")
-            self.qr_hint_lbl.setText("Best for 100 MB+ scans & full LAN speed. Run 'Firewall Setup' once to isolate Windows Hotspot guests from your main café router.")
+            self.qr_title_lbl.setText("📶 Café Wi-Fi QR — LIVE (Large Files Mode)")
+            self.qr_hint_lbl.setText("Active Mode: Direct Local LAN (:8444). Best for 100 MB+ files! 5G Drop continues running simultaneously in the background.")
         self.kiosk_url_lbl.setText(target_url)
-        self.admin_url_lbl.setText(f"Staff PC Link: {self.controller.staff_url()}  (short: /s)")
+        self.admin_url_lbl.setText(f"Staff PC Link: {self.controller.staff_url()}  (short: /s)  |  ORG: {self.controller.get_org_id()}")
         try:
             qr = self.controller.qr_png_pil(target_url)
             pix = pil_to_pixmap(qr).scaled(226, 226, Qt.KeepAspectRatio, Qt.SmoothTransformation)
@@ -587,6 +634,7 @@ class CafeDesktopWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         self.tunnel.stop()
+        self.controller.set_tunnel_url("")
         if self.controller.running:
             self.controller.stop()
         event.accept()

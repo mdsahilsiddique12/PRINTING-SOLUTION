@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import secrets
 import sqlite3
 import threading
 import time
@@ -16,6 +17,7 @@ from typing import Any
 
 
 DEFAULT_SETTINGS: dict[str, Any] = {
+    "org_id": "",
     "shop_name": "LANPulse Print & Cyber Cafe",
     "wifi_name": "",
     "currency": "₹",
@@ -38,6 +40,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "default_printer_prompt_dismissed": False,
     "max_upload_mb": 50,
     "kiosk_enabled": True,
+    "default_mode": "5g_drop",
+    "uploads_dir": "",
+    "exchange_dir": "",
+    "dropzone_dir": "",
     "receipt_footer": "Thank you for printing with us!",
 }
 
@@ -183,7 +189,26 @@ class CafeDatabase:
                     "INSERT OR IGNORE INTO settings(key, value) VALUES(?, ?)",
                     (k, json.dumps(v)),
                 )
+            # Generate a permanent unique Organisation ID once (for future Staff EXE binding!)
+            row = conn.execute("SELECT value FROM settings WHERE key = 'org_id'").fetchone()
+            existing_org = ""
+            if row:
+                try:
+                    existing_org = str(json.loads(row["value"]) or "").strip()
+                except Exception:
+                    existing_org = str(row["value"] or "").strip()
+            if not existing_org:
+                tok = secrets.token_hex(4).upper()
+                new_org = f"LP-{tok[:4]}-{tok[4:]}"
+                conn.execute(
+                    "INSERT INTO settings(key, value) VALUES('org_id', ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (json.dumps(new_org),),
+                )
             conn.commit()
+
+    def get_org_id(self) -> str:
+        return str(self.get_settings().get("org_id") or "")
 
     # ---------- Settings ----------
     def get_settings(self) -> dict[str, Any]:
@@ -198,7 +223,7 @@ class CafeDatabase:
             return out
 
     def update_settings(self, updates: dict[str, Any]) -> dict[str, Any]:
-        allowed = set(DEFAULT_SETTINGS.keys())
+        allowed = set(DEFAULT_SETTINGS.keys()) - {"org_id"}  # Organisation ID is immutable!
         with self._lock, self._conn() as conn:
             for k, v in updates.items():
                 if k not in allowed:
@@ -209,6 +234,10 @@ class CafeDatabase:
                     v = max(5, min(250, int(v)))
                 elif k in {"auto_delete_after_print", "smart_routing_enabled", "kiosk_enabled", "use_default_printers", "default_printer_prompt_dismissed"}:
                     v = bool(v)
+                elif k in {"uploads_dir", "exchange_dir", "dropzone_dir"}:
+                    v = str(v).strip()[:260]
+                elif k == "default_mode":
+                    v = "wifi" if str(v).strip() == "wifi" else "5g_drop"
                 else:
                     v = str(v).strip()[:120]
                 conn.execute(
@@ -591,9 +620,11 @@ class CafeDatabase:
         if not customer_token or len(customer_token) < 8:
             return
         name = (customer_name or "").strip()[:48]
+        if name.lower() == "walk-in guest":
+            name = ""
         now = time.time()
         with self._lock, self._conn() as conn:
-            if name and name != "Walk-in Guest":
+            if name:
                 conn.execute(
                     """
                     INSERT INTO customer_sessions(customer_token, customer_name, last_seen)
@@ -608,7 +639,7 @@ class CafeDatabase:
                 conn.execute(
                     """
                     INSERT INTO customer_sessions(customer_token, customer_name, last_seen)
-                    VALUES(?, 'Walk-in Guest', ?)
+                    VALUES(?, '', ?)
                     ON CONFLICT(customer_token) DO UPDATE SET
                         last_seen=excluded.last_seen
                     """,
