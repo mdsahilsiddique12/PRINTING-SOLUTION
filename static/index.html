@@ -803,6 +803,34 @@
     </button>
   </nav>
 
+  <!-- Protected PDF Password Modal (In-RAM Unlock — e-Aadhaar / e-PAN / Bank Statements) -->
+  <div id="pdfUnlockModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>🔒 Protected PDF Detected</h3>
+      <p id="pdfUnlockFile" style="margin-bottom:10px">Enter the password to unlock strictly in RAM on your PC.</p>
+      <div class="form-group">
+        <div class="row-wrap" style="gap:6px">
+          <input id="pdfPassInput" class="input" type="password" style="flex:1" placeholder="Enter PDF password..." autocomplete="off" />
+          <button id="pdfPassToggle" type="button" class="btn btn-sm">Show</button>
+        </div>
+      </div>
+      <div id="pdfUnlockErr" class="pin-error" style="text-align:left;min-height:18px;margin-bottom:8px"></div>
+      <details style="margin-bottom:14px;font-size:0.8rem;color:var(--text-dim);line-height:1.5">
+        <summary style="cursor:pointer;font-weight:700;color:var(--cyan-bright);margin-bottom:6px">Common Indian PDF Password Formats</summary>
+        <div>• <strong>e-Aadhaar:</strong> First 4 letters of name in CAPS + Birth Year (e.g. <code>SAHI2004</code>)</div>
+        <div>• <strong>e-PAN:</strong> Date of Birth as <code>DDMMYYYY</code> (e.g. <code>15081998</code>)</div>
+        <div>• <strong>Bank Statement:</strong> Usually Customer ID or Name + DOB</div>
+      </details>
+      <div class="list-meta" style="margin-bottom:14px;color:#34d399">
+        🛡 Unlocked strictly in RAM on host PC · Password is never saved or logged.
+      </div>
+      <div class="modal-actions">
+        <button id="pdfUnlockCancelBtn" type="button" class="btn">Cancel</button>
+        <button id="pdfUnlockSubmitBtn" type="button" class="btn btn-primary">Unlock &amp; Preview</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Confirmation Modal -->
   <div id="confirmModal" class="modal-backdrop hidden">
     <div class="modal-card">

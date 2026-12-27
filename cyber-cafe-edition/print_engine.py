@@ -203,10 +203,28 @@ def cancel_spooler_job(printer_name: str, job_id: int) -> tuple[bool, str]:
                 pass
 
 
-def get_document_pages(path: Path) -> int:
+def inspect_pdf_bytes(raw_bytes: bytes, pdf_password: str | None = None) -> dict[str, Any]:
+    """Inspect PDF bytes in RAM. Returns page count and whether a user open password is required."""
+    if fitz is None:
+        raise RuntimeError("PyMuPDF is required to inspect PDFs.")
+    with fitz.open(stream=raw_bytes, filetype="pdf") as doc:
+        if doc.needs_pass:
+            if not pdf_password:
+                return {"pages": 0, "password_required": True}
+            if not doc.authenticate(pdf_password):
+                raise ValueError("Incorrect PDF password.")
+        return {"pages": max(1, len(doc)), "password_required": False}
+
+
+def get_document_pages(path: Path, pdf_password: str | None = None) -> int:
     ext = path.suffix.lower()
     if ext == ".pdf" and fitz is not None:
         with fitz.open(str(path)) as doc:
+            if doc.needs_pass:
+                if not pdf_password:
+                    raise PermissionError("PDF is password-protected.")
+                if not doc.authenticate(pdf_password):
+                    raise ValueError("Incorrect PDF password.")
             return max(1, len(doc))
     if ext in IMAGE_EXTENSIONS:
         return 1
@@ -246,11 +264,19 @@ def _fallback_preview(path: Path, subtitle: str = "Ready to print") -> bytes:
     return buf.getvalue()
 
 
-def render_preview_png(path: Path, page_index: int = 0, max_width: int = 480) -> bytes:
+def render_preview_png(
+    path: Path,
+    page_index: int = 0,
+    max_width: int = 480,
+    pdf_password: str | None = None,
+) -> bytes:
     ext = path.suffix.lower()
     try:
         if ext == ".pdf" and fitz is not None:
             with fitz.open(str(path)) as doc:
+                if doc.needs_pass:
+                    if not pdf_password or not doc.authenticate(pdf_password):
+                        return _fallback_preview(path, "Password Protected PDF")
                 if len(doc) == 0:
                     return _fallback_preview(path, "Empty PDF")
                 page = doc[max(0, min(len(doc) - 1, page_index))]
@@ -380,6 +406,7 @@ def print_job_silent(
     duplex: bool = False,
     nup: int = 1,
     temp_dir: Path | None = None,
+    pdf_password: str | None = None,
 ) -> tuple[int, bool]:
     """Execute silent print on Windows GDI with real N-Up imposition. Returns (sheets_printed, is_virtual)."""
     if not HAS_WIN32:
@@ -398,6 +425,11 @@ def print_job_silent(
             if fitz is None:
                 raise RuntimeError("PyMuPDF is required for PDF printing.")
             with fitz.open(str(work_path)) as doc:
+                if doc.needs_pass:
+                    if not pdf_password:
+                        raise PermissionError("PDF password missing in RAM (ask customer to re-upload).")
+                    if not doc.authenticate(pdf_password):
+                        raise PermissionError("PDF password invalid or expired.")
                 indices = parse_page_range(page_range, len(doc))
                 mat = fitz.Matrix(200.0 / 72.0, 200.0 / 72.0)
                 for idx in indices:
@@ -468,6 +500,7 @@ def print_job_silent(
                 pass
         return len(sheets), is_virtual
     finally:
+        pdf_password = None
         if temp_converted and temp_converted.exists():
             try:
                 temp_converted.unlink(missing_ok=True)

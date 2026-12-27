@@ -119,6 +119,38 @@
     <span>Your files stay on this shop's local Wi-Fi and are automatically shredded after retention.</span>
   </footer>
 
+  <!-- Protected PDF In-Memory Unlock Modal -->
+  <div id="kPdfModal" class="kmodal hidden" role="dialog" aria-modal="true" aria-labelledby="kPdfTitle">
+    <div class="kmodal-card">
+      <div class="ktag" id="kPdfStep">PROTECTED PDF DETECTED</div>
+      <h2 id="kPdfTitle">Unlock on your phone</h2>
+      <p class="kmodal-file" id="kPdfFile">document.pdf</p>
+
+      <label for="kPdfPass" class="kmodal-label">PDF Password</label>
+      <div class="kpass-wrap">
+        <input id="kPdfPass" type="password" class="kinput" autocomplete="off" spellcheck="false" placeholder="Enter password to unlock in RAM" />
+        <button type="button" id="kPdfToggle" class="kpass-toggle" aria-label="Show password">Show</button>
+      </div>
+      <div id="kPdfErr" class="kmsg err hidden"></div>
+
+      <details class="khints">
+        <summary>Need a hint? (e-Aadhaar / e-PAN / Bank)</summary>
+        <ul>
+          <li><strong>e-Aadhaar:</strong> First 4 letters of name in CAPS + Birth Year (e.g. <code>SAHI2004</code>)</li>
+          <li><strong>e-PAN:</strong> Date of Birth as <code>DDMMYYYY</code> (e.g. <code>15081998</code>)</li>
+          <li><strong>Bank Statement:</strong> Usually Customer ID or Name + DOB</li>
+        </ul>
+      </details>
+
+      <div class="kpriv-badge">🔒 Unlocked in RAM on shop PC · Password is never saved, shown to staff, or logged.</div>
+
+      <div class="kmodal-actions">
+        <button type="button" id="kPdfCancel" class="kbtn-sec">Cancel</button>
+        <button type="button" id="kPdfUnlock" class="ksubmit kbtn-inline">Unlock &amp; Send →</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/static/kiosk.js"></script>
 </body>
 </html>

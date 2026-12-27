@@ -252,21 +252,26 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".jfif", ".bmp", ".webp", ".gif", "
 TEXT_EXTENSIONS = {".txt", ".md", ".csv"}
 
 
-def get_document_info(file_path: Path) -> dict[str, Any]:
-    """Return page count and dimensions without keeping file handles open."""
+def get_document_info(file_path: Path, pdf_password: str | None = None) -> dict[str, Any]:
+    """Return page count, dimensions, and whether a PDF requires a user password."""
     ext = file_path.suffix.lower()
     if ext == ".pdf" and fitz is not None:
         with fitz.open(str(file_path)) as doc:
-            return {"pages": max(1, len(doc)), "type": "pdf"}
+            if doc.needs_pass:
+                if not pdf_password:
+                    return {"pages": 0, "type": "pdf", "password_required": True}
+                if not doc.authenticate(pdf_password):
+                    raise ValueError("Incorrect PDF password.")
+            return {"pages": max(1, len(doc)), "type": "pdf", "password_required": False}
     if ext in IMAGE_EXTENSIONS:
         with Image.open(file_path) as img:
-            return {"pages": 1, "type": "image", "width": img.width, "height": img.height}
+            return {"pages": 1, "type": "image", "width": img.width, "height": img.height, "password_required": False}
     if ext in TEXT_EXTENSIONS:
         text = file_path.read_text(encoding="utf-8", errors="replace")
         lines = text.splitlines()
         pages = max(1, (len(lines) + 54) // 55)
-        return {"pages": pages, "type": "text"}
-    return {"pages": 1, "type": ext.lstrip(".")}
+        return {"pages": pages, "type": "text", "password_required": False}
+    return {"pages": 1, "type": ext.lstrip("."), "password_required": False}
 
 
 def _fallback_preview_png(file_path: Path, ext: str, subtitle: str = "Ready to print") -> bytes:
@@ -282,12 +287,20 @@ def _fallback_preview_png(file_path: Path, ext: str, subtitle: str = "Ready to p
     return buf.getvalue()
 
 
-def render_preview_png(file_path: Path, page_index: int = 0, max_width: int = 480) -> bytes:
-    """Render a crisp PNG thumbnail of a PDF page, image, or text document."""
+def render_preview_png(
+    file_path: Path,
+    page_index: int = 0,
+    max_width: int = 480,
+    pdf_password: str | None = None,
+) -> bytes:
+    """Render a crisp PNG thumbnail of a PDF page (in-memory unlock if encrypted), image, or text."""
     ext = file_path.suffix.lower()
     try:
         if ext == ".pdf" and fitz is not None:
             with fitz.open(str(file_path)) as doc:
+                if doc.needs_pass:
+                    if not pdf_password or not doc.authenticate(pdf_password):
+                        return _fallback_preview_png(file_path, ext, "Password Protected PDF")
                 if len(doc) == 0:
                     return _fallback_preview_png(file_path, ext, "Empty PDF")
                 idx = max(0, min(len(doc) - 1, page_index))
@@ -494,6 +507,7 @@ class PrintEngine:
         fit_to_page: bool = True,
         auto_delete: bool = True,
         is_temp_file: bool = True,
+        pdf_password: str | None = None,
     ) -> PrintJobRecord:
         copies = max(1, min(50, int(copies)))
         color_mode = "bw" if color_mode == "bw" else "color"
@@ -524,13 +538,19 @@ class PrintEngine:
 
         thread = threading.Thread(
             target=self._run_job,
-            args=(record, file_path, is_temp_file),
+            args=(record, file_path, is_temp_file, pdf_password),
             daemon=True,
         )
         thread.start()
         return record
 
-    def _run_job(self, record: PrintJobRecord, source_path: Path, is_temp_file: bool) -> None:
+    def _run_job(
+        self,
+        record: PrintJobRecord,
+        source_path: Path,
+        is_temp_file: bool,
+        pdf_password: str | None = None,
+    ) -> None:
         converted_temp: Path | None = None
         try:
             record.status = "printing"
@@ -551,13 +571,13 @@ class PrintEngine:
             printer_meta = next((p for p in list_printers() if p["name"] == record.printer), None)
             is_virtual = bool(printer_meta and printer_meta["is_virtual"])
 
-            # Fast path: SumatraPDF for PDFs when installed
-            if ext == ".pdf" and self.sumatra_path and not is_virtual:
+            # Never pass encrypted PDFs to external SumatraPDF CLI (keeps password out of process args!)
+            if ext == ".pdf" and self.sumatra_path and not is_virtual and not pdf_password:
                 record.method = "sumatrapdf"
                 self._print_with_sumatra(work_path, record)
             else:
                 record.method = "native-gdi"
-                self._print_native_gdi(work_path, ext, record)
+                self._print_native_gdi(work_path, ext, record, pdf_password=pdf_password)
 
             record.status = "completed"
             if is_virtual:
@@ -568,6 +588,8 @@ class PrintEngine:
             record.status = "failed"
             record.message = str(e)
         finally:
+            # Drop password reference from memory immediately after spooling!
+            pdf_password = None
             if converted_temp and converted_temp.exists():
                 secure_delete(converted_temp)
             if is_temp_file and record.auto_delete and source_path.exists():
@@ -605,7 +627,13 @@ class PrintEngine:
         if res.returncode != 0:
             raise RuntimeError(res.stderr.strip() or f"SumatraPDF exited with code {res.returncode}")
 
-    def _print_native_gdi(self, file_path: Path, ext: str, record: PrintJobRecord) -> None:
+    def _print_native_gdi(
+        self,
+        file_path: Path,
+        ext: str,
+        record: PrintJobRecord,
+        pdf_password: str | None = None,
+    ) -> None:
         if not HAS_WIN32:
             raise RuntimeError("pywin32 is required for native Windows printing.")
 
@@ -614,6 +642,9 @@ class PrintEngine:
             if fitz is None:
                 raise RuntimeError("PyMuPDF is required for PDF rendering.")
             with fitz.open(str(file_path)) as doc:
+                if doc.needs_pass:
+                    if not pdf_password or not doc.authenticate(pdf_password):
+                        raise RuntimeError("PDF is password-protected. Please unlock it first.")
                 if len(doc) == 0:
                     raise RuntimeError("PDF document is empty.")
                 indices = parse_page_range(record.page_range, len(doc))

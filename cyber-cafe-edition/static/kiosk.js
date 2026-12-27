@@ -10,6 +10,9 @@
     copies: 1,
     duplex: false,
     info: null,
+    pendingEncrypted: [],
+    unlockedTickets: [],
+    pendingTotal: 0,
   };
 
   function esc(s) {
@@ -182,6 +185,110 @@
     $("#notifBtn").textContent = perm === "granted" ? "Alerts ON ✓" : "Alerts Blocked";
   });
 
+  function showNextEncryptedModal() {
+    const modal = $("#kPdfModal");
+    const item = state.pendingEncrypted[0];
+    if (!item) {
+      modal.classList.add("hidden");
+      $("#kPdfPass").value = "";
+      $("#kPdfPass").type = "password";
+      $("#kPdfToggle").textContent = "Show";
+      $("#kPdfErr").classList.add("hidden");
+      if (state.unlockedTickets.length) {
+        const msg = $("#submitMsg");
+        msg.className = "kmsg ok";
+        msg.textContent = `✓ Sent! Your ticket: ${state.unlockedTickets.join(", ")}. Watch live status below!`;
+        state.unlockedTickets = [];
+        loadMyJobs();
+      }
+      return;
+    }
+    const idx = state.pendingTotal - state.pendingEncrypted.length + 1;
+    $("#kPdfStep").textContent = state.pendingTotal > 1
+      ? `PROTECTED PDF DETECTED (${idx} OF ${state.pendingTotal})`
+      : "PROTECTED PDF DETECTED";
+    $("#kPdfFile").textContent = item.filename;
+    $("#kPdfPass").value = "";
+    $("#kPdfPass").type = "password";
+    $("#kPdfToggle").textContent = "Show";
+    $("#kPdfErr").classList.add("hidden");
+    $("#kPdfErr").textContent = "";
+    $("#kPdfUnlock").disabled = false;
+    $("#kPdfUnlock").textContent = "Unlock & Send →";
+    modal.classList.remove("hidden");
+    setTimeout(() => $("#kPdfPass").focus(), 60);
+  }
+
+  async function submitPdfUnlock() {
+    const item = state.pendingEncrypted[0];
+    if (!item) return;
+    const pw = $("#kPdfPass").value;
+    const errEl = $("#kPdfErr");
+    const btn = $("#kPdfUnlock");
+    if (!pw) {
+      errEl.textContent = "Please enter the PDF password.";
+      errEl.classList.remove("hidden");
+      $("#kPdfPass").focus();
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = "Unlocking...";
+    errEl.classList.add("hidden");
+    try {
+      const res = await fetch("/api/kiosk/unlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pending_id: item.pending_id, password: pw }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        errEl.textContent = data.detail || "Incorrect PDF password.";
+        errEl.classList.remove("hidden");
+        $("#kPdfPass").select();
+        btn.disabled = false;
+        btn.textContent = "Unlock & Send →";
+        if (res.status === 404) {
+          state.pendingEncrypted.shift();
+          setTimeout(showNextEncryptedModal, 1200);
+        }
+        return;
+      }
+      if (data.job && data.job.ticket_no != null) {
+        state.unlockedTickets.push(`#${data.job.ticket_no}`);
+      }
+      state.pendingEncrypted.shift();
+      $("#kPdfPass").value = "";
+      loadMyJobs();
+      showNextEncryptedModal();
+    } catch (e) {
+      errEl.textContent = e.message || "Network error while unlocking.";
+      errEl.classList.remove("hidden");
+      btn.disabled = false;
+      btn.textContent = "Unlock & Send →";
+    }
+  }
+
+  $("#kPdfToggle").addEventListener("click", () => {
+    const inp = $("#kPdfPass");
+    const show = inp.type === "password";
+    inp.type = show ? "text" : "password";
+    $("#kPdfToggle").textContent = show ? "Hide" : "Show";
+    inp.focus();
+  });
+  $("#kPdfCancel").addEventListener("click", () => {
+    state.pendingEncrypted = [];
+    showNextEncryptedModal();
+    if (!state.unlockedTickets.length) {
+      const msg = $("#submitMsg");
+      msg.className = "kmsg";
+      msg.textContent = "Protected PDF upload cancelled.";
+    }
+  });
+  $("#kPdfUnlock").addEventListener("click", submitPdfUnlock);
+  $("#kPdfPass").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); submitPdfUnlock(); }
+  });
+
   $("#submitBtn").addEventListener("click", async () => {
     if (!state.files.length) return;
     const btn = $("#submitBtn");
@@ -206,14 +313,26 @@
       const res = await fetch("/api/kiosk/upload", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Upload failed");
-      const tickets = (data.jobs || []).map((j) => `#${j.ticket_no}`).join(", ");
-      msg.className = "kmsg ok";
-      msg.textContent = `✓ Sent! Your ticket: ${tickets}. Watch live status below!`;
+      const created = (data.jobs || []).map((j) => `#${j.ticket_no}`);
+      const encList = data.pending_encrypted || [];
       state.files = [];
       $("#fileInput").value = "";
       $("#camInput").value = "";
       renderPicked();
       loadMyJobs();
+      if (encList.length) {
+        state.unlockedTickets = [...created];
+        state.pendingEncrypted = [...encList];
+        state.pendingTotal = encList.length;
+        msg.className = "kmsg";
+        msg.textContent = created.length
+          ? `Sent ${created.join(", ")}. Enter password to unlock ${encList.length} protected PDF(s).`
+          : `Enter password on your phone to unlock ${encList.length} protected PDF(s) in RAM.`;
+        showNextEncryptedModal();
+      } else {
+        msg.className = "kmsg ok";
+        msg.textContent = `✓ Sent! Your ticket: ${created.join(", ")}. Watch live status below!`;
+      }
     } catch (e) {
       msg.className = "kmsg err";
       msg.textContent = e.message;

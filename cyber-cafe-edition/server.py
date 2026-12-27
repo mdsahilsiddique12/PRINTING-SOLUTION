@@ -75,6 +75,25 @@ _gui_callbacks: dict[str, Any] = {}
 _owner_clip_history: list[dict[str, Any]] = []
 _owner_clip_lock = threading.Lock()
 
+# Encrypted PDF In-Memory Unlock stores (NEVER written to SQLite or logged!)
+_pdf_mem_lock = threading.Lock()
+PENDING_ENCRYPTED_UPLOADS: dict[str, dict[str, Any]] = {}
+JOB_PDF_PASSWORDS: dict[str, str] = {}
+PENDING_ENCRYPTED_TTL_SEC = 600.0  # 10 minutes
+
+
+def _prune_pending_encrypted() -> None:
+    cutoff = time.time() - PENDING_ENCRYPTED_TTL_SEC
+    with _pdf_mem_lock:
+        stale = [k for k, v in PENDING_ENCRYPTED_UPLOADS.items() if v.get("created_at", 0) < cutoff]
+        for k in stale:
+            PENDING_ENCRYPTED_UPLOADS.pop(k, None)
+
+
+def _clear_job_pdf_password(job_id: str) -> None:
+    with _pdf_mem_lock:
+        JOB_PDF_PASSWORDS.pop(job_id, None)
+
 
 def _record_owner_clip(text: str, source: str) -> dict[str, Any] | None:
     cleaned = str(text or "")
@@ -313,6 +332,7 @@ def _retention_worker(stop: threading.Event) -> None:
     """Automatically shreds expired customer files per shop privacy retention setting."""
     while not stop.wait(45.0):
         try:
+            _prune_pending_encrypted()
             settings = db.get_settings()
             hours = float(settings.get("retention_hours", 1.0))
             if hours <= 0:
@@ -321,6 +341,7 @@ def _retention_worker(stop: threading.Event) -> None:
             for job in expired:
                 p = Path(job["stored_path"])
                 if secure_delete(p):
+                    _clear_job_pdf_password(job["id"])
                     updated = db.update_job(job["id"], wiped=True)
                     if updated:
                         _notify_job(updated)
@@ -425,6 +446,11 @@ class QuoteBody(BaseModel):
     paper_size: str = "A4"
     duplex: bool = False
     nup: int = 1
+
+
+class KioskUnlockBody(BaseModel):
+    pending_id: str
+    password: str
 
 
 class ApproveBody(BaseModel):
@@ -745,11 +771,48 @@ async def kiosk_upload(
                 raise
 
     created_jobs: list[dict[str, Any]] = []
+    pending_encrypted: list[dict[str, str]] = []
     smart_printer = _resolve_order_printer(color_mode, paper_size, s)
+    clean_range = page_range.strip() or "all"
+    clean_orient = orientation if orientation in {"auto", "portrait", "landscape"} else "auto"
+    clean_note = (note or "")[:200]
+    _prune_pending_encrypted()
 
     for clean_name, target, fsize in prepared:
-        total_pages = print_engine.get_document_pages(target)
-        idxs = print_engine.parse_page_range(page_range, total_pages)
+        if target.suffix.lower() == ".pdf":
+            try:
+                total_pages = print_engine.get_document_pages(target)
+            except PermissionError:
+                # Hold ONLY the encrypted bytes in RAM until customer enters password on phone;
+                # shred temp file so abandoned locked uploads leave zero disk footprint.
+                raw_enc = target.read_bytes()
+                secure_delete(target)
+                pending_id = secrets.token_urlsafe(12)
+                with _pdf_mem_lock:
+                    PENDING_ENCRYPTED_UPLOADS[pending_id] = {
+                        "raw_bytes": raw_enc,
+                        "filename": clean_name,
+                        "file_size": fsize,
+                        "customer_name": cname,
+                        "customer_token": ctok,
+                        "copies": copies,
+                        "color_mode": color_mode,
+                        "paper_size": paper_size,
+                        "duplex": duplex,
+                        "nup": nup,
+                        "page_range": clean_range,
+                        "orientation": clean_orient,
+                        "note": clean_note,
+                        "printer_name": smart_printer,
+                        "source": "camera_scan" if merge_as_pdf else "kiosk",
+                        "created_at": time.time(),
+                    }
+                pending_encrypted.append({"pending_id": pending_id, "filename": clean_name})
+                continue
+        else:
+            total_pages = print_engine.get_document_pages(target)
+
+        idxs = print_engine.parse_page_range(clean_range, total_pages)
         billable = len(idxs)
         price = calculate_price(s, billable, copies, color_mode, paper_size, duplex, nup)
         ticket = db.next_ticket_no()
@@ -764,14 +827,14 @@ async def kiosk_upload(
             "file_size": fsize,
             "total_pages": total_pages,
             "billable_pages": billable,
-            "page_range": page_range.strip() or "all",
+            "page_range": clean_range,
             "copies": copies,
             "color_mode": color_mode,
             "paper_size": paper_size,
             "duplex": duplex,
             "nup": nup,
-            "orientation": orientation if orientation in {"auto", "portrait", "landscape"} else "auto",
-            "note": (note or "")[:200],
+            "orientation": clean_orient,
+            "note": clean_note,
             "printer_name": smart_printer,
             "price": price,
             "currency": s["currency"],
@@ -782,7 +845,85 @@ async def kiosk_upload(
         created_jobs.append(_public_customer_job(job))
         _notify_job(job, event="new_job")
 
-    return {"ok": True, "jobs": created_jobs}
+    if pending_encrypted:
+        return {
+            "ok": True,
+            "status": "password_required",
+            "pending_id": pending_encrypted[0]["pending_id"],
+            "filename": pending_encrypted[0]["filename"],
+            "pending_encrypted": pending_encrypted,
+            "jobs": created_jobs,
+        }
+    return {"ok": True, "status": "ready", "jobs": created_jobs, "pending_encrypted": []}
+
+
+@app.post("/api/kiosk/unlock")
+async def kiosk_unlock_pdf(body: KioskUnlockBody, request: Request):
+    """Unlock a customer's encrypted PDF strictly in RAM (password never saved to disk, DB, or logs)."""
+    _prune_pending_encrypted()
+    ctok = request.cookies.get(CUSTOMER_COOKIE)
+    with _pdf_mem_lock:
+        entry = PENDING_ENCRYPTED_UPLOADS.get(body.pending_id)
+    if not entry or not ctok or entry["customer_token"] != ctok:
+        raise HTTPException(status_code=404, detail="Upload expired. Please re-upload your PDF.")
+
+    pw = body.password or ""
+    if not pw:
+        raise HTTPException(status_code=400, detail="Please enter the PDF password.")
+
+    try:
+        info = print_engine.inspect_pdf_bytes(entry["raw_bytes"], pdf_password=pw)
+    except ValueError:
+        pw = ""
+        raise HTTPException(status_code=401, detail="Incorrect PDF password. Please check and try again.")
+    except Exception as e:
+        pw = ""
+        raise HTTPException(status_code=400, detail=f"Could not open PDF: {e}")
+
+    # Valid password! Write ONLY the original ENCRYPTED bytes to disk — zero decrypted copy on disk.
+    target = UPLOADS_DIR / f"job_{uuid.uuid4().hex[:10]}.pdf"
+    target.write_bytes(entry["raw_bytes"])
+
+    s = db.get_settings()
+    total_pages = max(1, int(info["pages"]))
+    idxs = print_engine.parse_page_range(entry["page_range"], total_pages)
+    billable = len(idxs)
+    price = calculate_price(
+        s, billable, entry["copies"], entry["color_mode"], entry["paper_size"], entry["duplex"], entry["nup"]
+    )
+    ticket = db.next_ticket_no()
+    job = db.create_job({
+        "id": uuid.uuid4().hex[:12],
+        "ticket_no": ticket,
+        "customer_name": entry["customer_name"],
+        "customer_token": ctok,
+        "filename": entry["filename"],
+        "stored_path": str(target),
+        "ext": ".pdf",
+        "file_size": entry["file_size"],
+        "total_pages": total_pages,
+        "billable_pages": billable,
+        "page_range": entry["page_range"],
+        "copies": entry["copies"],
+        "color_mode": entry["color_mode"],
+        "paper_size": entry["paper_size"],
+        "duplex": entry["duplex"],
+        "nup": entry["nup"],
+        "orientation": entry["orientation"],
+        "note": entry["note"],
+        "printer_name": entry["printer_name"],
+        "price": price,
+        "currency": s["currency"],
+        "status": "awaiting_approval",
+        "status_message": "Unlocked in RAM · Waiting for counter approval.",
+        "source": entry["source"],
+    })
+    with _pdf_mem_lock:
+        PENDING_ENCRYPTED_UPLOADS.pop(body.pending_id, None)
+        JOB_PDF_PASSWORDS[job["id"]] = pw
+    pw = ""
+    _notify_job(job, event="new_job")
+    return {"ok": True, "status": "ready", "job": _public_customer_job(job)}
 
 
 @app.get("/api/kiosk/my-jobs")
@@ -802,6 +943,7 @@ async def kiosk_cancel_my_job(job_id: str, request: Request):
     if job["status"] != "awaiting_approval":
         raise HTTPException(status_code=400, detail="Cannot cancel once printing has started.")
     wiped = secure_delete(Path(job["stored_path"]))
+    _clear_job_pdf_password(job_id)
     updated = db.update_job(job_id, status="cancelled", status_message="Cancelled by customer.", wiped=wiped)
     if updated:
         _notify_job(updated)
@@ -867,6 +1009,8 @@ def _execute_print_job_bg(job_id: str, printer_name: str, actor_role: str, actor
     u = db.update_job(job_id, status="printing", printer_name=printer_name, status_message=f"Printing on {printer_name}...")
     if u:
         _notify_job(u)
+    with _pdf_mem_lock:
+        pdf_pw = JOB_PDF_PASSWORDS.get(job_id)
     try:
         sheets, is_virtual = print_engine.print_job_silent(
             file_path=file_path,
@@ -879,6 +1023,7 @@ def _execute_print_job_bg(job_id: str, printer_name: str, actor_role: str, actor
             duplex=job["duplex"],
             nup=job["nup"],
             temp_dir=TEMP_DIR,
+            pdf_password=pdf_pw,
         )
         msg = (
             f"Sent {sheets} sheet(s) to virtual printer (check PC screen)."
@@ -888,6 +1033,7 @@ def _execute_print_job_bg(job_id: str, printer_name: str, actor_role: str, actor
         wiped = False
         if db.get_settings().get("auto_delete_after_print", True):
             wiped = secure_delete(file_path)
+        _clear_job_pdf_password(job_id)
         done = db.update_job(job_id, status="completed", status_message=msg, completed_at=time.time(), wiped=wiped)
         db.log_audit(actor_role, "print_completed", f"Ticket #{job['ticket_no']} printed on {printer_name}", actor_ip)
         if done:
@@ -897,6 +1043,8 @@ def _execute_print_job_bg(job_id: str, printer_name: str, actor_role: str, actor
         db.log_audit(actor_role, "print_failed", f"Ticket #{job['ticket_no']}: {e}", actor_ip)
         if fail:
             _notify_job(fail)
+    finally:
+        pdf_pw = None
 
 
 @app.get("/api/counter/jobs")
@@ -914,7 +1062,10 @@ async def counter_preview(job_id: str, page: int = 0, _sess: dict = Depends(requ
     if not p.exists():
         png = print_engine._fallback_preview(p, "File already wiped for privacy")
         return Response(content=png, media_type="image/png")
-    png = print_engine.render_preview_png(p, page_index=page, max_width=560)
+    with _pdf_mem_lock:
+        pdf_pw = JOB_PDF_PASSWORDS.get(job_id)
+    png = print_engine.render_preview_png(p, page_index=page, max_width=560, pdf_password=pdf_pw)
+    pdf_pw = None
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
@@ -959,6 +1110,7 @@ async def counter_reject(job_id: str, body: RejectBody, request: Request, sess: 
     if not job:
         raise HTTPException(status_code=404, detail="Job not found.")
     wiped = secure_delete(Path(job["stored_path"]))
+    _clear_job_pdf_password(job_id)
     updated = db.update_job(job_id, status="rejected", status_message=body.reason[:180], wiped=wiped)
     db.log_audit(sess["role"], "reject_job", f"Rejected ticket #{job['ticket_no']}: {body.reason}", request.client.host if request.client else "")
     if updated:
@@ -982,6 +1134,7 @@ async def counter_wipe_job(job_id: str, request: Request, sess: dict = Depends(r
     if not job:
         raise HTTPException(status_code=404, detail="Job not found.")
     wiped = secure_delete(Path(job["stored_path"]))
+    _clear_job_pdf_password(job_id)
     updated = db.update_job(job_id, wiped=True)
     db.log_audit(sess["role"], "manual_wipe", f"Shredded file for ticket #{job['ticket_no']}", request.client.host if request.client else "")
     if updated:
@@ -1226,6 +1379,7 @@ async def admin_wipe_expired(request: Request, sess: dict = Depends(require_owne
     count = 0
     for job in expired:
         if secure_delete(Path(job["stored_path"])):
+            _clear_job_pdf_password(job["id"])
             db.update_job(job["id"], wiped=True)
             count += 1
     db.log_audit(sess["role"], "wipe_completed", f"Manually shredded {count} finished customer file(s)", request.client.host if request.client else "")

@@ -266,3 +266,105 @@ body {
 }
 .kempty { text-align: center; color: var(--muted); font-size: 0.85rem; padding: 18px 8px; }
 .kfoot { text-align: center; color: var(--muted); font-size: 0.74rem; padding: 0 18px 26px; }
+
+/* Protected PDF In-Memory Unlock Modal */
+.kmodal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(17, 17, 19, 0.58);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.kmodal-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--card);
+  border: 1.5px solid var(--ink);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 24px 60px -20px rgba(17, 17, 19, 0.45);
+}
+.kmodal-card h2 { margin: 4px 0 4px; font-size: 1.25rem; letter-spacing: -0.02em; }
+.kmodal-file {
+  margin: 0 0 14px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.8rem;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  word-break: break-all;
+}
+.kmodal-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+}
+.kpass-wrap { display: flex; gap: 8px; align-items: stretch; }
+.kpass-wrap .kinput { flex: 1; }
+.kpass-toggle {
+  min-width: 62px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.khints {
+  margin-top: 12px;
+  background: #f8f5ef;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 0.8rem;
+}
+.khints summary { font-weight: 700; cursor: pointer; color: var(--ink); }
+.khints ul { margin: 8px 0 2px; padding-left: 18px; color: var(--muted); line-height: 1.5; }
+.khints code {
+  font-family: ui-monospace, Consolas, monospace;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 4px;
+  color: var(--ink);
+}
+.kpriv-badge {
+  margin-top: 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--green);
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 9px;
+  padding: 8px 10px;
+  line-height: 1.4;
+}
+.kmodal-actions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+.kbtn-sec {
+  min-height: 46px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.kbtn-inline { margin-top: 0; min-height: 46px; padding: 10px 14px; font-size: 0.94rem; }

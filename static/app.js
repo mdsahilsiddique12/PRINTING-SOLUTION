@@ -605,6 +605,12 @@
       const meta = await api("/api/print/stage", { method: "POST", body: fd });
       state.staged = meta;
       state.stagedPage = 0;
+      if (meta.status === "password_required" || meta.password_required) {
+        setPrintBanner(`🔒 "${meta.filename}" is password-protected — enter password to unlock in RAM.`, "ok");
+        $("#printPreviewBox").innerHTML = `<div class="empty-state">🔒 Protected PDF — waiting for password unlock...</div>`;
+        openPdfUnlockModal(meta);
+        return;
+      }
       showStagedPreview();
       setPrintBanner(`✓ "${meta.filename}" is ready (${meta.pages} page(s)) — Tap PRINT NOW!`, "ok");
       toast(`Ready to print: ${meta.filename}`, "ok");
@@ -668,7 +674,62 @@
     $("#printPreviewBox").innerHTML = `<div class="empty-state">Select a document above to preview before printing</div>`;
   }
 
+  // ---------- Protected PDF In-RAM Unlock Modal ----------
+  function openPdfUnlockModal(meta) {
+    $("#pdfUnlockFile").textContent = `"${meta.filename}" requires a password. It will be unlocked in RAM on your host PC without saving an unlocked copy to disk.`;
+    $("#pdfPassInput").value = "";
+    $("#pdfPassInput").type = "password";
+    $("#pdfPassToggle").textContent = "Show";
+    $("#pdfUnlockErr").textContent = "";
+    $("#pdfUnlockModal").classList.remove("hidden");
+    setTimeout(() => $("#pdfPassInput").focus(), 80);
+  }
+
+  function closePdfUnlockModal() {
+    $("#pdfUnlockModal").classList.add("hidden");
+    $("#pdfPassInput").value = "";
+    $("#pdfUnlockErr").textContent = "";
+  }
+
+  async function submitPdfUnlock() {
+    if (!state.staged) return;
+    const pwd = $("#pdfPassInput").value;
+    if (!pwd) { $("#pdfUnlockErr").textContent = "Please enter the PDF password."; return; }
+    $("#pdfUnlockSubmitBtn").disabled = true;
+    $("#pdfUnlockErr").textContent = "";
+    try {
+      const unlocked = await api("/api/print/unlock", {
+        method: "POST",
+        body: JSON.stringify({ staged_id: state.staged.id, password: pwd }),
+      });
+      state.staged = unlocked;
+      state.stagedPage = 0;
+      closePdfUnlockModal();
+      showStagedPreview();
+      setPrintBanner(`✓ Unlocked "${unlocked.filename}" in RAM (${unlocked.pages} page(s)) — Tap PRINT NOW!`, "ok");
+      toast("PDF unlocked in RAM!", "ok");
+    } catch (e) {
+      $("#pdfUnlockErr").textContent = e.message;
+    } finally {
+      $("#pdfUnlockSubmitBtn").disabled = false;
+    }
+  }
+
   function bindPrintStudio() {
+    $("#pdfPassToggle").addEventListener("click", () => {
+      const inp = $("#pdfPassInput");
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      $("#pdfPassToggle").textContent = show ? "Hide" : "Show";
+    });
+    $("#pdfUnlockSubmitBtn").addEventListener("click", submitPdfUnlock);
+    $("#pdfPassInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); submitPdfUnlock(); }
+    });
+    $("#pdfUnlockCancelBtn").addEventListener("click", () => {
+      closePdfUnlockModal();
+      clearStagedPrint(true);
+    });
     const dz = $("#printDropzone");
     const inp = $("#printFileInput");
     dz.addEventListener("click", () => inp.click());

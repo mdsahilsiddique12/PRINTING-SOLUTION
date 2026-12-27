@@ -73,6 +73,8 @@ _last_seen_clipboard_hash = ""
 
 # Active staged print files (id -> metadata) so user can preview before hitting Print
 STAGED_PRINTS: dict[str, dict[str, Any]] = {}
+# Ephemeral in-RAM PDF passwords (never persisted to disk or logged!)
+STAGED_PDF_PASSWORDS: dict[str, str] = {}
 _staged_lock = threading.Lock()
 
 # Async event loop reference for broadcasting from background threads
@@ -270,6 +272,7 @@ def _background_watcher(stop_event: threading.Event) -> None:
                 expired = [sid for sid, meta in STAGED_PRINTS.items() if now - meta["created_at"] > 1800]
                 for sid in expired:
                     meta = STAGED_PRINTS.pop(sid)
+                    STAGED_PDF_PASSWORDS.pop(sid, None)
                     secure_delete(Path(meta["path"]))
 
         # 4. Push lightweight telemetry every ~3.6 seconds
@@ -371,6 +374,11 @@ class ChangePinBody(BaseModel):
 
 class ClipboardBody(BaseModel):
     text: str
+
+
+class UnlockPrintPdfBody(BaseModel):
+    staged_id: str
+    password: str
 
 
 class PrintSubmitBody(BaseModel):
@@ -743,6 +751,7 @@ async def stage_print_file(file: UploadFile = File(...), _tok: str = Depends(req
         secure_delete(target_path)
         raise HTTPException(status_code=400, detail=f"Could not read document: {e}")
 
+    pw_required = bool(info.get("password_required", False))
     meta = {
         "id": staged_id,
         "filename": clean_name,
@@ -751,6 +760,8 @@ async def stage_print_file(file: UploadFile = File(...), _tok: str = Depends(req
         "ext": ext,
         "pages": info.get("pages", 1),
         "type": info.get("type", ext.lstrip(".")),
+        "password_required": pw_required,
+        "status": "password_required" if pw_required else "ready",
         "created_at": time.time(),
     }
     with _staged_lock:
@@ -759,14 +770,39 @@ async def stage_print_file(file: UploadFile = File(...), _tok: str = Depends(req
     return {k: v for k, v in meta.items() if k != "path"}
 
 
+@app.post("/api/print/unlock")
+async def unlock_staged_pdf(body: UnlockPrintPdfBody, _tok: str = Depends(require_auth)):
+    """Unlock an encrypted PDF strictly in RAM (zero decrypted copy written to disk!)."""
+    with _staged_lock:
+        meta = STAGED_PRINTS.get(body.staged_id)
+    if not meta:
+        raise HTTPException(status_code=404, detail="Staged PDF expired. Please re-upload.")
+    try:
+        info = print_engine.get_document_info(Path(meta["path"]), pdf_password=body.password)
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Incorrect PDF password. Try again.")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Could not unlock PDF: {e}")
+
+    with _staged_lock:
+        STAGED_PDF_PASSWORDS[body.staged_id] = body.password
+        meta["pages"] = info.get("pages", 1)
+        meta["password_required"] = False
+        meta["status"] = "ready"
+        pub = {k: v for k, v in meta.items() if k != "path"}
+    body.password = ""
+    return pub
+
+
 @app.get("/api/print/preview/{staged_id}")
 async def preview_staged_print(staged_id: str, page: int = 0, _tok: str = Depends(require_auth)):
     with _staged_lock:
         meta = STAGED_PRINTS.get(staged_id)
+        pwd = STAGED_PDF_PASSWORDS.get(staged_id)
     if not meta:
         raise HTTPException(status_code=404, detail="Staged file not found or already printed/wiped.")
     try:
-        png = print_engine.render_preview_png(Path(meta["path"]), page_index=page, max_width=520)
+        png = print_engine.render_preview_png(Path(meta["path"]), page_index=page, max_width=520, pdf_password=pwd)
         return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
     except Exception as e:
         png = print_engine._fallback_preview_png(Path(meta["path"]), meta.get("ext", ""), f"Preview error: {e}")
@@ -777,6 +813,7 @@ async def preview_staged_print(staged_id: str, page: int = 0, _tok: str = Depend
 async def delete_staged_print(staged_id: str, _tok: str = Depends(require_auth)):
     with _staged_lock:
         meta = STAGED_PRINTS.pop(staged_id, None)
+        STAGED_PDF_PASSWORDS.pop(staged_id, None)
     if meta:
         secure_delete(Path(meta["path"]))
     return {"ok": True}
@@ -786,12 +823,18 @@ async def delete_staged_print(staged_id: str, _tok: str = Depends(require_auth))
 async def submit_print_job(body: PrintSubmitBody, _tok: str = Depends(require_auth)):
     printer_name = body.printer.strip() or str(config.data.get("default_printer", "")).strip()
     auto_delete = bool(body.auto_delete)
+    pdf_password: str | None = None
 
     if body.staged_id:
         with _staged_lock:
             meta = STAGED_PRINTS.pop(body.staged_id, None)
+            pdf_password = STAGED_PDF_PASSWORDS.pop(body.staged_id, None)
         if not meta:
             raise HTTPException(status_code=404, detail="Staged document expired or already submitted.")
+        if meta.get("password_required") and not pdf_password:
+            with _staged_lock:
+                STAGED_PRINTS[body.staged_id] = meta
+            raise HTTPException(status_code=423, detail="This PDF is password-protected. Please unlock it first.")
         source_path = Path(meta["path"])
         display_name = meta["filename"]
         is_temp = True
@@ -818,9 +861,12 @@ async def submit_print_job(body: PrintSubmitBody, _tok: str = Depends(require_au
             fit_to_page=body.fit_to_page,
             auto_delete=auto_delete,
             is_temp_file=is_temp,
+            pdf_password=pdf_password,
         )
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+    finally:
+        pdf_password = None
 
     return {"ok": True, "job": job.to_dict()}
 
@@ -865,6 +911,7 @@ async def wipe_temp_folder(_tok: str = Depends(require_auth)):
     count = 0
     with _staged_lock:
         STAGED_PRINTS.clear()
+        STAGED_PDF_PASSWORDS.clear()
     for p in TEMP_PRINT_DIR.iterdir():
         if p.is_file() and secure_delete(p):
             count += 1
