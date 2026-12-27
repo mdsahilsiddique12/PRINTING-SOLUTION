@@ -41,14 +41,24 @@
     $("#rateSummary").innerHTML = `Rate: <strong>${esc(cur)}${Number(unit).toFixed(2)}</strong> / sheet (${state.color === "color" ? "Color" : "B&W"} ${size.toUpperCase()}, ${nup}-up)${disc}. Exact total shown after page count!`;
   }
 
+  const TRASH_SVG = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>`;
+
+  function pad2(n) { return String(Math.max(1, Number(n) || 1)).padStart(2, "0"); }
+
   function renderPicked() {
     const wrap = $("#pickedList");
     $("#submitBtn").disabled = state.files.length === 0;
     if (!state.files.length) { wrap.innerHTML = ""; return; }
     wrap.innerHTML = state.files.map((f, i) => `
-      <div class="kpick-row">
-        <span>${state.mode === "camera" ? "📸" : "📄"} ${esc(f.name)} (${fmtBytes(f.size)})</span>
-        <button type="button" data-rm="${i}">✕</button>
+      <div class="kdoc-card">
+        <div class="kdoc-main">
+          <div class="kdoc-name">${esc(f.name)}</div>
+          <div class="kdoc-pills">
+            <span class="kbadge-amber">${state.mode === "camera" ? "📸 CAMERA SCAN · READY" : "READY TO SEND TO COUNTER"}</span>
+          </div>
+          <div class="kdoc-meta">${fmtBytes(f.size)} · Tap SEND TO COUNTER PRINTER below</div>
+        </div>
+        <button type="button" class="ktrash-btn" data-rm="${i}" aria-label="Remove file">${TRASH_SVG}</button>
       </div>`).join("");
     wrap.querySelectorAll("[data-rm]").forEach((b) => {
       b.addEventListener("click", () => {
@@ -71,32 +81,57 @@
     }
     wrap.innerHTML = jobs.map((j) => {
       const canDelete = !j.wiped && j.status !== "printing";
-      const cancelBtn = canDelete
-        ? `<button type="button" class="kdel-btn" data-cancel="${esc(j.id)}">${j.status === "awaiting_approval" ? "🗑 Delete / Cancel" : "🗑 Delete File"}</button>` : "";
-      const wipedTag = j.wiped ? " • File wiped ✓" : "";
-      const lockedTag = j.pdf_locked ? " • 🔒 Locked" : "";
+      const trashBtn = canDelete
+        ? `<button type="button" class="ktrash-btn" data-cancel="${esc(j.id)}" aria-label="Delete file">${TRASH_SVG}</button>` : "";
+      const isLocked = Boolean(j.pdf_locked);
+      const isUnlockedRam = /unlocked in ram/i.test(j.status_message || "");
+      let pills = "";
+      if (j.wiped) {
+        pills += `<span class="kbadge-neutral">SHREDDED · ZERO TRACE</span>`;
+      } else if (isLocked) {
+        pills += `<span class="kbadge-amber">🔒 PROTECTED PDF · SENT TO COUNTER PC</span>`;
+      } else if (isUnlockedRam) {
+        pills += `<span class="kbadge-amber">🔒 PROTECTED PDF · SENT TO COUNTER PC</span>`;
+        pills += `<span class="kbadge-mint">🔓 UNLOCKED FOR PC DOWNLOAD &amp; PRINT ✓</span>`;
+      } else if (j.status === "completed") {
+        pills += `<span class="kbadge-mint">✓ PRINTED · READY AT COUNTER</span>`;
+      } else if (j.status === "printing") {
+        pills += `<span class="kbadge-amber">● PRINTING NOW</span>`;
+      } else if (j.status === "rejected" || j.status === "cancelled" || j.status === "failed") {
+        pills += `<span class="kbadge-rose">${esc(j.status.toUpperCase())}</span>`;
+      } else {
+        pills += `<span class="kbadge-mint">✓ SENT TO COUNTER PC · READY</span>`;
+      }
+      if (j.paid) pills += `<span class="kbadge-mint">PAID</span>`;
+
+      const pageTxt = j.billable_pages > 0
+        ? `${j.billable_pages} Page${j.billable_pages === 1 ? "" : "s"} × ${j.copies}`
+        : `Locked PDF × ${j.copies}`;
+      const priceTxt = j.price > 0 ? `${esc(j.currency)}${Number(j.price).toFixed(2)}` : "Price at counter";
+      const subTxt = isUnlockedRam ? "Password authenticated in RAM" : (j.status_message || "");
+
       return `
-      <div class="korder">
-        <div class="korder-top">
-          <span class="kticket">#${j.ticket_no}</span>
-          <span class="kstatus st-${esc(j.status)}">${esc(j.status.replace("_", " "))}</span>
+      <div class="kdoc-card">
+        <div class="kdoc-main">
+          <div class="kdoc-name">${esc(j.filename)}</div>
+          <div class="kdoc-pills">${pills}</div>
+          <div class="kdoc-meta">
+            <span>#${j.ticket_no} · ${pageTxt} · ${j.color_mode === "color" ? "Color" : "B&W"} · ${priceTxt}</span>
+            <a class="kdoc-link" href="/api/kiosk/receipt/${esc(j.id)}" target="_blank">Receipt</a>
+          </div>
+          ${subTxt ? `<div class="kdoc-meta">${esc(subTxt)}</div>` : ""}
         </div>
-        <div class="korder-name">${esc(j.filename)}${lockedTag}</div>
-        <div class="korder-meta">
-          ${j.billable_pages > 0 ? `${j.billable_pages} pg × ${j.copies}` : `Locked PDF × ${j.copies}`} (${j.color_mode === "color" ? "Color" : "B&W"}, ${esc(j.paper_size)}, ${j.nup}-up) •
-          <strong>${j.price > 0 ? `${esc(j.currency)}${Number(j.price).toFixed(2)}` : "Price at counter"}</strong> ${j.paid ? "· PAID" : ""}${wipedTag}
-        </div>
-        <div class="korder-meta">${esc(j.status_message || "")}</div>
-        <div class="korder-actions">
-          <a href="/api/kiosk/receipt/${esc(j.id)}" target="_blank">🧾 Receipt</a>
-          ${cancelBtn}
-        </div>
+        ${trashBtn}
       </div>`;
     }).join("");
     wrap.querySelectorAll("[data-cancel]").forEach((b) => {
       b.addEventListener("click", async () => {
         const res = await fetch(`/api/kiosk/my-jobs/${b.dataset.cancel}`, { method: "DELETE" });
         if (res.ok) loadMyJobs();
+        else {
+          const err = await res.json().catch(() => ({}));
+          alert(err.detail || "Could not delete file.");
+        }
       });
     });
   }
@@ -120,7 +155,11 @@
   function connectWs() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const ws = new WebSocket(`${proto}://${location.host}/ws/kiosk`);
-    ws.onopen = () => { $("#wsPill").textContent = "● Live"; };
+    ws.onopen = () => {
+      const p = $("#wsPill");
+      p.classList.remove("offline");
+      p.innerHTML = `<span class="kdot"></span> ENCRYPTED · AUTO-SHRED`;
+    };
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
@@ -141,7 +180,9 @@
       } catch (_) {}
     };
     ws.onclose = () => {
-      $("#wsPill").textContent = "○ Offline";
+      const p = $("#wsPill");
+      p.classList.add("offline");
+      p.innerHTML = `<span class="kdot"></span> RECONNECTING`;
       setTimeout(connectWs, 3000);
     };
   }
@@ -151,9 +192,12 @@
     const wrap = $("#exPicked");
     $("#exSendBtn").disabled = state.exFiles.length === 0;
     wrap.innerHTML = state.exFiles.map((f, i) => `
-      <div class="kpick-row">
-        <span>📎 ${esc(f.name)} (${fmtBytes(f.size)})</span>
-        <button type="button" data-exrm="${i}">✕</button>
+      <div class="kdoc-card">
+        <div class="kdoc-main">
+          <div class="kdoc-name">${esc(f.name)}</div>
+          <div class="kdoc-meta">${fmtBytes(f.size)} · Ready to send</div>
+        </div>
+        <button type="button" class="ktrash-btn" data-exrm="${i}" aria-label="Remove">${TRASH_SVG}</button>
       </div>`).join("");
     wrap.querySelectorAll("[data-exrm]").forEach((b) => {
       b.addEventListener("click", () => {
@@ -173,36 +217,41 @@
       const toCafe = all.filter((x) => x.direction === "to_cafe");
 
       const fWrap = $("#exFromCafeList");
+      const badge = $("#dzBadge");
+      if (badge) {
+        badge.textContent = String(fromCafe.length);
+        badge.classList.toggle("hidden", fromCafe.length === 0);
+      }
       fWrap.innerHTML = fromCafe.length ? fromCafe.map((x) => `
-        <div class="korder">
-          <div class="korder-top">
-            <span class="korder-name" style="margin:0">${esc(x.filename)}</span>
-            <span class="kstatus st-completed">From Counter</span>
+        <div class="kdoc-card">
+          <div class="kdoc-main">
+            <div class="kdoc-name">${esc(x.filename)}</div>
+            <div class="kdoc-pills"><span class="kbadge-mint">FROM COUNTER · MANUAL DOWNLOAD</span></div>
+            <div class="kdoc-meta">${fmtBytes(x.file_size)}${x.note ? ` · ${esc(x.note)}` : ""} · ${new Date(x.created_at * 1000).toLocaleTimeString()}</div>
+            <a class="kdoc-dl" href="/api/kiosk/exchange/download/${esc(x.id)}" download="${esc(x.filename)}">↓ Download File</a>
           </div>
-          <div class="korder-meta">${fmtBytes(x.file_size)}${x.note ? ` • ${esc(x.note)}` : ""} • ${new Date(x.created_at * 1000).toLocaleTimeString()}</div>
-          <div class="korder-actions">
-            <a class="kdl-btn" href="/api/kiosk/exchange/download/${esc(x.id)}" download="${esc(x.filename)}">↓ Download File</a>
-            <button type="button" data-exdel="${esc(x.id)}">Remove</button>
-          </div>
+          <button type="button" class="ktrash-btn" data-exdel="${esc(x.id)}" aria-label="Remove">${TRASH_SVG}</button>
         </div>`).join("") : `<div class="kempty">No files received from the counter yet.</div>`;
 
       const tWrap = $("#exToCafeList");
       tWrap.innerHTML = toCafe.length ? toCafe.map((x) => `
-        <div class="korder">
-          <div class="korder-top">
-            <span class="korder-name" style="margin:0">${esc(x.filename)}</span>
-            <span class="kstatus st-printing">Sent</span>
+        <div class="kdoc-card">
+          <div class="kdoc-main">
+            <div class="kdoc-name">${esc(x.filename)}</div>
+            <div class="kdoc-pills"><span class="kbadge-amber">SENT TO COUNTER</span></div>
+            <div class="kdoc-meta">${fmtBytes(x.file_size)}${x.note ? ` · ${esc(x.note)}` : ""} · ${new Date(x.created_at * 1000).toLocaleTimeString()}</div>
           </div>
-          <div class="korder-meta">${fmtBytes(x.file_size)}${x.note ? ` • ${esc(x.note)}` : ""} • ${new Date(x.created_at * 1000).toLocaleTimeString()}</div>
-          <div class="korder-actions">
-            <button type="button" data-exdel="${esc(x.id)}">Shred</button>
-          </div>
+          <button type="button" class="ktrash-btn" data-exdel="${esc(x.id)}" aria-label="Shred">${TRASH_SVG}</button>
         </div>`).join("") : `<div class="kempty">Files you send to the counter appear here until auto-deleted.</div>`;
 
       $$("[data-exdel]").forEach((b) => {
         b.addEventListener("click", async () => {
           const r = await fetch(`/api/kiosk/exchange/${encodeURIComponent(b.dataset.exdel)}`, { method: "DELETE" });
           if (r.ok) loadExchange();
+          else {
+            const err = await r.json().catch(() => ({}));
+            alert(err.detail || "Could not delete file.");
+          }
         });
       });
     } catch (_) {}
@@ -255,6 +304,21 @@
     }
   }
 
+  // Primary View Tabs: Print vs Drop Zone
+  function switchCustomerView(view) {
+    const isPrint = view === "print";
+    $("#view-print").classList.toggle("hidden", !isPrint);
+    $("#view-dropzone").classList.toggle("hidden", isPrint);
+    $("#printDock").classList.toggle("hidden", !isPrint);
+    $$(".knav-btn").forEach((b) => {
+      const on = b.dataset.view === view;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    if (!isPrint) loadExchange();
+  }
+  $$(".knav-btn").forEach((b) => b.addEventListener("click", () => switchCustomerView(b.dataset.view)));
+
   // Bind UI
   $$(".ktab").forEach((t) => {
     t.addEventListener("click", () => {
@@ -263,13 +327,13 @@
       renderPicked();
       $$(".ktab").forEach((x) => x.classList.toggle("active", x === t));
       if (state.mode === "camera") {
-        $("#dropIcon").textContent = "📸";
-        $("#dropTitle").textContent = "Tap to scan document pages with camera";
+        $("#dropTitle").innerHTML = "Scan Document<br />Pages to PDF";
+        $("#dropBtnText").textContent = "Open Phone Camera";
         $("#dropSub").textContent = "Photos merge automatically into 1 clean printable PDF";
       } else {
-        $("#dropIcon").textContent = "↑";
-        $("#dropTitle").textContent = "Tap to choose PDF, DOCX, Photos or Text";
-        $("#dropSub").textContent = "Multiple files supported • Auto-deleted after printing for privacy";
+        $("#dropTitle").innerHTML = "Drop or Share<br />from WhatsApp";
+        $("#dropBtnText").textContent = "Select File from Recent";
+        $("#dropSub").textContent = "💡 Long-press in WhatsApp → Tap Share → select LANPulse";
       }
     });
   });
@@ -282,7 +346,8 @@
   $("#fileInput").addEventListener("change", (e) => addFiles(e.target.files));
   $("#camInput").addEventListener("change", (e) => addFiles(e.target.files));
 
-  $("#exPickBtn").addEventListener("click", () => $("#exFileInput").click());
+  $("#exPickBtn").addEventListener("click", (e) => { e.stopPropagation(); $("#exFileInput").click(); });
+  $("#exPickArea").addEventListener("click", () => $("#exFileInput").click());
   $("#exFileInput").addEventListener("change", (e) => {
     for (const f of Array.from(e.target.files || [])) state.exFiles.push(f);
     e.target.value = "";
@@ -332,8 +397,8 @@
   }));
   $("#paperSize").addEventListener("change", updateRateHint);
   $("#nupSel").addEventListener("change", updateRateHint);
-  $("#cpMinus").addEventListener("click", () => { state.copies = Math.max(1, state.copies - 1); $("#cpVal").textContent = state.copies; });
-  $("#cpPlus").addEventListener("click", () => { state.copies = Math.min(100, state.copies + 1); $("#cpVal").textContent = state.copies; });
+  $("#cpMinus").addEventListener("click", () => { state.copies = Math.max(1, state.copies - 1); $("#cpVal").textContent = `[ ${pad2(state.copies)} ]`; });
+  $("#cpPlus").addEventListener("click", () => { state.copies = Math.min(100, state.copies + 1); $("#cpVal").textContent = `[ ${pad2(state.copies)} ]`; });
 
   $("#notifBtn").addEventListener("click", async () => {
     if (!("Notification" in window)) return;

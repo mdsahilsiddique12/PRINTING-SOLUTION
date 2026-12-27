@@ -3,175 +3,243 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-  <meta name="theme-color" content="#F2EFE9" />
+  <meta name="theme-color" content="#F5F0E7" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="/static/kiosk-icon-192.png" />
   <link rel="apple-touch-icon" href="/static/kiosk-icon-192.png" />
-  <title>Send to Print — Guest Counter</title>
+  <title>LANPulse // Print Drop</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/kiosk.css" />
 </head>
 <body>
-  <header class="khead">
-    <div>
-      <div class="ktag">GUEST PRINT COUNTER · NO APP NEEDED</div>
-      <h1 id="shopName">LANPulse Print Cafe</h1>
-    </div>
-    <span class="kpill" id="wsPill">● Live</span>
-  </header>
-
-  <main class="kwrap">
-    <div id="pausedBanner" class="kbanner hidden">
-      Uploads are temporarily paused by the counter staff. Please check with the desk.
-    </div>
-
-    <div id="installBanner" class="kinstall hidden">
-      <div>
-        <strong>Share straight from WhatsApp?</strong>
-        <span>Install Quick-Print once so LANPulse appears in your phone's Share menu.</span>
+  <div class="kframe">
+    <!-- Minimal Archival Header -->
+    <header class="khead">
+      <div class="kbrand">
+        <span class="kbrand-main">LANPulse <span class="kbrand-sep">//</span> PRINT DROP</span>
+        <span class="kbrand-shop" id="shopName">LANPulse Print Cafe</span>
       </div>
-      <button type="button" id="installBtn" class="kinstall-btn">Install</button>
-    </div>
+      <span class="kpill" id="wsPill"><span class="kdot"></span> ENCRYPTED · AUTO-SHRED</span>
+    </header>
 
-    <div id="sharedNotice" class="kshared hidden"></div>
+    <main class="kwrap">
+      <!-- Primary Top-Level View Tabs: Print vs Drop Zone -->
+      <nav class="knav" role="tablist" aria-label="Customer sections">
+        <button type="button" class="knav-btn active" role="tab" aria-selected="true" data-view="print">
+          Print
+        </button>
+        <button type="button" class="knav-btn" role="tab" aria-selected="false" data-view="dropzone">
+          Drop Zone <span id="dzBadge" class="knav-badge hidden">0</span>
+        </button>
+      </nav>
 
-    <section class="kcard">
-      <div class="ktabs">
-        <button class="ktab active" data-mode="file">Upload Documents</button>
-        <button class="ktab" data-mode="camera">📸 Camera Scan → PDF</button>
+      <div id="pausedBanner" class="kbanner hidden">
+        Uploads are temporarily paused by the counter staff. Please check with the desk.
       </div>
 
-      <div class="ktip">
-        💡 <strong>WhatsApp tip:</strong> Open your PDF/photo in WhatsApp first — it shows right at the top of <strong>Recent</strong> when you tap below (no app needed).
+      <div id="installBanner" class="kinstall hidden">
+        <div>
+          <strong>Share straight from WhatsApp?</strong>
+          <span>Install Quick-Print once so LANPulse appears in your phone's Share menu.</span>
+        </div>
+        <button type="button" id="installBtn" class="kinstall-btn">Install</button>
       </div>
 
-      <div class="kdrop" id="dropArea">
-        <input type="file" id="fileInput" hidden multiple accept=".pdf,.png,.jpg,.jpeg,.jfif,.bmp,.webp,.gif,.tif,.tiff,.txt,.md,.csv,.docx" />
-        <input type="file" id="camInput" hidden multiple accept="image/*" capture="environment" />
-        <div class="kdrop-ic" id="dropIcon">↑</div>
-        <strong id="dropTitle">Tap to choose PDF, DOCX, Photos or Text</strong>
-        <span id="dropSub">Multiple files supported • Auto-deleted after printing for privacy</span>
-      </div>
-      <div id="pickedList" class="kpicks"></div>
+      <div id="sharedNotice" class="kshared hidden"></div>
 
-      <div class="kfield">
-        <label for="custName">Your Name (called at counter)</label>
-        <input id="custName" class="kinput" maxlength="40" placeholder="e.g. Rahul / Table 3" />
-      </div>
+      <!-- ==================== TAB 1: PRINT ==================== -->
+      <div id="view-print" class="kview active">
+        <!-- Postage-Stamp Hero Drop Card -->
+        <section class="kstamp-shell">
+          <div class="kstamp" id="dropArea" role="button" tabindex="0" aria-label="Select files to print">
+            <input type="file" id="fileInput" hidden multiple accept=".pdf,.png,.jpg,.jpeg,.jfif,.bmp,.webp,.gif,.tif,.tiff,.txt,.md,.csv,.docx" />
+            <input type="file" id="camInput" hidden multiple accept="image/*" capture="environment" />
 
-      <div class="kgrid2">
-        <div class="kfield">
-          <label>Color Mode</label>
-          <div class="kseg" id="colorSeg">
-            <button type="button" class="active" data-val="bw">B&amp;W</button>
-            <button type="button" data-val="color">Color</button>
+            <div class="kstamp-inner">
+              <div class="kdrop-ic" id="dropIcon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 14V3" />
+                  <path d="m7.5 7.5 4.5-4.5 4.5 4.5" />
+                  <path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" />
+                  <path d="M4 13h4l1.5 2h5l1.5-2h4" />
+                </svg>
+              </div>
+
+              <h1 class="kstamp-title" id="dropTitle">Drop or Share<br />from WhatsApp</h1>
+
+              <div class="kcta-orange" id="dropBtnLabel">
+                <span id="dropBtnText">Select File from Recent</span>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 15V3" />
+                  <path d="m8 7 4-4 4 4" />
+                  <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+                </svg>
+              </div>
+
+              <p class="kstamp-tip" id="dropSub">
+                💡 Long-press in WhatsApp → Tap Share → select LANPulse
+              </p>
+            </div>
           </div>
+        </section>
+
+        <!-- Subtle Mode Toggle (Files vs Camera Scan -> PDF) -->
+        <div class="ktabs-mini" role="tablist" aria-label="Upload mode">
+          <button type="button" class="ktab active" data-mode="file">Upload Documents</button>
+          <button type="button" class="ktab" data-mode="camera">Camera Scan → PDF</button>
         </div>
-        <div class="kfield">
-          <label>Copies</label>
-          <div class="kstep">
-            <button type="button" id="cpMinus">−</button>
-            <span id="cpVal">1</span>
-            <button type="button" id="cpPlus">+</button>
+
+        <!-- Picked Files (Pending Submit) -->
+        <div id="pickedList" class="kqueue"></div>
+        <div id="submitMsg" class="kmsg"></div>
+
+        <!-- Live Uploaded Orders / Queue Cards -->
+        <section class="kqueue-sec">
+          <div class="ksec-row">
+            <span class="ksec-lbl">ACTIVE ORDERS</span>
+            <button id="notifBtn" class="kmini-pill">Enable Alerts</button>
           </div>
-        </div>
-      </div>
-
-      <div class="kgrid2">
-        <div class="kfield">
-          <label for="paperSize">Paper Size</label>
-          <select id="paperSize" class="kinput">
-            <option value="A4">A4</option>
-            <option value="A3">A3</option>
-            <option value="Letter">Letter</option>
-            <option value="Legal">Legal</option>
-          </select>
-        </div>
-        <div class="kfield">
-          <label for="nupSel">Pages per Sheet</label>
-          <select id="nupSel" class="kinput">
-            <option value="1">1-up (Normal)</option>
-            <option value="2">2-up (Save Paper)</option>
-            <option value="4">4-up (Handout)</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="kgrid2">
-        <div class="kfield">
-          <label for="pageRange">Page Range (optional)</label>
-          <input id="pageRange" class="kinput" placeholder="e.g. 1-3, 5 (all)" />
-        </div>
-        <div class="kfield">
-          <label>Sides</label>
-          <div class="kseg" id="duplexSeg">
-            <button type="button" class="active" data-val="0">Single</button>
-            <button type="button" data-val="1">2-Sided</button>
+          <div id="myJobsList" class="kqueue">
+            <div class="kempty">Your uploaded print tickets will appear here with live status updates.</div>
           </div>
+        </section>
+
+        <!-- Expandable Print Options (Keeps Primary View Ultra-Clean!) -->
+        <details class="kopts">
+          <summary>
+            <span>More print options (Name, Size, 2-Sided, Range)</span>
+            <span class="kopts-chev">▾</span>
+          </summary>
+          <div class="kopts-body">
+            <div class="kfield">
+              <label for="custName">Your Name (called at counter)</label>
+              <input id="custName" class="kinput" maxlength="40" placeholder="e.g. Rahul / Table 3" />
+            </div>
+            <div class="kgrid2">
+              <div class="kfield">
+                <label for="paperSize">Paper Size</label>
+                <select id="paperSize" class="kinput">
+                  <option value="A4">A4</option>
+                  <option value="A3">A3</option>
+                  <option value="Letter">Letter</option>
+                  <option value="Legal">Legal</option>
+                </select>
+              </div>
+              <div class="kfield">
+                <label for="nupSel">Pages per Sheet</label>
+                <select id="nupSel" class="kinput">
+                  <option value="1">1-up (Normal)</option>
+                  <option value="2">2-up (Save Paper)</option>
+                  <option value="4">4-up (Handout)</option>
+                </select>
+              </div>
+            </div>
+            <div class="kgrid2">
+              <div class="kfield">
+                <label for="pageRange">Page Range</label>
+                <input id="pageRange" class="kinput" placeholder="e.g. 1-3, 5 (all)" />
+              </div>
+              <div class="kfield">
+                <label>Sides</label>
+                <div class="kseg-soft" id="duplexSeg">
+                  <button type="button" class="active" data-val="0">Single</button>
+                  <button type="button" data-val="1">2-Sided</button>
+                </div>
+              </div>
+            </div>
+            <div class="kfield">
+              <label for="custNote">Note for Counter</label>
+              <input id="custNote" class="kinput" maxlength="160" placeholder="e.g. staple top-left, urgent" />
+            </div>
+            <div class="krate" id="rateSummary">Estimated charge is calculated automatically at submission.</div>
+          </div>
+        </details>
+      </div>
+
+      <!-- ==================== TAB 2: DROP ZONE ==================== -->
+      <div id="view-dropzone" class="kview hidden">
+        <section class="kstamp-shell">
+          <div class="kstamp kstamp-dz" id="exPickArea" role="button" tabindex="0" aria-label="Attach files for counter drop zone">
+            <input type="file" id="exFileInput" hidden multiple accept=".pdf,.png,.jpg,.jpeg,.jfif,.bmp,.webp,.gif,.tif,.tiff,.txt,.md,.csv,.docx,.zip" />
+            <div class="kstamp-inner">
+              <div class="kdrop-ic" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 1l4 4-4 4" />
+                  <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                  <path d="M7 23l-4-4 4-4" />
+                  <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+                </svg>
+              </div>
+              <h2 class="kstamp-title" style="font-size:1.36rem">Counter Drop Zone</h2>
+              <button type="button" id="exPickBtn" class="kcta-orange" style="border:none;cursor:pointer">
+                <span>Attach Files to Send</span>
+              </button>
+              <p class="kstamp-tip">Send without printing or manually download files from the counter. Never auto-saved.</p>
+            </div>
+          </div>
+        </section>
+
+        <div class="kopts" style="padding:13px 14px;display:flex;flex-direction:column;gap:9px">
+          <input id="exNote" class="kinput" maxlength="160" placeholder="Optional note for counter (e.g. crop passport photo)" />
+          <div id="exPicked" class="kqueue"></div>
+          <button type="button" id="exSendBtn" class="ksend-black" style="min-height:46px" disabled>
+            <span>SEND TO COUNTER</span><span aria-hidden="true">→</span>
+          </button>
+          <div id="exMsg" class="kmsg"></div>
+        </div>
+
+        <section class="kqueue-sec">
+          <div class="ksec-row">
+            <span class="ksec-lbl">FILES FROM COUNTER (TAP TO DOWNLOAD)</span>
+            <button id="exRefreshBtn" class="kmini-pill" type="button">↻ Refresh</button>
+          </div>
+          <div id="exFromCafeList" class="kqueue">
+            <div class="kempty">No files received from the counter yet.</div>
+          </div>
+        </section>
+
+        <section class="kqueue-sec">
+          <div class="ksec-row">
+            <span class="ksec-lbl">SENT BY ME</span>
+          </div>
+          <div id="exToCafeList" class="kqueue">
+            <div class="kempty">Files you send to the counter appear here until auto-deleted.</div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Fixed Tactile Bottom Action Bar (Print Tab Only!) -->
+    <footer class="kdock" id="printDock">
+      <div class="kdock-controls">
+        <div class="kseg-pill" id="colorSeg" role="group" aria-label="Color mode">
+          <button type="button" class="active" data-val="bw">B&amp;W</button>
+          <button type="button" data-val="color">COLOR</button>
+        </div>
+
+        <div class="kstep-pill" role="group" aria-label="Copies">
+          <span class="kstep-lbl">COPIES <strong id="cpVal">[ 01 ]</strong></span>
+          <button type="button" id="cpMinus" aria-label="Decrease copies">−</button>
+          <button type="button" id="cpPlus" aria-label="Increase copies">+</button>
         </div>
       </div>
 
-      <div class="kfield">
-        <label for="custNote">Note for Counter (optional)</label>
-        <input id="custNote" class="kinput" maxlength="160" placeholder="e.g. staple top-left, urgent" />
-      </div>
+      <button id="submitBtn" class="ksend-black" disabled>
+        <span>SEND TO COUNTER PRINTER</span>
+        <span aria-hidden="true">→</span>
+      </button>
 
-      <div class="krate" id="rateSummary">Estimated charge is calculated automatically at submission.</div>
-
-      <button id="submitBtn" class="ksubmit" disabled>Send to Print Counter →</button>
-      <div id="submitMsg" class="kmsg"></div>
-    </section>
-
-    <section class="kcard">
-      <div class="kcard-head">
-        <h2>My Orders</h2>
-        <button id="notifBtn" class="kmini">Enable Alerts</button>
-      </div>
-      <div id="myJobsList" class="korders">
-        <div class="kempty">Your uploaded print tickets will appear here with live status updates.</div>
-      </div>
-    </section>
-
-    <section class="kcard">
-      <div class="kcard-head">
-        <h2>Counter File Dropzone</h2>
-        <button id="exRefreshBtn" class="kmini">↻ Refresh</button>
-      </div>
-      <p class="kex-sub">Send files to the counter without printing, or manually download files the counter sends back to you. Files are never auto-saved to your phone.</p>
-
-      <div class="kex-send">
-        <input type="file" id="exFileInput" hidden multiple accept=".pdf,.png,.jpg,.jpeg,.jfif,.bmp,.webp,.gif,.tif,.tiff,.txt,.md,.csv,.docx,.zip" />
-        <button type="button" id="exPickBtn" class="kbtn-sec">Attach Files</button>
-        <input id="exNote" class="kinput" maxlength="160" placeholder="Optional note for counter" />
-        <button type="button" id="exSendBtn" class="ksubmit kbtn-inline" disabled>Send to Counter →</button>
-      </div>
-      <div id="exPicked" class="kpicks"></div>
-      <div id="exMsg" class="kmsg"></div>
-
-      <div class="kex-group">
-        <div class="kex-lbl">Files from Counter (Tap to Download)</div>
-        <div id="exFromCafeList" class="korders">
-          <div class="kempty">No files received from the counter yet.</div>
-        </div>
-      </div>
-
-      <div class="kex-group">
-        <div class="kex-lbl">Sent by Me</div>
-        <div id="exToCafeList" class="korders">
-          <div class="kempty">Files you send to the counter appear here until auto-deleted.</div>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer class="kfoot">
-    <span>Your files stay on this shop's local Wi-Fi and are automatically shredded after retention.</span>
-  </footer>
+      <div class="kdock-foot">ZERO STORAGE · SHREDDED INSTANTLY AFTER PRINT · NO DISK TRACE</div>
+    </footer>
+  </div>
 
   <!-- Protected PDF In-Memory Unlock Modal -->
   <div id="kPdfModal" class="kmodal hidden" role="dialog" aria-modal="true" aria-labelledby="kPdfTitle">
     <div class="kmodal-card">
-      <div class="ktag" id="kPdfStep">PROTECTED PDF DETECTED</div>
-      <h2 id="kPdfTitle">Unlock on your phone</h2>
+      <div class="kbadge-amber" id="kPdfStep">🔒 PROTECTED PDF DETECTED</div>
+      <h2 id="kPdfTitle">Unlock in RAM or send locked</h2>
       <p class="kmodal-file" id="kPdfFile">document.pdf</p>
 
       <label for="kPdfPass" class="kmodal-label">PDF Password</label>
@@ -190,13 +258,17 @@
         </ul>
       </details>
 
-      <div class="kpriv-badge">🔒 Unlocked in RAM on shop PC · Password is never saved, shown to staff, or logged.</div>
+      <div class="kbadge-mint" style="margin-top:12px;width:100%;justify-content:center">
+        🔓 Unlocked in RAM only · Password is never saved or logged
+      </div>
 
       <div class="kmodal-actions">
         <button type="button" id="kPdfCancel" class="kbtn-sec">Cancel</button>
-        <button type="button" id="kPdfUnlock" class="ksubmit kbtn-inline">Unlock &amp; Send →</button>
+        <button type="button" id="kPdfUnlock" class="kcta-mini">Unlock &amp; Send →</button>
       </div>
-      <button type="button" id="kPdfSendLocked" class="kbtn-sec kbtn-locked">Send Locked to Counter (Download / Format on PC) →</button>
+      <button type="button" id="kPdfSendLocked" class="kbtn-sec kbtn-locked">
+        Send Locked to Counter (Download / Format on PC) →
+      </button>
     </div>
   </div>
 
