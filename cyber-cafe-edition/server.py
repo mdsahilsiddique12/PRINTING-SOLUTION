@@ -352,6 +352,21 @@ def _make_qr_png(url: str) -> bytes:
     return buf.getvalue()
 
 
+def _safe_delete_in_dir(path: Path, allowed_dir: Path) -> tuple[bool, bool]:
+    """Delete ONLY if the resolved path sits strictly inside the café's default folder.
+    Returns (in_allowed_dir, deleted)."""
+    try:
+        base = allowed_dir.resolve()
+        target = path.resolve()
+    except Exception:
+        return False, False
+    if base not in target.parents:
+        return False, False
+    if not target.is_file():
+        return True, False
+    return True, secure_delete(target)
+
+
 def _retention_worker(stop: threading.Event) -> None:
     """Automatically shreds expired customer files & exchange dropzone files per shop privacy retention setting."""
     while not stop.wait(45.0):
@@ -364,14 +379,16 @@ def _retention_worker(stop: threading.Event) -> None:
             expired = db.list_unwiped_expired(hours)
             for job in expired:
                 p = Path(job["stored_path"])
-                if secure_delete(p):
+                allowed, deleted = _safe_delete_in_dir(p, UPLOADS_DIR)
+                if allowed and deleted:
                     _clear_job_pdf_password(job["id"])
                     updated = db.update_job(job["id"], wiped=True)
                     if updated:
                         _notify_job(updated)
                     db.log_audit("system", "auto_wipe", f"Shredded expired ticket #{job['ticket_no']} ({job['filename']})")
             for ex in db.list_expired_exchange(hours):
-                if secure_delete(Path(ex["stored_path"])):
+                allowed, deleted = _safe_delete_in_dir(Path(ex["stored_path"]), EXCHANGE_DIR)
+                if allowed and deleted:
                     db.mark_exchange_wiped(ex["id"])
                     db.log_audit("system", "auto_wipe_exchange", f"Shredded expired exchange file ({ex['filename']})")
         except Exception:
@@ -1124,15 +1141,21 @@ async def kiosk_cancel_my_job(job_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Order not found.")
     if job["status"] == "printing":
         raise HTTPException(status_code=400, detail="Cannot delete while actively printing.")
-    wiped = secure_delete(Path(job["stored_path"]))
+    p = Path(job["stored_path"])
+    allowed, deleted = _safe_delete_in_dir(p, UPLOADS_DIR)
+    if not allowed:
+        raise HTTPException(
+            status_code=403,
+            detail="Delete is only allowed for files inside the café's default uploads folder.",
+        )
     _clear_job_pdf_password(job_id)
     if job["status"] == "awaiting_approval":
-        updated = db.update_job(job_id, status="cancelled", status_message="Deleted & shredded by customer.", wiped=True if wiped or not Path(job["stored_path"]).exists() else False)
+        updated = db.update_job(job_id, status="cancelled", status_message="Deleted & shredded by customer.", wiped=True)
     else:
         updated = db.update_job(job_id, status_message="File deleted & shredded by customer.", wiped=True)
     if updated:
         _notify_job(updated)
-    return {"ok": True, "wiped": True}
+    return {"ok": True, "wiped": deleted or not p.exists()}
 
 
 def _render_receipt_html(job: dict[str, Any], s: dict[str, Any]) -> str:
@@ -1268,7 +1291,12 @@ async def kiosk_exchange_delete(file_id: str, request: Request):
     item = db.get_exchange_file(file_id)
     if not item or not ctok or item["customer_token"] != ctok:
         raise HTTPException(status_code=404, detail="File not found.")
-    secure_delete(Path(item["stored_path"]))
+    allowed, _deleted = _safe_delete_in_dir(Path(item["stored_path"]), EXCHANGE_DIR)
+    if not allowed:
+        raise HTTPException(
+            status_code=403,
+            detail="Delete is only allowed for files inside the café's default dropzone folder.",
+        )
     updated = db.mark_exchange_wiped(file_id)
     if updated:
         _notify_exchange(updated, event="exchange_update")
@@ -1357,7 +1385,12 @@ async def counter_exchange_delete(file_id: str, _sess: dict = Depends(require_co
     item = db.get_exchange_file(file_id)
     if not item:
         raise HTTPException(status_code=404, detail="File not found.")
-    secure_delete(Path(item["stored_path"]))
+    allowed, _deleted = _safe_delete_in_dir(Path(item["stored_path"]), EXCHANGE_DIR)
+    if not allowed:
+        raise HTTPException(
+            status_code=403,
+            detail="Delete is only allowed for files inside the café's default dropzone folder.",
+        )
     updated = db.mark_exchange_wiped(file_id)
     if updated:
         _notify_exchange(updated, event="exchange_update")
@@ -1464,7 +1497,7 @@ def _execute_print_job_bg(job_id: str, printer_name: str, actor_role: str, actor
         )
         wiped = False
         if db.get_settings().get("auto_delete_after_print", True):
-            wiped = secure_delete(file_path)
+            _allowed, wiped = _safe_delete_in_dir(file_path, UPLOADS_DIR)
         _clear_job_pdf_password(job_id)
         done = db.update_job(job_id, status="completed", status_message=msg, completed_at=time.time(), wiped=wiped)
         db.log_audit(actor_role, "print_completed", f"Ticket #{job['ticket_no']} printed on {printer_name}", actor_ip)
@@ -1586,7 +1619,12 @@ async def counter_reject(job_id: str, body: RejectBody, request: Request, sess: 
     job = db.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found.")
-    wiped = secure_delete(Path(job["stored_path"]))
+    allowed, wiped = _safe_delete_in_dir(Path(job["stored_path"]), UPLOADS_DIR)
+    if not allowed:
+        raise HTTPException(
+            status_code=403,
+            detail="Delete is only allowed for files inside the café's default uploads folder.",
+        )
     _clear_job_pdf_password(job_id)
     updated = db.update_job(job_id, status="rejected", status_message=body.reason[:180], wiped=wiped)
     db.log_audit(sess["role"], "reject_job", f"Rejected ticket #{job['ticket_no']}: {body.reason}", request.client.host if request.client else "")
@@ -1610,7 +1648,12 @@ async def counter_wipe_job(job_id: str, request: Request, sess: dict = Depends(r
     job = db.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found.")
-    wiped = secure_delete(Path(job["stored_path"]))
+    allowed, wiped = _safe_delete_in_dir(Path(job["stored_path"]), UPLOADS_DIR)
+    if not allowed:
+        raise HTTPException(
+            status_code=403,
+            detail="Delete is only allowed for files inside the café's default uploads folder.",
+        )
     _clear_job_pdf_password(job_id)
     updated = db.update_job(job_id, wiped=True)
     db.log_audit(sess["role"], "manual_wipe", f"Shredded file for ticket #{job['ticket_no']}", request.client.host if request.client else "")
@@ -1855,12 +1898,14 @@ async def admin_wipe_expired(request: Request, sess: dict = Depends(require_owne
     expired = db.list_unwiped_expired(0.0)
     count = 0
     for job in expired:
-        if secure_delete(Path(job["stored_path"])):
+        allowed, deleted = _safe_delete_in_dir(Path(job["stored_path"]), UPLOADS_DIR)
+        if allowed and deleted:
             _clear_job_pdf_password(job["id"])
             db.update_job(job["id"], wiped=True)
             count += 1
     for ex in db.list_expired_exchange(0.0):
-        if secure_delete(Path(ex["stored_path"])):
+        allowed, deleted = _safe_delete_in_dir(Path(ex["stored_path"]), EXCHANGE_DIR)
+        if allowed and deleted:
             db.mark_exchange_wiped(ex["id"])
             count += 1
     db.log_audit(sess["role"], "wipe_completed", f"Manually shredded {count} finished customer file(s)", request.client.host if request.client else "")
