@@ -886,6 +886,19 @@
     } catch (_) {}
   }
 
+  $$(".subtab[data-settab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.settab;
+      $$(".subtab[data-settab]").forEach((b) => b.classList.toggle("active", b === btn));
+      ["shop", "pins", "staff", "privacy"].forEach((p) => {
+        const el = $(`#setpane-${p}`);
+        if (el) el.classList.toggle("hidden", p !== key);
+      });
+      if (key === "staff") loadStaffAccounts();
+      if (key === "shop") loadSettings();
+    });
+  });
+
   $$(".subtab[data-dztab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const key = btn.dataset.dztab;

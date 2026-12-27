@@ -303,8 +303,13 @@ body {
   border-radius: 5px;
   font-size: 0.82rem;
 }
+.subtabs4 { grid-template-columns: repeat(4, 1fr); }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+@media (max-width: 1050px) {
+  .grid4 { grid-template-columns: repeat(2, 1fr); }
+}
 @media (max-width: 900px) {
-  .subtabs, .folder-grid { grid-template-columns: 1fr; }
+  .subtabs, .subtabs4, .folder-grid { grid-template-columns: 1fr; }
 }
 
 /* ---------- Glass & Neumorphic Cards ---------- */

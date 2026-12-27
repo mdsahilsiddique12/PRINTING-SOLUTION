@@ -190,79 +190,111 @@
         </div>
       </section>
 
-      <!-- TAB: SETTINGS & PRICING (OWNER ONLY) -->
+      <!-- TAB: SETTINGS & PRICING (OWNER ONLY — HORIZONTAL BARS!) -->
       <section id="tab-settings" class="tab">
-        <div class="grid2">
+        <div class="subtabs subtabs4" role="tablist" aria-label="Shop settings sections">
+          <button type="button" class="subtab active" data-settab="shop">🏪 Shop &amp; Pricing</button>
+          <button type="button" class="subtab" data-settab="pins">🔐 Role PINs</button>
+          <button type="button" class="subtab" data-settab="staff">👥 Staff IDs &amp; Remote</button>
+          <button type="button" class="subtab" data-settab="privacy">🛡 File Privacy</button>
+        </div>
+
+        <!-- Pane 1: Shop Profile & Pricing (Horizontal Grid — Fits Without Scrolling!) -->
+        <div id="setpane-shop" class="setpane">
           <div class="card">
-            <div class="card-h"><h3>Shop Profile &amp; Pricing Rates</h3></div>
-            <div class="field"><label>Organisation ID (Immutable · Staff EXE Binding)</label><input id="sOrgId" class="input" readonly style="font-family:Consolas,monospace;font-weight:800;letter-spacing:0.06em" /></div>
-            <div class="field"><label>Shop Name</label><input id="sShopName" class="input" /></div>
-            <div class="grid2">
+            <div class="card-h"><h3>Shop Profile</h3></div>
+            <div class="grid4">
+              <div class="field"><label>Organisation ID (Immutable)</label><input id="sOrgId" class="input" readonly style="font-family:Consolas,monospace;font-weight:800;letter-spacing:0.06em" /></div>
+              <div class="field"><label>Shop Name</label><input id="sShopName" class="input" /></div>
               <div class="field"><label>Currency Symbol</label><input id="sCurrency" class="input" maxlength="4" /></div>
               <div class="field"><label>Wi-Fi Name (on Poster)</label><input id="sWifi" class="input" /></div>
             </div>
-            <div class="grid2">
-              <div class="field"><label>A4 B&amp;W / sheet</label><input id="sBwA4" type="number" step="0.5" class="input" /></div>
-              <div class="field"><label>A4 Color / sheet</label><input id="sColA4" type="number" step="0.5" class="input" /></div>
-              <div class="field"><label>A3 B&amp;W / sheet</label><input id="sBwA3" type="number" step="0.5" class="input" /></div>
-              <div class="field"><label>A3 Color / sheet</label><input id="sColA3" type="number" step="0.5" class="input" /></div>
+          </div>
+
+          <div class="card mt">
+            <div class="card-h"><h3>Print Pricing Matrix (Per Sheet)</h3></div>
+            <div class="grid4">
+              <div class="field"><label>A4 B&amp;W</label><input id="sBwA4" type="number" step="0.5" class="input" /></div>
+              <div class="field"><label>A4 Color</label><input id="sColA4" type="number" step="0.5" class="input" /></div>
+              <div class="field"><label>A3 B&amp;W</label><input id="sBwA3" type="number" step="0.5" class="input" /></div>
+              <div class="field"><label>A3 Color</label><input id="sColA3" type="number" step="0.5" class="input" /></div>
               <div class="field"><label>Letter B&amp;W</label><input id="sBwLet" type="number" step="0.5" class="input" /></div>
               <div class="field"><label>Letter Color</label><input id="sColLet" type="number" step="0.5" class="input" /></div>
               <div class="field"><label>Legal B&amp;W</label><input id="sBwLeg" type="number" step="0.5" class="input" /></div>
               <div class="field"><label>Legal Color</label><input id="sColLeg" type="number" step="0.5" class="input" /></div>
             </div>
-            <div class="grid2">
+            <div class="grid4" style="margin-top:8px;align-items:end">
               <div class="field"><label>Duplex Discount (%)</label><input id="sDuplexDisc" type="number" step="1" class="input" /></div>
               <div class="field"><label>Retention Hours</label><input id="sRetention" type="number" step="0.5" class="input" /></div>
+              <div class="field" style="grid-column:span 2;display:flex;flex-wrap:wrap;gap:14px;padding-bottom:8px">
+                <label class="chk" style="margin:0"><input type="checkbox" id="sAutoDel" /> Auto-shred after print</label>
+                <label class="chk" style="margin:0"><input type="checkbox" id="sSmartRoute" /> Smart printer routing</label>
+                <label class="chk" style="margin:0"><input type="checkbox" id="sKioskOn" /> Accept Customer QR uploads</label>
+              </div>
             </div>
-            <label class="chk"><input type="checkbox" id="sAutoDel" /> Auto-shred files immediately after printing</label>
-            <label class="chk"><input type="checkbox" id="sSmartRoute" /> Smart printer auto-routing (Color vs B&amp;W)</label>
-            <label class="chk"><input type="checkbox" id="sKioskOn" /> Accept new Customer QR Kiosk uploads</label>
-            <button id="saveSettingsBtn" class="btn btn-hot btn-block mt">Save Shop Settings</button>
+            <div class="row-btns" style="justify-content:flex-end;margin-top:12px">
+              <button id="saveSettingsBtn" class="btn btn-hot">Save Shop Settings</button>
+            </div>
           </div>
+        </div>
 
-          <div class="col-stack">
+        <!-- Pane 2: Role PINs -->
+        <div id="setpane-pins" class="setpane hidden">
+          <div class="grid2">
             <div class="card">
-              <div class="card-h"><h3>Role PINs (Owner &amp; Staff)</h3></div>
+              <div class="card-h"><h3>Owner PIN</h3></div>
+              <p class="muted" style="margin-top:-6px">Full control over pricing, Staff IDs, PC Health, QR settings, and Audit Log.</p>
               <div class="field">
                 <label>New Owner PIN (4–8 digits)</label>
                 <div class="row-btns">
                   <input id="newOwnerPin" class="input" type="password" inputmode="numeric" placeholder="New Owner PIN" />
-                  <button id="saveOwnerPinBtn" class="btn btn-sm">Update</button>
+                  <button id="saveOwnerPinBtn" class="btn btn-hot">Update</button>
                 </div>
               </div>
+            </div>
+            <div class="card">
+              <div class="card-h"><h3>Shared Staff PIN</h3></div>
+              <p class="muted" style="margin-top:-6px">Staff can approve/print orders, manage printers, dropzone &amp; clipboard — blocked from Pricing, PINs &amp; Audit Log.</p>
               <div class="field">
                 <label>New Staff PIN (4–8 digits)</label>
                 <div class="row-btns">
                   <input id="newStaffPin" class="input" type="password" inputmode="numeric" placeholder="New Staff PIN" />
-                  <button id="saveStaffPinBtn" class="btn btn-sm">Update</button>
+                  <button id="saveStaffPinBtn" class="btn btn-hot">Update</button>
                 </div>
               </div>
-              <p class="muted">Staff can approve/print/mark paid, but are strictly blocked from Revenue, Pricing, PINs, and Audit Logs.</p>
             </div>
+          </div>
+        </div>
 
-            <div class="card">
-              <div class="card-h"><h3>Manage Staff IDs &amp; Remote Access</h3></div>
-              <p class="muted" style="margin-top:-6px">Create individual Staff IDs. Toggle <strong>Remote PC</strong> per staff member to choose who is allowed to control the host PC.</p>
-              <div class="grid2">
-                <div class="field"><label>Staff ID</label><input id="stNewId" class="input" placeholder="e.g. S101 or RAHUL" maxlength="20" /></div>
-                <div class="field"><label>Full Name</label><input id="stNewName" class="input" placeholder="e.g. Rahul Verma" maxlength="40" /></div>
+        <!-- Pane 3: Staff IDs & Remote Access -->
+        <div id="setpane-staff" class="setpane hidden">
+          <div class="card">
+            <div class="card-h"><h3>Add / Update Individual Staff Account</h3></div>
+            <p class="muted" style="margin-top:-6px">Create individual Staff IDs bound to your Organisation ID. Toggle <strong>Remote PC</strong> per staff member to choose who can control the host PC.</p>
+            <div class="grid4" style="align-items:end">
+              <div class="field"><label>Staff ID</label><input id="stNewId" class="input" placeholder="e.g. S101" maxlength="20" /></div>
+              <div class="field"><label>Full Name</label><input id="stNewName" class="input" placeholder="e.g. Rahul Verma" maxlength="40" /></div>
+              <div class="field"><label>Staff PIN (4–8 digits)</label><input id="stNewPin" class="input" type="password" inputmode="numeric" placeholder="e.g. 5678" /></div>
+              <div class="field" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:4px">
+                <label class="chk" style="margin:0"><input type="checkbox" id="stNewRemote" /> Remote PC</label>
+                <button id="stAddBtn" class="btn btn-hot">Save Staff</button>
               </div>
-              <div class="grid2">
-                <div class="field"><label>Staff PIN (4–8 digits)</label><input id="stNewPin" class="input" type="password" inputmode="numeric" placeholder="e.g. 5678" /></div>
-                <div class="field" style="display:flex;align-items:flex-end;padding-bottom:6px">
-                  <label class="chk" style="margin:0"><input type="checkbox" id="stNewRemote" /> Allow Remote PC</label>
-                </div>
-              </div>
-              <button id="stAddBtn" class="btn btn-hot btn-block">Add / Update Staff Account</button>
-              <div id="staffAccountsList" class="list mt"></div>
             </div>
+          </div>
+          <div class="card mt">
+            <div class="card-h"><h3>Active Staff Accounts</h3></div>
+            <div id="staffAccountsList" class="list"></div>
+          </div>
+        </div>
 
-            <div class="card">
-              <div class="card-h"><h3>Customer File Privacy</h3></div>
-              <p class="muted">Immediately overwrite &amp; delete all completed, rejected, or cancelled customer files still sitting on disk.</p>
-              <button id="wipeExpiredBtn" class="btn btn-danger btn-block">Shred All Finished Customer Files</button>
+        <!-- Pane 4: Customer File Privacy -->
+        <div id="setpane-privacy" class="setpane hidden">
+          <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap">
+            <div>
+              <h3 style="margin:0 0 6px">Customer File Privacy &amp; Instant Shred</h3>
+              <p class="muted" style="margin:0">Immediately overwrite and delete all completed, rejected, or cancelled customer files still sitting in the café's default folders (<code>uploads/</code> &amp; <code>exchange/</code>).</p>
             </div>
+            <button id="wipeExpiredBtn" class="btn btn-danger">Shred All Finished Customer Files</button>
           </div>
         </div>
       </section>
