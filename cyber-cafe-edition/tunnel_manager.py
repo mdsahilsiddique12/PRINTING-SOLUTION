@@ -12,8 +12,10 @@ import ctypes
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import threading
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Callable
@@ -34,34 +36,84 @@ def find_cloudflared(base_dir: Path) -> Path | None:
     return None
 
 
+def _build_ssl_context() -> ssl.SSLContext:
+    """Use certifi's Mozilla CA bundle when available so Windows Python verifies GitHub TLS cleanly."""
+    try:
+        import certifi  # type: ignore
+
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
+
+
 def download_cloudflared(
     base_dir: Path,
     on_progress: Callable[[str], None] | None = None,
 ) -> Path:
-    """Download official cloudflared.exe (no account/login needed for Quick Tunnels)."""
+    """Download official cloudflared.exe (no account/login needed for Quick Tunnels).
+    Always keeps TLS certificate verification ENABLED (certifi -> Windows curl.exe Schannel fallback)."""
     bin_dir = base_dir / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
     target = bin_dir / "cloudflared.exe"
     part = bin_dir / "cloudflared.exe.part"
     if on_progress:
         on_progress("Downloading official cloudflared helper (one-time)...")
-    req = urllib.request.Request(CLOUDFLARED_URL, headers={"User-Agent": "LANPulse-Cafe/2.0"})
-    with urllib.request.urlopen(req, timeout=120) as resp, open(part, "wb") as out:
-        total = int(resp.headers.get("Content-Length") or 0)
-        done = 0
-        while True:
-            chunk = resp.read(256 * 1024)
-            if not chunk:
-                break
-            out.write(chunk)
-            done += len(chunk)
-            if on_progress and total > 0:
-                pct = min(100, int(done * 100 / total))
-                on_progress(f"Downloading cloudflared... {pct}% ({done // (1024 * 1024)} MB)")
-    if target.exists():
-        target.unlink()
-    part.rename(target)
-    return target
+
+    def _download_with_urllib() -> None:
+        req = urllib.request.Request(CLOUDFLARED_URL, headers={"User-Agent": "LANPulse-Cafe/2.0"})
+        ctx = _build_ssl_context()
+        with urllib.request.urlopen(req, timeout=120, context=ctx) as resp, open(part, "wb") as out:
+            total = int(resp.headers.get("Content-Length") or 0)
+            done = 0
+            while True:
+                chunk = resp.read(256 * 1024)
+                if not chunk:
+                    break
+                out.write(chunk)
+                done += len(chunk)
+                if on_progress and total > 0:
+                    pct = min(100, int(done * 100 / total))
+                    on_progress(f"Downloading cloudflared... {pct}% ({done // (1024 * 1024)} MB)")
+
+    def _download_with_curl() -> None:
+        curl_exe = shutil.which("curl.exe") or shutil.which("curl")
+        if not curl_exe:
+            raise RuntimeError("curl.exe not found on system.")
+        if on_progress:
+            on_progress("Downloading cloudflared using Windows TLS store...")
+        flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
+        res = subprocess.run(
+            [curl_exe, "-fsSL", "--retry", "2", "-o", str(part), CLOUDFLARED_URL],
+            capture_output=True,
+            text=True,
+            timeout=180,
+            creationflags=flags,
+        )
+        if res.returncode != 0:
+            raise RuntimeError((res.stderr or res.stdout or "curl download failed").strip()[:220])
+
+    try:
+        try:
+            _download_with_urllib()
+        except (ssl.SSLError, urllib.error.URLError) as first_err:
+            # Windows Python's OpenSSL store sometimes lacks an issuer CA present in Windows Schannel
+            # (e.g. antivirus/ISP inspection or fresh Python install). Fall back to native curl.exe (verified TLS).
+            if "CERTIFICATE_VERIFY_FAILED" in str(first_err) or isinstance(first_err, ssl.SSLError):
+                _download_with_curl()
+            else:
+                raise
+        if not part.exists() or part.stat().st_size < 1_000_000:
+            raise RuntimeError("Downloaded cloudflared binary was incomplete.")
+        if target.exists():
+            target.unlink()
+        part.rename(target)
+        return target
+    except Exception:
+        try:
+            part.unlink(missing_ok=True)
+        except Exception:
+            pass
+        raise
 
 
 class QuickTunnelManager:
