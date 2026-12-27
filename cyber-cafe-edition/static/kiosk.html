@@ -35,10 +35,9 @@
     <div id="sharedNotice" class="kshared hidden"></div>
 
     <section class="kcard">
-      <div class="ktabs ktabs3">
-        <button class="ktab active" data-mode="file">Upload</button>
-        <button class="ktab" data-mode="idcard">🪪 2-in-1 ID</button>
-        <button class="ktab" data-mode="camera">📸 Scan → PDF</button>
+      <div class="ktabs">
+        <button class="ktab active" data-mode="file">Upload Documents</button>
+        <button class="ktab" data-mode="camera">📸 Camera Scan → PDF</button>
       </div>
 
       <div class="ktip">
@@ -47,7 +46,6 @@
 
       <div class="kdrop" id="dropArea">
         <input type="file" id="fileInput" hidden multiple accept=".pdf,.png,.jpg,.jpeg,.jfif,.bmp,.webp,.gif,.tif,.tiff,.txt,.md,.csv,.docx" />
-        <input type="file" id="idInput" hidden multiple accept="image/*" />
         <input type="file" id="camInput" hidden multiple accept="image/*" capture="environment" />
         <div class="kdrop-ic" id="dropIcon">↑</div>
         <strong id="dropTitle">Tap to choose PDF, DOCX, Photos or Text</strong>
@@ -198,6 +196,7 @@
         <button type="button" id="kPdfCancel" class="kbtn-sec">Cancel</button>
         <button type="button" id="kPdfUnlock" class="ksubmit kbtn-inline">Unlock &amp; Send →</button>
       </div>
+      <button type="button" id="kPdfSendLocked" class="kbtn-sec kbtn-locked">Send Locked to Counter (Download / Format on PC) →</button>
     </div>
   </div>
 

@@ -225,18 +225,20 @@
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <span class="tk">#${j.ticket_no}</span>
             <span class="jname">${esc(j.customer_name)} — ${esc(j.filename)}</span>
+            ${j.pdf_locked ? `<span class="badge b-unpaid">🔒 LOCKED PDF</span>` : ""}
             <span class="badge">${esc(j.status.replace("_", " "))}</span>
             <span class="badge ${j.paid ? "b-paid" : "b-unpaid"}">${j.paid ? "PAID" : "UNPAID"}</span>
           </div>
           <div class="jmeta">
-            ${j.billable_pages} pg × ${j.copies} · ${j.color_mode.toUpperCase()} · ${esc(j.paper_size)} · ${j.duplex ? "2-Sided" : "Single"} · ${j.nup}-up ·
-            <strong>${esc(j.currency)}${Number(j.price).toFixed(2)}</strong>
+            ${j.billable_pages > 0 ? `${j.billable_pages} pg × ${j.copies}` : `Locked PDF × ${j.copies}`} · ${j.color_mode.toUpperCase()} · ${esc(j.paper_size)} · ${j.duplex ? "2-Sided" : "Single"} · ${j.nup}-up ·
+            <strong>${j.price > 0 ? `${esc(j.currency)}${Number(j.price).toFixed(2)}` : "Enter password / download"}</strong>
             ${j.note ? ` · Note: "${esc(j.note)}"` : ""}
           </div>
           <div class="jmeta">${esc(j.status_message || "")}</div>
         </div>
         <div class="jacts">
           ${approveBtn ? `<select class="select" style="width:170px;padding:5px 7px;font-size:0.76rem" data-prn="${esc(j.id)}">${pOpts(j.printer_name)}</select>` : ""}
+          ${!j.wiped ? `<a class="btn btn-sm" href="/api/counter/jobs/${esc(j.id)}/download" download>↓ Download</a>` : ""}
           <button class="btn btn-sm" data-pv="${esc(j.id)}">Preview</button>
           <a class="btn btn-sm" href="/api/counter/receipt/${esc(j.id)}" target="_blank">Receipt</a>
           ${paidBtn}
@@ -254,10 +256,25 @@
     }));
     wrap.querySelectorAll("[data-pv]").forEach((b) => b.addEventListener("click", () => openPreview(b.dataset.pv)));
     wrap.querySelectorAll("[data-approve]").forEach((b) => b.addEventListener("click", async () => {
-      const sel = wrap.querySelector(`[data-prn="${b.dataset.approve}"]`);
-      await api(`/api/counter/jobs/${b.dataset.approve}/approve`, { method: "POST", body: JSON.stringify({ printer_name: sel ? sel.value : "" }) });
-      toast("Approved & sent to printer!");
-      loadJobs();
+      const jid = b.dataset.approve;
+      const sel = wrap.querySelector(`[data-prn="${jid}"]`);
+      const job = state.jobs.find((x) => x.id === jid);
+      let pdfPassword = "";
+      if (job && job.pdf_locked) {
+        const entered = prompt(`"${job.filename}" is password-protected.\nEnter password to unlock in RAM & print (or click Cancel and use ↓ Download):`);
+        if (entered === null) return;
+        pdfPassword = entered;
+      }
+      try {
+        await api(`/api/counter/jobs/${jid}/approve`, {
+          method: "POST",
+          body: JSON.stringify({ printer_name: sel ? sel.value : "", pdf_password: pdfPassword }),
+        });
+        toast("Approved & sent to printer!");
+        loadJobs();
+      } catch (e) {
+        toast(e.message);
+      }
     }));
     wrap.querySelectorAll("[data-reject]").forEach((b) => b.addEventListener("click", async () => {
       const reason = prompt("Reason for rejecting this order?", "File unreadable or counter busy.");

@@ -4,7 +4,7 @@
   const $$ = (s) => Array.from(document.querySelectorAll(s));
 
   const state = {
-    mode: "file", // file | idcard | camera
+    mode: "file", // file | camera
     files: [],
     exFiles: [],
     color: "bw",
@@ -70,19 +70,21 @@
       return;
     }
     wrap.innerHTML = jobs.map((j) => {
-      const cancelBtn = j.status === "awaiting_approval"
-        ? `<button type="button" data-cancel="${esc(j.id)}">Cancel</button>` : "";
+      const canDelete = !j.wiped && j.status !== "printing";
+      const cancelBtn = canDelete
+        ? `<button type="button" class="kdel-btn" data-cancel="${esc(j.id)}">${j.status === "awaiting_approval" ? "🗑 Delete / Cancel" : "🗑 Delete File"}</button>` : "";
       const wipedTag = j.wiped ? " • File wiped ✓" : "";
+      const lockedTag = j.pdf_locked ? " • 🔒 Locked" : "";
       return `
       <div class="korder">
         <div class="korder-top">
           <span class="kticket">#${j.ticket_no}</span>
           <span class="kstatus st-${esc(j.status)}">${esc(j.status.replace("_", " "))}</span>
         </div>
-        <div class="korder-name">${esc(j.filename)}</div>
+        <div class="korder-name">${esc(j.filename)}${lockedTag}</div>
         <div class="korder-meta">
-          ${j.billable_pages} pg × ${j.copies} (${j.color_mode === "color" ? "Color" : "B&W"}, ${esc(j.paper_size)}, ${j.nup}-up) •
-          <strong>${esc(j.currency)}${Number(j.price).toFixed(2)}</strong> ${j.paid ? "· PAID" : ""}${wipedTag}
+          ${j.billable_pages > 0 ? `${j.billable_pages} pg × ${j.copies}` : `Locked PDF × ${j.copies}`} (${j.color_mode === "color" ? "Color" : "B&W"}, ${esc(j.paper_size)}, ${j.nup}-up) •
+          <strong>${j.price > 0 ? `${esc(j.currency)}${Number(j.price).toFixed(2)}` : "Price at counter"}</strong> ${j.paid ? "· PAID" : ""}${wipedTag}
         </div>
         <div class="korder-meta">${esc(j.status_message || "")}</div>
         <div class="korder-actions">
@@ -264,10 +266,6 @@
         $("#dropIcon").textContent = "📸";
         $("#dropTitle").textContent = "Tap to scan document pages with camera";
         $("#dropSub").textContent = "Photos merge automatically into 1 clean printable PDF";
-      } else if (state.mode === "idcard") {
-        $("#dropIcon").textContent = "🪪";
-        $("#dropTitle").textContent = "Tap to pick Front + Back photos of ID card";
-        $("#dropSub").textContent = "Places Front & Back cleanly onto 1 A4 page (with trim guide)";
       } else {
         $("#dropIcon").textContent = "↑";
         $("#dropTitle").textContent = "Tap to choose PDF, DOCX, Photos or Text";
@@ -279,11 +277,9 @@
   const drop = $("#dropArea");
   drop.addEventListener("click", () => {
     if (state.mode === "camera") $("#camInput").click();
-    else if (state.mode === "idcard") $("#idInput").click();
     else $("#fileInput").click();
   });
   $("#fileInput").addEventListener("change", (e) => addFiles(e.target.files));
-  $("#idInput").addEventListener("change", (e) => addFiles(e.target.files));
   $("#camInput").addEventListener("change", (e) => addFiles(e.target.files));
 
   $("#exPickBtn").addEventListener("click", () => $("#exFileInput").click());
@@ -445,6 +441,32 @@
     }
   });
   $("#kPdfUnlock").addEventListener("click", submitPdfUnlock);
+  $("#kPdfSendLocked").addEventListener("click", async () => {
+    const item = state.pendingEncrypted[0];
+    if (!item) return;
+    const btn = $("#kPdfSendLocked");
+    btn.disabled = true;
+    try {
+      const res = await fetch("/api/kiosk/send-locked", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pending_id: item.pending_id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Could not send file.");
+      if (data.job && data.job.ticket_no != null) {
+        state.unlockedTickets.push(`#${data.job.ticket_no} (locked)`);
+      }
+      state.pendingEncrypted.shift();
+      loadMyJobs();
+      showNextEncryptedModal();
+    } catch (e) {
+      $("#kPdfErr").textContent = e.message;
+      $("#kPdfErr").classList.remove("hidden");
+    } finally {
+      btn.disabled = false;
+    }
+  });
   $("#kPdfPass").addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); submitPdfUnlock(); }
   });
@@ -468,7 +490,6 @@
     fd.append("page_range", $("#pageRange").value.trim() || "all");
     fd.append("note", $("#custNote").value.trim());
     fd.append("merge_as_pdf", String(state.mode === "camera"));
-    fd.append("id_card_layout", String(state.mode === "idcard"));
 
     try {
       const res = await fetch("/api/kiosk/upload", { method: "POST", body: fd });
@@ -478,7 +499,6 @@
       const encList = data.pending_encrypted || [];
       state.files = [];
       $("#fileInput").value = "";
-      $("#idInput").value = "";
       $("#camInput").value = "";
       renderPicked();
       loadMyJobs();

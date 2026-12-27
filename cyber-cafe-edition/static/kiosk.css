@@ -368,9 +368,15 @@ body {
   cursor: pointer;
 }
 .kbtn-inline { margin-top: 0; min-height: 46px; padding: 10px 14px; font-size: 0.94rem; }
+.kbtn-locked {
+  width: 100%;
+  margin-top: 8px;
+  font-size: 0.82rem;
+  min-height: 42px;
+  background: #fff;
+}
 
-/* 3-Tab Kiosk Mode + WhatsApp Tip + Install Banner */
-.ktabs3 { grid-template-columns: 1fr 1fr 1fr; }
+/* WhatsApp Tip + Install Banner */
 .ktip {
   font-size: 0.78rem;
   color: var(--muted);
