@@ -4,8 +4,9 @@
   const $$ = (s) => Array.from(document.querySelectorAll(s));
 
   const state = {
-    mode: "file", // file | camera
+    mode: "file", // file | idcard | camera
     files: [],
+    exFiles: [],
     color: "bw",
     copies: 1,
     duplex: false,
@@ -13,6 +14,7 @@
     pendingEncrypted: [],
     unlockedTickets: [],
     pendingTotal: 0,
+    installPrompt: null,
   };
 
   function esc(s) {
@@ -120,9 +122,17 @@
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
+        if (msg.event === "exchange_update") {
+          loadExchange();
+          const ex = msg.data;
+          if (ex && ex.direction === "to_customer" && !ex.wiped && "Notification" in window && Notification.permission === "granted") {
+            new Notification("File Received from Counter", { body: `${ex.filename} — tap to download manually.` });
+          }
+          return;
+        }
         loadMyJobs();
         const j = msg.data;
-        if (j && Notification && Notification.permission === "granted") {
+        if (j && "Notification" in window && Notification.permission === "granted") {
           if (j.status === "completed") new Notification(`Order #${j.ticket_no} Ready!`, { body: `${j.filename} is printed. Collect at counter.` });
           else if (j.status === "rejected") new Notification(`Order #${j.ticket_no} Rejected`, { body: j.status_message });
         }
@@ -132,6 +142,115 @@
       $("#wsPill").textContent = "○ Offline";
       setTimeout(connectWs, 3000);
     };
+  }
+
+  // ---------- Two-Way Counter File Dropzone (Manual Download Only!) ----------
+  function renderExPicked() {
+    const wrap = $("#exPicked");
+    $("#exSendBtn").disabled = state.exFiles.length === 0;
+    wrap.innerHTML = state.exFiles.map((f, i) => `
+      <div class="kpick-row">
+        <span>📎 ${esc(f.name)} (${fmtBytes(f.size)})</span>
+        <button type="button" data-exrm="${i}">✕</button>
+      </div>`).join("");
+    wrap.querySelectorAll("[data-exrm]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.exFiles.splice(Number(b.dataset.exrm), 1);
+        renderExPicked();
+      });
+    });
+  }
+
+  async function loadExchange() {
+    try {
+      const res = await fetch("/api/kiosk/exchange");
+      if (!res.ok) return;
+      const data = await res.json();
+      const all = data.files || [];
+      const fromCafe = all.filter((x) => x.direction === "to_customer");
+      const toCafe = all.filter((x) => x.direction === "to_cafe");
+
+      const fWrap = $("#exFromCafeList");
+      fWrap.innerHTML = fromCafe.length ? fromCafe.map((x) => `
+        <div class="korder">
+          <div class="korder-top">
+            <span class="korder-name" style="margin:0">${esc(x.filename)}</span>
+            <span class="kstatus st-completed">From Counter</span>
+          </div>
+          <div class="korder-meta">${fmtBytes(x.file_size)}${x.note ? ` • ${esc(x.note)}` : ""} • ${new Date(x.created_at * 1000).toLocaleTimeString()}</div>
+          <div class="korder-actions">
+            <a class="kdl-btn" href="/api/kiosk/exchange/download/${esc(x.id)}" download="${esc(x.filename)}">↓ Download File</a>
+            <button type="button" data-exdel="${esc(x.id)}">Remove</button>
+          </div>
+        </div>`).join("") : `<div class="kempty">No files received from the counter yet.</div>`;
+
+      const tWrap = $("#exToCafeList");
+      tWrap.innerHTML = toCafe.length ? toCafe.map((x) => `
+        <div class="korder">
+          <div class="korder-top">
+            <span class="korder-name" style="margin:0">${esc(x.filename)}</span>
+            <span class="kstatus st-printing">Sent</span>
+          </div>
+          <div class="korder-meta">${fmtBytes(x.file_size)}${x.note ? ` • ${esc(x.note)}` : ""} • ${new Date(x.created_at * 1000).toLocaleTimeString()}</div>
+          <div class="korder-actions">
+            <button type="button" data-exdel="${esc(x.id)}">Shred</button>
+          </div>
+        </div>`).join("") : `<div class="kempty">Files you send to the counter appear here until auto-deleted.</div>`;
+
+      $$("[data-exdel]").forEach((b) => {
+        b.addEventListener("click", async () => {
+          const r = await fetch(`/api/kiosk/exchange/${encodeURIComponent(b.dataset.exdel)}`, { method: "DELETE" });
+          if (r.ok) loadExchange();
+        });
+      });
+    } catch (_) {}
+  }
+
+  // ---------- PWA Service Worker + WhatsApp Share Target Receiver ----------
+  async function initPwaShareTarget() {
+    if ("serviceWorker" in navigator) {
+      try { await navigator.serviceWorker.register("/sw.js", { scope: "/" }); } catch (_) {}
+    }
+    window.addEventListener("beforeinstallprompt", (ev) => {
+      ev.preventDefault();
+      state.installPrompt = ev;
+      $("#installBanner").classList.remove("hidden");
+    });
+    const instBtn = $("#installBtn");
+    if (instBtn) {
+      instBtn.addEventListener("click", async () => {
+        if (!state.installPrompt) return;
+        state.installPrompt.prompt();
+        try { await state.installPrompt.userChoice; } catch (_) {}
+        state.installPrompt = null;
+        $("#installBanner").classList.add("hidden");
+      });
+    }
+
+    const params = new URLSearchParams(location.search);
+    if (params.has("shared") && "caches" in window) {
+      try {
+        const cache = await caches.open("lanpulse-shared-incoming");
+        const keys = await cache.keys();
+        const incoming = [];
+        for (const req of keys) {
+          const resp = await cache.match(req);
+          if (!resp) continue;
+          const rawName = decodeURIComponent(resp.headers.get("X-Filename") || "shared_file");
+          const blob = await resp.blob();
+          incoming.push(new File([blob], rawName, { type: blob.type || "application/octet-stream" }));
+          await cache.delete(req);
+        }
+        if (incoming.length) {
+          incoming.forEach((f) => state.files.push(f));
+          renderPicked();
+          const notice = $("#sharedNotice");
+          notice.textContent = `✓ Attached ${incoming.length} file(s) from Share Sheet! Pick B&W/Color and tap Send to Print Counter.`;
+          notice.classList.remove("hidden");
+        }
+      } catch (_) {}
+      try { history.replaceState(null, "", "/kiosk"); } catch (_) {}
+    }
   }
 
   // Bind UI
@@ -145,6 +264,10 @@
         $("#dropIcon").textContent = "📸";
         $("#dropTitle").textContent = "Tap to scan document pages with camera";
         $("#dropSub").textContent = "Photos merge automatically into 1 clean printable PDF";
+      } else if (state.mode === "idcard") {
+        $("#dropIcon").textContent = "🪪";
+        $("#dropTitle").textContent = "Tap to pick Front + Back photos of ID card";
+        $("#dropSub").textContent = "Places Front & Back cleanly onto 1 A4 page (with trim guide)";
       } else {
         $("#dropIcon").textContent = "↑";
         $("#dropTitle").textContent = "Tap to choose PDF, DOCX, Photos or Text";
@@ -156,10 +279,47 @@
   const drop = $("#dropArea");
   drop.addEventListener("click", () => {
     if (state.mode === "camera") $("#camInput").click();
+    else if (state.mode === "idcard") $("#idInput").click();
     else $("#fileInput").click();
   });
   $("#fileInput").addEventListener("change", (e) => addFiles(e.target.files));
+  $("#idInput").addEventListener("change", (e) => addFiles(e.target.files));
   $("#camInput").addEventListener("change", (e) => addFiles(e.target.files));
+
+  $("#exPickBtn").addEventListener("click", () => $("#exFileInput").click());
+  $("#exFileInput").addEventListener("change", (e) => {
+    for (const f of Array.from(e.target.files || [])) state.exFiles.push(f);
+    e.target.value = "";
+    renderExPicked();
+  });
+  $("#exRefreshBtn").addEventListener("click", loadExchange);
+  $("#exSendBtn").addEventListener("click", async () => {
+    if (!state.exFiles.length) return;
+    const btn = $("#exSendBtn");
+    const msg = $("#exMsg");
+    btn.disabled = true;
+    msg.className = "kmsg";
+    msg.textContent = "Sending file(s) to counter...";
+    const fd = new FormData();
+    state.exFiles.forEach((f) => fd.append("files", f));
+    fd.append("customer_name", $("#custName").value.trim() || "Walk-in Guest");
+    fd.append("note", $("#exNote").value.trim());
+    try {
+      const res = await fetch("/api/kiosk/exchange/upload", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Upload failed");
+      state.exFiles = [];
+      $("#exNote").value = "";
+      renderExPicked();
+      msg.className = "kmsg ok";
+      msg.textContent = `✓ Sent ${(data.files || []).length} file(s) to the counter!`;
+      loadExchange();
+    } catch (e) {
+      msg.className = "kmsg err";
+      msg.textContent = e.message;
+      btn.disabled = false;
+    }
+  });
   ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", (e) => addFiles(e.dataTransfer?.files));
@@ -308,6 +468,7 @@
     fd.append("page_range", $("#pageRange").value.trim() || "all");
     fd.append("note", $("#custNote").value.trim());
     fd.append("merge_as_pdf", String(state.mode === "camera"));
+    fd.append("id_card_layout", String(state.mode === "idcard"));
 
     try {
       const res = await fetch("/api/kiosk/upload", { method: "POST", body: fd });
@@ -317,6 +478,7 @@
       const encList = data.pending_encrypted || [];
       state.files = [];
       $("#fileInput").value = "";
+      $("#idInput").value = "";
       $("#camInput").value = "";
       renderPicked();
       loadMyJobs();
@@ -340,5 +502,6 @@
     }
   });
 
-  loadInfo().then(() => { loadMyJobs(); connectWs(); });
+  initPwaShareTarget();
+  loadInfo().then(() => { loadMyJobs(); loadExchange(); connectWs(); });
 })();

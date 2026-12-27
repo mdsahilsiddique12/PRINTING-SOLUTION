@@ -1,0 +1,221 @@
+"""
+LANPulse Cyber Cafe Edition — 2-Mode Connectivity Controller
+Mode 1: '5g_drop' — Cloudflare Quick Tunnel (zero account, zero domain, valid green-lock HTTPS)
+        pointing STRICTLY to the isolated Kiosk-Only local port (127.0.0.1:8445).
+Mode 2: 'wifi'    — Local Café Wi-Fi / Windows Mobile Hotspot (full LAN speed for 100 MB+ files)
+        with optional Windows Firewall subnet lock blocking 192.168.137.0/24 from jumping to the café LAN.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import os
+import re
+import shutil
+import subprocess
+import threading
+import urllib.request
+from pathlib import Path
+from typing import Callable
+
+CLOUDFLARED_URL = (
+    "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
+)
+TRYCLOUDFLARE_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+
+
+def find_cloudflared(base_dir: Path) -> Path | None:
+    local_bin = base_dir / "bin" / "cloudflared.exe"
+    if local_bin.is_file() and local_bin.stat().st_size > 1_000_000:
+        return local_bin
+    sys_bin = shutil.which("cloudflared")
+    if sys_bin:
+        return Path(sys_bin)
+    return None
+
+
+def download_cloudflared(
+    base_dir: Path,
+    on_progress: Callable[[str], None] | None = None,
+) -> Path:
+    """Download official cloudflared.exe (no account/login needed for Quick Tunnels)."""
+    bin_dir = base_dir / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    target = bin_dir / "cloudflared.exe"
+    part = bin_dir / "cloudflared.exe.part"
+    if on_progress:
+        on_progress("Downloading official cloudflared helper (one-time)...")
+    req = urllib.request.Request(CLOUDFLARED_URL, headers={"User-Agent": "LANPulse-Cafe/2.0"})
+    with urllib.request.urlopen(req, timeout=120) as resp, open(part, "wb") as out:
+        total = int(resp.headers.get("Content-Length") or 0)
+        done = 0
+        while True:
+            chunk = resp.read(256 * 1024)
+            if not chunk:
+                break
+            out.write(chunk)
+            done += len(chunk)
+            if on_progress and total > 0:
+                pct = min(100, int(done * 100 / total))
+                on_progress(f"Downloading cloudflared... {pct}% ({done // (1024 * 1024)} MB)")
+    if target.exists():
+        target.unlink()
+    part.rename(target)
+    return target
+
+
+class QuickTunnelManager:
+    """Manages a single Cloudflare Quick Tunnel targeting ONLY the local kiosk-only port."""
+
+    def __init__(self, base_dir: Path, local_kiosk_port: int = 8445) -> None:
+        self.base_dir = base_dir
+        self.local_kiosk_port = int(local_kiosk_port)
+        self._proc: subprocess.Popen | None = None
+        self._stop_evt = threading.Event()
+        self.public_url: str = ""
+        self.status: str = "stopped"  # stopped | downloading | starting | live | error
+        self.last_error: str = ""
+
+    def is_running(self) -> bool:
+        return self._proc is not None and self._proc.poll() is None
+
+    def start(
+        self,
+        on_url: Callable[[str], None] | None = None,
+        on_status: Callable[[str, str], None] | None = None,
+        auto_download: bool = True,
+    ) -> None:
+        if self.is_running() and self.public_url:
+            if on_url:
+                on_url(self.public_url)
+            return
+        self.stop()
+        self._stop_evt.clear()
+        self.last_error = ""
+        self.public_url = ""
+
+        def _worker() -> None:
+            def _set(st: str, msg: str = "") -> None:
+                self.status = st
+                if st == "error":
+                    self.last_error = msg
+                if on_status:
+                    on_status(st, msg)
+
+            exe = find_cloudflared(self.base_dir)
+            if exe is None:
+                if not auto_download:
+                    _set("error", "cloudflared helper not installed yet.")
+                    return
+                try:
+                    _set("downloading", "Downloading official cloudflared helper (one-time)...")
+                    exe = download_cloudflared(
+                        self.base_dir,
+                        on_progress=lambda m: _set("downloading", m),
+                    )
+                except Exception as e:
+                    _set("error", f"Could not download cloudflared: {e}")
+                    return
+
+            if self._stop_evt.is_set():
+                _set("stopped", "")
+                return
+
+            _set("starting", "Starting encrypted 5G Drop HTTPS tunnel...")
+            cmd = [
+                str(exe),
+                "tunnel",
+                "--no-autoupdate",
+                "--url",
+                f"http://127.0.0.1:{self.local_kiosk_port}",
+            ]
+            creationflags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
+            try:
+                self._proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    creationflags=creationflags,
+                )
+            except Exception as e:
+                _set("error", f"Could not start cloudflared: {e}")
+                return
+
+            assert self._proc.stdout is not None
+            for line in self._proc.stdout:
+                if self._stop_evt.is_set():
+                    break
+                m = TRYCLOUDFLARE_RE.search(line)
+                if m and not self.public_url:
+                    self.public_url = m.group(0)
+                    _set("live", self.public_url)
+                    if on_url:
+                        on_url(self.public_url)
+
+            if not self._stop_evt.is_set():
+                if not self.public_url:
+                    _set("error", "Tunnel closed before returning a URL. Check internet connection.")
+                else:
+                    _set("stopped", "")
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def stop(self) -> None:
+        self._stop_evt.set()
+        proc = self._proc
+        self._proc = None
+        if proc is not None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=3)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+        self.public_url = ""
+        self.status = "stopped"
+
+
+def apply_cafe_firewall_uac(admin_port: int = 8444, kiosk_port: int = 8445) -> tuple[bool, str]:
+    """
+    One-click UAC Firewall setup:
+    1. Allows Private LAN access to Cyber Cafe port (8444) for Staff/Owner & fast Wi-Fi uploads.
+    2. Allows Windows Hotspot clients (192.168.137.0/24) to reach ONLY the kiosk ports (8444/8445).
+    3. Adds Windows Firewall rules preventing hotspot subnet clients from jumping to private LAN subnets.
+    """
+    if os.name != "nt":
+        return False, "Firewall setup is Windows-only."
+    cmds = [
+        'netsh advfirewall firewall delete rule name="LANPulse Cyber Cafe (8444)" >nul 2>&1',
+        f'netsh advfirewall firewall add rule name="LANPulse Cyber Cafe (8444)" dir=in action=allow protocol=TCP localport={int(admin_port)} profile=private',
+        'netsh advfirewall firewall delete rule name="LANPulse Hotspot Kiosk (8445)" >nul 2>&1',
+        f'netsh advfirewall firewall add rule name="LANPulse Hotspot Kiosk (8445)" dir=in action=allow protocol=TCP localport={int(kiosk_port)} remoteip=192.168.137.0/24',
+        'netsh advfirewall firewall delete rule name="LANPulse Block Hotspot to Cafe LAN" >nul 2>&1',
+        'netsh advfirewall firewall add rule name="LANPulse Block Hotspot to Cafe LAN" dir=in action=block remoteip=192.168.137.0/24 localip=192.168.0.0/16,10.0.0.0/8,172.16.0.0/12',
+    ]
+    joined = " & ".join(cmds)
+    try:
+        rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", "cmd.exe", f"/c {joined}", None, 1)
+        if rc > 32:
+            return (
+                True,
+                "Firewall & Hotspot Isolation setup launched!\n"
+                "Approve the Windows UAC prompt to allow Wi-Fi printing and block hotspot guests from your main café LAN.",
+            )
+        return False, "Administrator prompt was cancelled."
+    except Exception as e:
+        return False, str(e)
+
+
+def open_windows_hotspot_settings() -> bool:
+    if os.name != "nt":
+        return False
+    try:
+        os.startfile("ms-settings:network-mobilehotspot")  # type: ignore[attr-defined]
+        return True
+    except Exception:
+        return False

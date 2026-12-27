@@ -149,10 +149,32 @@ class CafeDatabase:
                     created_at REAL NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS customer_sessions (
+                    customer_token TEXT PRIMARY KEY,
+                    customer_name TEXT NOT NULL DEFAULT 'Walk-in Guest',
+                    last_seen REAL NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS exchange_files (
+                    id TEXT PRIMARY KEY,
+                    customer_token TEXT NOT NULL,
+                    customer_name TEXT NOT NULL DEFAULT 'Walk-in Guest',
+                    direction TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    stored_path TEXT NOT NULL,
+                    ext TEXT NOT NULL,
+                    file_size INTEGER NOT NULL DEFAULT 0,
+                    note TEXT NOT NULL DEFAULT '',
+                    wiped INTEGER NOT NULL DEFAULT 0,
+                    created_at REAL NOT NULL
+                );
+
                 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
                 CREATE INDEX IF NOT EXISTS idx_jobs_created ON jobs(created_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_jobs_ticket ON jobs(ticket_no);
                 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_logs(ts DESC);
+                CREATE INDEX IF NOT EXISTS idx_exchange_cust ON exchange_files(customer_token, created_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_exchange_created ON exchange_files(created_at DESC);
                 """
             )
             # Seed default settings
@@ -563,3 +585,131 @@ class CafeDatabase:
             cur = conn.execute("DELETE FROM staff_accounts WHERE staff_id = ?", (sid,))
             conn.commit()
             return cur.rowcount > 0
+
+    # ---------- Customer Sessions & Two-Way Exchange Dropzone ----------
+    def upsert_customer_session(self, customer_token: str, customer_name: str = "") -> None:
+        if not customer_token or len(customer_token) < 8:
+            return
+        name = (customer_name or "").strip()[:48]
+        now = time.time()
+        with self._lock, self._conn() as conn:
+            if name and name != "Walk-in Guest":
+                conn.execute(
+                    """
+                    INSERT INTO customer_sessions(customer_token, customer_name, last_seen)
+                    VALUES(?, ?, ?)
+                    ON CONFLICT(customer_token) DO UPDATE SET
+                        customer_name=excluded.customer_name,
+                        last_seen=excluded.last_seen
+                    """,
+                    (customer_token, name, now),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO customer_sessions(customer_token, customer_name, last_seen)
+                    VALUES(?, 'Walk-in Guest', ?)
+                    ON CONFLICT(customer_token) DO UPDATE SET
+                        last_seen=excluded.last_seen
+                    """,
+                    (customer_token, now),
+                )
+            conn.commit()
+
+    def get_customer_session(self, customer_token: str) -> dict[str, Any] | None:
+        with self._lock, self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM customer_sessions WHERE customer_token = ?",
+                (customer_token,),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def list_recent_customers(self, limit: int = 40) -> list[dict[str, Any]]:
+        cutoff = time.time() - 86400.0  # Last 24h active customers
+        with self._lock, self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM customer_sessions WHERE last_seen >= ? ORDER BY last_seen DESC LIMIT ?",
+                (cutoff, limit),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def create_exchange_file(self, item: dict[str, Any]) -> dict[str, Any]:
+        now = time.time()
+        with self._lock, self._conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO exchange_files(
+                    id, customer_token, customer_name, direction, filename,
+                    stored_path, ext, file_size, note, wiped, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+                """,
+                (
+                    item["id"],
+                    item["customer_token"],
+                    (item.get("customer_name") or "Walk-in Guest")[:48],
+                    item["direction"],
+                    item["filename"],
+                    item["stored_path"],
+                    item["ext"],
+                    int(item["file_size"]),
+                    (item.get("note") or "")[:200],
+                    now,
+                ),
+            )
+            conn.commit()
+        return self.get_exchange_file(item["id"]) or {}
+
+    def _row_to_exchange(self, r: sqlite3.Row) -> dict[str, Any]:
+        d = dict(r)
+        d["wiped"] = bool(d["wiped"])
+        return d
+
+    def get_exchange_file(self, file_id: str) -> dict[str, Any] | None:
+        with self._lock, self._conn() as conn:
+            row = conn.execute("SELECT * FROM exchange_files WHERE id = ?", (file_id,)).fetchone()
+            return self._row_to_exchange(row) if row else None
+
+    def public_exchange_file(self, item: dict[str, Any], include_token: bool = False) -> dict[str, Any]:
+        strip = {"stored_path"}
+        if not include_token:
+            strip.add("customer_token")
+        return {k: v for k, v in item.items() if k not in strip}
+
+    def list_exchange_for_customer(self, customer_token: str, limit: int = 50) -> list[dict[str, Any]]:
+        with self._lock, self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM exchange_files
+                WHERE customer_token = ? AND wiped = 0
+                ORDER BY created_at DESC LIMIT ?
+                """,
+                (customer_token, limit),
+            ).fetchall()
+            return [self._row_to_exchange(r) for r in rows]
+
+    def list_exchange_all(self, limit: int = 120) -> list[dict[str, Any]]:
+        with self._lock, self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM exchange_files
+                WHERE wiped = 0
+                ORDER BY created_at DESC LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            return [self._row_to_exchange(r) for r in rows]
+
+    def mark_exchange_wiped(self, file_id: str) -> dict[str, Any] | None:
+        with self._lock, self._conn() as conn:
+            conn.execute("UPDATE exchange_files SET wiped = 1 WHERE id = ?", (file_id,))
+            conn.commit()
+        return self.get_exchange_file(file_id)
+
+    def list_expired_exchange(self, retention_hours: float) -> list[dict[str, Any]]:
+        cutoff = time.time() - max(0.0, retention_hours) * 3600.0
+        with self._lock, self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM exchange_files WHERE wiped = 0 AND created_at <= ?",
+                (cutoff,),
+            ).fetchall()
+            return [self._row_to_exchange(r) for r in rows]

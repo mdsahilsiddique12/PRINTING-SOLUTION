@@ -141,7 +141,7 @@
       loadHealth();
       window._hpTimer = setInterval(loadHealth, 3500);
     }
-    if (tab === "files") loadDropzone();
+    if (tab === "files") { loadExchangeCounter(); loadDropzone(); }
     if (tab === "clip") loadClipboard();
     if (tab === "remote" && state.role === "owner") loadStaffScreens();
     if (tab === "settings" && state.role === "owner") { loadSettings(); loadStaffAccounts(); }
@@ -158,6 +158,13 @@
         if (msg.event === "new_job") {
           chime();
           toast(`New Order #${msg.data.ticket_no} from ${msg.data.customer_name}!`);
+        } else if (msg.event === "exchange_update") {
+          if (msg.data && msg.data.direction === "to_cafe" && !msg.data.wiped) {
+            chime();
+            toast(`File from ${msg.data.customer_name}: ${msg.data.filename}`);
+          }
+          loadExchangeCounter();
+          return;
         } else if (msg.event === "staff_screens_changed" && state.role === "owner") {
           renderStaffScreens(msg.data || []);
         }
@@ -781,6 +788,52 @@
     }));
   }
 
+  async function loadExchangeCounter() {
+    try {
+      const { files, customers } = await api("/api/counter/exchange");
+      const sel = $("#exCustSel");
+      if (sel) {
+        const prev = sel.value;
+        sel.innerHTML = (customers || []).length
+          ? customers.map((c) => `<option value="${esc(c.customer_token)}">${esc(c.customer_name)} · ${new Date(c.last_seen * 1000).toLocaleTimeString()}</option>`).join("")
+          : `<option value="">No active customers yet (ask customer to scan QR)</option>`;
+        if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+      }
+      const wrap = $("#exCounterList");
+      if (!wrap) return;
+      wrap.innerHTML = (files || []).map((f) => {
+        const dirBadge = f.direction === "to_cafe"
+          ? `<span class="badge b-unpaid">FROM CUSTOMER</span>`
+          : `<span class="badge b-paid">SENT TO CUSTOMER</span>`;
+        const printBtn = f.direction === "to_cafe"
+          ? `<button class="btn btn-sm" data-exprint="${esc(f.id)}">→ Print</button>` : "";
+        return `<div class="row-item">
+          <div>
+            <strong>${esc(f.customer_name)} — ${esc(f.filename)}</strong> ${dirBadge}
+            <div class="jmeta">${Math.max(1, Math.round(f.file_size / 1024))} KB${f.note ? ` · ${esc(f.note)}` : ""} · ${new Date(f.created_at * 1000).toLocaleTimeString()}</div>
+          </div>
+          <div class="row-btns">
+            <a class="btn btn-sm" href="/api/counter/exchange/download/${esc(f.id)}" download>↓ Download</a>
+            ${printBtn}
+            <button class="btn btn-danger btn-sm" data-excdel="${esc(f.id)}">Shred</button>
+          </div>
+        </div>`;
+      }).join("") || `<div class="empty">No customer exchange files yet.</div>`;
+
+      wrap.querySelectorAll("[data-excdel]").forEach((b) => b.addEventListener("click", async () => {
+        await api(`/api/counter/exchange/${encodeURIComponent(b.dataset.excdel)}`, { method: "DELETE" });
+        toast("Exchange file shredded."); loadExchangeCounter();
+      }));
+      wrap.querySelectorAll("[data-exprint]").forEach((b) => b.addEventListener("click", async () => {
+        try {
+          const res = await api(`/api/counter/exchange/${encodeURIComponent(b.dataset.exprint)}/to-print`, { method: "POST" });
+          toast(`Moved to Print Queue as Ticket #${res.job.ticket_no}!`);
+          loadJobs();
+        } catch (e) { toast(e.message); }
+      }));
+    } catch (_) {}
+  }
+
   async function loadDropzone() {
     const { files } = await api("/api/owner/dropzone");
     $("#dzList").innerHTML = (files || []).map((f) =>
@@ -854,6 +907,27 @@
   $("#remPadD").addEventListener("click", () => { remDrag = !remDrag; $("#remPadD").textContent = remDrag ? "Drop" : "Drag"; sendOwnerRemote({ type: "mouse_state", button: "left", down: remDrag }); });
 
   $("#hpRefreshBtn").addEventListener("click", loadHealth);
+  $("#exCounterRefreshBtn").addEventListener("click", loadExchangeCounter);
+  $("#exCounterSendBtn").addEventListener("click", async () => {
+    const ctok = $("#exCustSel").value;
+    const inp = $("#exCounterInput");
+    if (!ctok) { toast("Select an active customer first!"); return; }
+    if (!inp.files.length) { toast("Choose at least one file to send."); return; }
+    const fd = new FormData();
+    fd.append("customer_token", ctok);
+    fd.append("note", $("#exCounterNote").value.trim());
+    Array.from(inp.files).forEach((f) => fd.append("files", f));
+    const res = await fetch("/api/counter/exchange/send", { method: "POST", body: fd, credentials: "same-origin" });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      inp.value = "";
+      $("#exCounterNote").value = "";
+      toast(`Sent ${(data.files || []).length} file(s) to customer (manual download)!`);
+      loadExchangeCounter();
+    } else {
+      toast(data.detail || "Could not send file.");
+    }
+  });
   $("#dzRefreshBtn").addEventListener("click", loadDropzone);
   $("#dzUploadBtn").addEventListener("click", async () => {
     const inp = $("#dzInput");

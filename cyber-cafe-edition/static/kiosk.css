@@ -368,3 +368,66 @@ body {
   cursor: pointer;
 }
 .kbtn-inline { margin-top: 0; min-height: 46px; padding: 10px 14px; font-size: 0.94rem; }
+
+/* 3-Tab Kiosk Mode + WhatsApp Tip + Install Banner */
+.ktabs3 { grid-template-columns: 1fr 1fr 1fr; }
+.ktip {
+  font-size: 0.78rem;
+  color: var(--muted);
+  background: #f8f5ef;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 10px;
+  margin-bottom: 11px;
+  line-height: 1.4;
+}
+.kinstall {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: var(--ink);
+  color: #f5f4f0;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.kinstall strong { display: block; font-size: 0.88rem; }
+.kinstall span { display: block; font-size: 0.74rem; color: #b8b5ae; margin-top: 2px; }
+.kinstall-btn {
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.82rem;
+  padding: 9px 14px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.kshared {
+  background: #ecfdf5;
+  border: 1px solid #6ee7b7;
+  color: var(--green);
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+/* Two-Way Counter File Dropzone */
+.kex-sub { margin: -4px 0 12px; font-size: 0.8rem; color: var(--muted); line-height: 1.4; }
+.kex-send { display: flex; flex-direction: column; gap: 8px; }
+.kex-group { margin-top: 14px; }
+.kex-lbl {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 7px;
+}
+.kdl-btn {
+  background: var(--accent) !important;
+  color: #fff !important;
+  border-color: var(--accent) !important;
+}

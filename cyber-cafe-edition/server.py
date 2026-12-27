@@ -55,11 +55,12 @@ from security import (
 
 DATA_DIR = BASE_DIR / "data"
 UPLOADS_DIR = DATA_DIR / "uploads"
+EXCHANGE_DIR = DATA_DIR / "exchange"
 DROPZONE_DIR = DATA_DIR / "dropzone"
 TEMP_DIR = DATA_DIR / "temp"
 STATIC_DIR = BASE_DIR / "static"
 
-for _d in (UPLOADS_DIR, DROPZONE_DIR, TEMP_DIR, STATIC_DIR):
+for _d in (UPLOADS_DIR, EXCHANGE_DIR, DROPZONE_DIR, TEMP_DIR, STATIC_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
 db = CafeDatabase(DATA_DIR / "cafe.db")
@@ -71,6 +72,8 @@ CUSTOMER_COOKIE = "lanpulse_cafe_customer"
 _main_loop: asyncio.AbstractEventLoop | None = None
 _active_https = True
 _active_port = 8444
+_active_kiosk_port = 8445
+_active_tunnel_url = ""
 _gui_callbacks: dict[str, Any] = {}
 _owner_clip_history: list[dict[str, Any]] = []
 _owner_clip_lock = threading.Lock()
@@ -316,6 +319,13 @@ def _kiosk_url() -> str:
     return f"{scheme}://{ip}:{_active_port}/k/{auth.get_kiosk_secret()}"
 
 
+def _is_request_https(request: Request) -> bool:
+    xfp = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    if xfp:
+        return xfp == "https"
+    return request.url.scheme == "https"
+
+
 def _make_qr_png(url: str) -> bytes:
     import qrcode
 
@@ -329,7 +339,7 @@ def _make_qr_png(url: str) -> bytes:
 
 
 def _retention_worker(stop: threading.Event) -> None:
-    """Automatically shreds expired customer files per shop privacy retention setting."""
+    """Automatically shreds expired customer files & exchange dropzone files per shop privacy retention setting."""
     while not stop.wait(45.0):
         try:
             _prune_pending_encrypted()
@@ -346,6 +356,10 @@ def _retention_worker(stop: threading.Event) -> None:
                     if updated:
                         _notify_job(updated)
                     db.log_audit("system", "auto_wipe", f"Shredded expired ticket #{job['ticket_no']} ({job['filename']})")
+            for ex in db.list_expired_exchange(hours):
+                if secure_delete(Path(ex["stored_path"])):
+                    db.mark_exchange_wiped(ex["id"])
+                    db.log_audit("system", "auto_wipe_exchange", f"Shredded expired exchange file ({ex['filename']})")
         except Exception:
             pass
 
@@ -533,12 +547,102 @@ async def serve_kiosk():
 
 
 @app.get("/k/{secret}", include_in_schema=False)
-async def serve_kiosk_qr(secret: str):
+async def serve_kiosk_qr(secret: str, request: Request):
     if secret != auth.get_kiosk_secret():
         return HTMLResponse("<h2>Counter QR expired. Please scan the latest QR at the print counter.</h2>", status_code=403)
     resp = RedirectResponse(url="/kiosk", status_code=302)
-    resp.set_cookie("lanpulse_kiosk_ok", secret, max_age=86400 * 30, httponly=True, samesite="lax", secure=_active_https)
+    resp.set_cookie("lanpulse_kiosk_ok", secret, max_age=86400 * 30, httponly=True, samesite="lax", secure=_is_request_https(request))
     return resp
+
+
+# ============================================================
+# PWA Web Share Target (WhatsApp -> Share -> LANPulse Print)
+# ============================================================
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+async def kiosk_manifest():
+    shop = db.get_settings().get("shop_name", "LANPulse Print")
+    return JSONResponse(
+        {
+            "name": f"{shop} — Quick Print",
+            "short_name": "LANPulse",
+            "start_url": "/kiosk",
+            "scope": "/",
+            "display": "standalone",
+            "background_color": "#F2EFE9",
+            "theme_color": "#111113",
+            "icons": [
+                {"src": "/static/kiosk-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+                {"src": "/static/kiosk-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+            ],
+            "share_target": {
+                "action": "/share-receive",
+                "method": "POST",
+                "enctype": "multipart/form-data",
+                "params": {
+                    "title": "title",
+                    "text": "text",
+                    "files": [
+                        {
+                            "name": "shared_files",
+                            "accept": [
+                                "application/pdf",
+                                "image/*",
+                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                ".pdf",
+                                ".jpg",
+                                ".jpeg",
+                                ".png",
+                                ".webp",
+                                ".docx",
+                            ],
+                        }
+                    ],
+                },
+            },
+        },
+        media_type="application/manifest+json",
+    )
+
+
+@app.get("/sw.js", include_in_schema=False)
+async def kiosk_service_worker():
+    sw_js = """
+self.addEventListener('install', (event) => { self.skipWaiting(); });
+self.addEventListener('activate', (event) => { event.waitUntil(self.clients.claim()); });
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method === 'POST' && url.pathname === '/share-receive') {
+    event.respondWith((async () => {
+      try {
+        const formData = await event.request.formData();
+        const files = formData.getAll('shared_files').filter((f) => f && f.size > 0);
+        const cache = await caches.open('lanpulse-shared-incoming');
+        // Clear any stale entries first
+        const keys = await cache.keys();
+        await Promise.all(keys.map((k) => cache.delete(k)));
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          await cache.put(`/incoming-file-${i}`, new Response(f, {
+            headers: {
+              'Content-Type': f.type || 'application/octet-stream',
+              'X-Filename': encodeURIComponent(f.name || `shared_${i + 1}`)
+            }
+          }));
+        }
+        return Response.redirect(`/kiosk?shared=${files.length}`, 303);
+      } catch (err) {
+        return Response.redirect('/kiosk?shared=0', 303);
+      }
+    })());
+  }
+});
+""".strip()
+    return Response(
+        content=sw_js,
+        media_type="application/javascript",
+        headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-store"},
+    )
 
 
 # ============================================================
@@ -659,8 +763,17 @@ def _ensure_customer_token(request: Request, response: Response) -> str:
     tok = request.cookies.get(CUSTOMER_COOKIE)
     if not tok or len(tok) < 12:
         tok = secrets.token_urlsafe(18)
-        response.set_cookie(CUSTOMER_COOKIE, tok, max_age=86400 * 7, httponly=True, samesite="lax", secure=_active_https, path="/")
+        response.set_cookie(CUSTOMER_COOKIE, tok, max_age=86400 * 7, httponly=True, samesite="lax", secure=_is_request_https(request), path="/")
+    db.upsert_customer_session(tok)
     return tok
+
+
+def _notify_exchange(item: dict[str, Any], event: str = "exchange_update") -> None:
+    pub_counter = db.public_exchange_file(item, include_token=True)
+    pub_customer = db.public_exchange_file(item, include_token=False)
+    if _main_loop and _main_loop.is_running():
+        asyncio.run_coroutine_threadsafe(hub.broadcast_counter(event, pub_counter), _main_loop)
+        asyncio.run_coroutine_threadsafe(hub.send_customer(item["customer_token"], event, pub_customer), _main_loop)
 
 
 @app.get("/api/kiosk/info")
@@ -710,6 +823,7 @@ async def kiosk_upload(
     orientation: str = Form("auto"),
     note: str = Form(""),
     merge_as_pdf: bool = Form(False),
+    id_card_layout: bool = Form(False),
 ):
     s = db.get_settings()
     if not s.get("kiosk_enabled", True):
@@ -724,10 +838,11 @@ async def kiosk_upload(
     nup = nup if nup in {1, 2, 4} else 1
     copies = max(1, min(100, int(copies)))
     cname = (customer_name or "Walk-in Guest").strip()[:48] or "Walk-in Guest"
+    db.upsert_customer_session(ctok, cname)
 
-    # Camera-to-PDF scan mode: merge multiple photos into one clean PDF!
+    # Camera-to-PDF scan mode OR 2-in-1 Front + Back ID Card Layout on A4!
     prepared: list[tuple[str, Path, int]] = []
-    if merge_as_pdf and len(files) >= 1:
+    if (merge_as_pdf or id_card_layout) and len(files) >= 1:
         img_blobs: list[bytes] = []
         for f in files:
             data = await f.read(max_bytes + 1)
@@ -738,12 +853,18 @@ async def kiosk_upload(
                 raise HTTPException(status_code=400, detail=res)
             img_blobs.append(data)
         try:
-            pdf_bytes = print_engine.images_to_pdf_bytes(img_blobs)
+            pdf_bytes = (
+                print_engine.merge_id_card_pdf_bytes(img_blobs)
+                if id_card_layout
+                else print_engine.images_to_pdf_bytes(img_blobs)
+            )
         except Exception as e:
-            raise HTTPException(status_code=400, detail=f"Could not convert scan to PDF: {e}")
-        target = UPLOADS_DIR / f"scan_{uuid.uuid4().hex[:10]}.pdf"
+            raise HTTPException(status_code=400, detail=f"Could not build PDF from images: {e}")
+        prefix = "idcard" if id_card_layout else "scan"
+        label = "IDCard_2in1" if id_card_layout else "Scan"
+        target = UPLOADS_DIR / f"{prefix}_{uuid.uuid4().hex[:10]}.pdf"
         target.write_bytes(pdf_bytes)
-        prepared.append((f"Scan_{datetime.datetime.now().strftime('%H%M')}.pdf", target, len(pdf_bytes)))
+        prepared.append((f"{label}_{datetime.datetime.now().strftime('%H%M')}.pdf", target, len(pdf_bytes)))
     else:
         for f in files:
             head = await f.read(4096)
@@ -804,7 +925,7 @@ async def kiosk_upload(
                         "orientation": clean_orient,
                         "note": clean_note,
                         "printer_name": smart_printer,
-                        "source": "camera_scan" if merge_as_pdf else "kiosk",
+                        "source": "id_card_2in1" if id_card_layout else ("camera_scan" if merge_as_pdf else "kiosk"),
                         "created_at": time.time(),
                     }
                 pending_encrypted.append({"pending_id": pending_id, "filename": clean_name})
@@ -840,7 +961,7 @@ async def kiosk_upload(
             "currency": s["currency"],
             "status": "awaiting_approval",
             "status_message": "Received! Waiting for counter approval.",
-            "source": "camera_scan" if merge_as_pdf else "kiosk",
+            "source": "id_card_2in1" if id_card_layout else ("camera_scan" if merge_as_pdf else "kiosk"),
         })
         created_jobs.append(_public_customer_job(job))
         _notify_job(job, event="new_job")
@@ -990,6 +1111,242 @@ async def kiosk_receipt(job_id: str, request: Request):
     if not job or not ctok or job["customer_token"] != ctok:
         raise HTTPException(status_code=404, detail="Receipt not found.")
     return HTMLResponse(_render_receipt_html(job, db.get_settings()))
+
+
+# ============================================================
+# Two-Way Café <-> Customer File Dropzone (Isolated per Customer!)
+# Café -> Customer files are ALWAYS manual download (attachment), NEVER auto-saved.
+# ============================================================
+
+@app.get("/api/kiosk/exchange")
+async def kiosk_exchange_list(request: Request, response: Response):
+    ctok = _ensure_customer_token(request, response)
+    items = db.list_exchange_for_customer(ctok)
+    return {"files": [db.public_exchange_file(x, include_token=False) for x in items]}
+
+
+@app.post("/api/kiosk/exchange/upload")
+async def kiosk_exchange_upload(
+    request: Request,
+    response: Response,
+    files: list[UploadFile] = File(...),
+    customer_name: str = Form("Walk-in Guest"),
+    note: str = Form(""),
+):
+    s = db.get_settings()
+    if not s.get("kiosk_enabled", True):
+        raise HTTPException(status_code=503, detail="Counter file exchange is currently paused.")
+    ctok = _ensure_customer_token(request, response)
+    cname = (customer_name or "Walk-in Guest").strip()[:48] or "Walk-in Guest"
+    db.upsert_customer_session(ctok, cname)
+    max_bytes = int(s.get("max_upload_mb", 50)) * 1024 * 1024
+    created: list[dict[str, Any]] = []
+    for f in files:
+        head = await f.read(4096)
+        ok, res = validate_upload(f.filename or "", head)
+        if not ok:
+            raise HTTPException(status_code=400, detail=res)
+        clean_name = res
+        ext = Path(clean_name).suffix.lower()
+        target = EXCHANGE_DIR / f"ex_{uuid.uuid4().hex[:12]}{ext}"
+        total = len(head)
+        try:
+            with open(target, "wb") as out:
+                out.write(head)
+                while True:
+                    chunk = await f.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise HTTPException(status_code=413, detail=f"File exceeds {s['max_upload_mb']} MB.")
+                    out.write(chunk)
+        except Exception:
+            secure_delete(target)
+            raise
+        item = db.create_exchange_file({
+            "id": uuid.uuid4().hex[:12],
+            "customer_token": ctok,
+            "customer_name": cname,
+            "direction": "to_cafe",
+            "filename": clean_name,
+            "stored_path": str(target),
+            "ext": ext,
+            "file_size": total,
+            "note": (note or "")[:200],
+        })
+        created.append(db.public_exchange_file(item, include_token=False))
+        _notify_exchange(item, event="exchange_update")
+    return {"ok": True, "files": created}
+
+
+@app.get("/api/kiosk/exchange/download/{file_id}")
+async def kiosk_exchange_download(file_id: str, request: Request):
+    """Manual download ONLY (Content-Disposition: attachment) strictly for the owning customer."""
+    ctok = request.cookies.get(CUSTOMER_COOKIE)
+    item = db.get_exchange_file(file_id)
+    if not item or not ctok or item["customer_token"] != ctok or item["wiped"]:
+        raise HTTPException(status_code=404, detail="File not found or already deleted.")
+    path = Path(item["stored_path"])
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="File no longer available.")
+    return FileResponse(
+        path,
+        filename=item["filename"],
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{sanitize_filename(item["filename"])}"', "Cache-Control": "no-store"},
+    )
+
+
+@app.delete("/api/kiosk/exchange/{file_id}")
+async def kiosk_exchange_delete(file_id: str, request: Request):
+    ctok = request.cookies.get(CUSTOMER_COOKIE)
+    item = db.get_exchange_file(file_id)
+    if not item or not ctok or item["customer_token"] != ctok:
+        raise HTTPException(status_code=404, detail="File not found.")
+    secure_delete(Path(item["stored_path"]))
+    updated = db.mark_exchange_wiped(file_id)
+    if updated:
+        _notify_exchange(updated, event="exchange_update")
+    return {"ok": True}
+
+
+@app.get("/api/counter/exchange")
+async def counter_exchange_list(_sess: dict = Depends(require_counter)):
+    files = [db.public_exchange_file(x, include_token=True) for x in db.list_exchange_all()]
+    customers = db.list_recent_customers(40)
+    return {"files": files, "customers": customers}
+
+
+@app.post("/api/counter/exchange/send")
+async def counter_exchange_send(
+    files: list[UploadFile] = File(...),
+    customer_token: str = Form(...),
+    note: str = Form(""),
+    sess: dict = Depends(require_counter),
+):
+    """Send 1+ files from Café counter to ONE specific customer (manual download only on customer phone!)."""
+    ctok = (customer_token or "").strip()
+    cust = db.get_customer_session(ctok)
+    if not cust:
+        raise HTTPException(status_code=404, detail="Customer session not found. Ask them to open the Kiosk QR first.")
+    max_bytes = int(db.get_settings().get("max_upload_mb", 50)) * 1024 * 1024
+    sent: list[dict[str, Any]] = []
+    for f in files:
+        head = await f.read(4096)
+        ok, res = validate_upload(f.filename or "", head)
+        if not ok:
+            raise HTTPException(status_code=400, detail=res)
+        clean_name = res
+        ext = Path(clean_name).suffix.lower()
+        target = EXCHANGE_DIR / f"to_cust_{uuid.uuid4().hex[:12]}{ext}"
+        total = len(head)
+        try:
+            with open(target, "wb") as out:
+                out.write(head)
+                while True:
+                    chunk = await f.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise HTTPException(status_code=413, detail=f"File exceeds {max_bytes // (1024 * 1024)} MB.")
+                    out.write(chunk)
+        except Exception:
+            secure_delete(target)
+            raise
+        item = db.create_exchange_file({
+            "id": uuid.uuid4().hex[:12],
+            "customer_token": ctok,
+            "customer_name": cust["customer_name"],
+            "direction": "to_customer",
+            "filename": clean_name,
+            "stored_path": str(target),
+            "ext": ext,
+            "file_size": total,
+            "note": (note or "")[:200],
+        })
+        sent.append(db.public_exchange_file(item, include_token=True))
+        _notify_exchange(item, event="exchange_update")
+    db.log_audit(_actor_label(sess), "exchange_sent_to_customer", f"Sent {len(sent)} file(s) to {cust['customer_name']}")
+    return {"ok": True, "files": sent}
+
+
+@app.get("/api/counter/exchange/download/{file_id}")
+async def counter_exchange_download(file_id: str, _sess: dict = Depends(require_counter)):
+    item = db.get_exchange_file(file_id)
+    if not item or item["wiped"]:
+        raise HTTPException(status_code=404, detail="File not found.")
+    path = Path(item["stored_path"])
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="File missing or deleted.")
+    return FileResponse(
+        path,
+        filename=item["filename"],
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{sanitize_filename(item["filename"])}"', "Cache-Control": "no-store"},
+    )
+
+
+@app.delete("/api/counter/exchange/{file_id}")
+async def counter_exchange_delete(file_id: str, _sess: dict = Depends(require_counter)):
+    item = db.get_exchange_file(file_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="File not found.")
+    secure_delete(Path(item["stored_path"]))
+    updated = db.mark_exchange_wiped(file_id)
+    if updated:
+        _notify_exchange(updated, event="exchange_update")
+    return {"ok": True}
+
+
+@app.post("/api/counter/exchange/{file_id}/to-print")
+async def counter_exchange_to_print(file_id: str, sess: dict = Depends(require_counter)):
+    """Optional 1-click shortcut: copy an exchange file into the Print Approval queue."""
+    item = db.get_exchange_file(file_id)
+    if not item or item["wiped"]:
+        raise HTTPException(status_code=404, detail="Exchange file not found.")
+    src = Path(item["stored_path"])
+    if not src.is_file():
+        raise HTTPException(status_code=404, detail="File missing.")
+    dst = UPLOADS_DIR / f"job_{uuid.uuid4().hex[:10]}{item['ext']}"
+    dst.write_bytes(src.read_bytes())
+    try:
+        total_pages = print_engine.get_document_pages(dst)
+    except PermissionError:
+        secure_delete(dst)
+        raise HTTPException(status_code=423, detail="This PDF is password-protected. Ask customer to upload it through the Print tab to unlock in RAM.")
+    s = db.get_settings()
+    price = calculate_price(s, total_pages, 1, "bw", "A4", False, 1)
+    job = db.create_job({
+        "id": uuid.uuid4().hex[:12],
+        "ticket_no": db.next_ticket_no(),
+        "customer_name": item["customer_name"],
+        "customer_token": item["customer_token"],
+        "filename": item["filename"],
+        "stored_path": str(dst),
+        "ext": item["ext"],
+        "file_size": item["file_size"],
+        "total_pages": total_pages,
+        "billable_pages": total_pages,
+        "page_range": "all",
+        "copies": 1,
+        "color_mode": "bw",
+        "paper_size": "A4",
+        "duplex": False,
+        "nup": 1,
+        "orientation": "auto",
+        "note": item.get("note", ""),
+        "printer_name": _resolve_order_printer("bw", "A4", s),
+        "price": price,
+        "currency": s["currency"],
+        "status": "awaiting_approval",
+        "status_message": "Moved from File Dropzone to Print Queue.",
+        "source": "exchange",
+    })
+    _notify_job(job, event="new_job")
+    db.log_audit(_actor_label(sess), "exchange_to_print", f"Moved {item['filename']} to Ticket #{job['ticket_no']}")
+    return {"ok": True, "job": db.public_job(job)}
 
 
 # ============================================================
@@ -1381,6 +1738,10 @@ async def admin_wipe_expired(request: Request, sess: dict = Depends(require_owne
         if secure_delete(Path(job["stored_path"])):
             _clear_job_pdf_password(job["id"])
             db.update_job(job["id"], wiped=True)
+            count += 1
+    for ex in db.list_expired_exchange(0.0):
+        if secure_delete(Path(ex["stored_path"])):
+            db.mark_exchange_wiped(ex["id"])
             count += 1
     db.log_audit(sess["role"], "wipe_completed", f"Manually shredded {count} finished customer file(s)", request.client.host if request.client else "")
     return {"ok": True, "wiped": count}
@@ -1919,20 +2280,73 @@ async def ws_kiosk(ws: WebSocket):
                 bucket.discard(ws)
 
 
+# ============================================================
+# Physically Isolated Kiosk-Only App (Loopback :8445 for Cloudflare Tunnel)
+# Owner /, Staff /staff, Remote PC, Telemetry & Counter APIs DO NOT EXIST here!
+# ============================================================
+
+kiosk_app = FastAPI(title="LANPulse Kiosk Only", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@kiosk_app.middleware("http")
+async def kiosk_only_headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    return resp
+
+
+@kiosk_app.get("/", include_in_schema=False)
+async def _k_root():
+    return HTMLResponse("<h2>Scan the counter QR code to open the Print Kiosk.</h2>", status_code=403)
+
+
+_KIOSK_STATIC_ALLOW = {"kiosk.css", "kiosk.js", "kiosk-icon-192.png", "kiosk-icon-512.png"}
+
+
+@kiosk_app.get("/static/{fname}", include_in_schema=False)
+async def _k_static(fname: str):
+    if fname not in _KIOSK_STATIC_ALLOW:
+        raise HTTPException(status_code=404, detail="Not found.")
+    return FileResponse(STATIC_DIR / fname)
+
+
+kiosk_app.add_api_route("/k/{secret}", serve_kiosk_qr, methods=["GET"], include_in_schema=False)
+kiosk_app.add_api_route("/kiosk", serve_kiosk, methods=["GET"], include_in_schema=False)
+kiosk_app.add_api_route("/manifest.webmanifest", kiosk_manifest, methods=["GET"], include_in_schema=False)
+kiosk_app.add_api_route("/sw.js", kiosk_service_worker, methods=["GET"], include_in_schema=False)
+kiosk_app.add_api_route("/api/kiosk/info", kiosk_info, methods=["GET"])
+kiosk_app.add_api_route("/api/kiosk/quote", kiosk_quote, methods=["POST"])
+kiosk_app.add_api_route("/api/kiosk/upload", kiosk_upload, methods=["POST"])
+kiosk_app.add_api_route("/api/kiosk/unlock", kiosk_unlock_pdf, methods=["POST"])
+kiosk_app.add_api_route("/api/kiosk/my-jobs", kiosk_my_jobs, methods=["GET"])
+kiosk_app.add_api_route("/api/kiosk/my-jobs/{job_id}", kiosk_cancel_my_job, methods=["DELETE"])
+kiosk_app.add_api_route("/api/kiosk/receipt/{job_id}", kiosk_receipt, methods=["GET"], response_class=HTMLResponse)
+kiosk_app.add_api_route("/api/kiosk/exchange", kiosk_exchange_list, methods=["GET"])
+kiosk_app.add_api_route("/api/kiosk/exchange/upload", kiosk_exchange_upload, methods=["POST"])
+kiosk_app.add_api_route("/api/kiosk/exchange/download/{file_id}", kiosk_exchange_download, methods=["GET"])
+kiosk_app.add_api_route("/api/kiosk/exchange/{file_id}", kiosk_exchange_delete, methods=["DELETE"])
+kiosk_app.add_api_websocket_route("/ws/kiosk", ws_kiosk)
+
+
 class EmbeddedCafeController:
-    """Start / stop the Cyber Cafe server cleanly inside the PyQt5 Desktop GUI."""
+    """Start / stop the Cyber Cafe server + isolated loopback Kiosk server (:8445) inside the PyQt5 GUI."""
 
     def __init__(self, callbacks: dict[str, Any] | None = None) -> None:
         self._server: uvicorn.Server | None = None
         self._thread: threading.Thread | None = None
+        self._kiosk_server: uvicorn.Server | None = None
+        self._kiosk_thread: threading.Thread | None = None
         self.running = False
         self.https = True
         self.port = 8444
+        self.kiosk_port = 8445
         if callbacks:
             _gui_callbacks.update(callbacks)
 
-    def start(self, https: bool = True, port: int = 8444) -> tuple[bool, str]:
-        global _active_https, _active_port
+    def start(self, https: bool = True, port: int = 8444, kiosk_port: int = 8445) -> tuple[bool, str]:
+        global _active_https, _active_port, _active_kiosk_port
         if self.running:
             return True, self.admin_url()
 
@@ -1957,8 +2371,10 @@ class EmbeddedCafeController:
 
         _active_https = bool(https)
         _active_port = int(port)
+        _active_kiosk_port = int(kiosk_port)
         self.https = _active_https
         self.port = _active_port
+        self.kiosk_port = _active_kiosk_port
         ips = get_local_ips()
         ssl_kwargs: dict[str, Any] = {}
         if _active_https:
@@ -1974,6 +2390,18 @@ class EmbeddedCafeController:
             **ssl_kwargs,
         )
         self._server = uvicorn.Server(uv_cfg)
+
+        # Dedicated loopback-only kiosk server for Cloudflare Quick Tunnel (:8445)
+        k_cfg = uvicorn.Config(
+            kiosk_app,
+            host="127.0.0.1",
+            port=_active_kiosk_port,
+            log_level="warning",
+            log_config=None,
+            use_colors=False,
+            proxy_headers=True,
+        )
+        self._kiosk_server = uvicorn.Server(k_cfg)
         self.running = True
 
         def _run() -> None:
@@ -1985,17 +2413,33 @@ class EmbeddedCafeController:
                 self.running = False
                 _notify_gui("server_stopped", None)
 
+        def _run_kiosk() -> None:
+            try:
+                self._kiosk_server.run()
+            except Exception:
+                pass
+
         self._thread = threading.Thread(target=_run, daemon=True)
         self._thread.start()
+        self._kiosk_thread = threading.Thread(target=_run_kiosk, daemon=True)
+        self._kiosk_thread.start()
         return True, self.admin_url()
 
     def stop(self) -> None:
         if self._server:
             self._server.should_exit = True
+        if self._kiosk_server:
+            self._kiosk_server.should_exit = True
         self.running = False
+
+    def kiosk_secret(self) -> str:
+        return auth.get_kiosk_secret()
 
     def kiosk_url(self) -> str:
         return _kiosk_url()
+
+    def kiosk_tunnel_url(self, tunnel_base: str) -> str:
+        return f"{tunnel_base.rstrip('/')}/k/{auth.get_kiosk_secret()}"
 
     def staff_url(self) -> str:
         return _staff_url()

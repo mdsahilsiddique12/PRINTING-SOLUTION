@@ -346,11 +346,34 @@
         </div>
       </section>
 
-      <!-- TAB: FILE DROPZONE (OWNER ONLY) -->
+      <!-- TAB: FILE DROPZONE (CUSTOMER EXCHANGE + STAFF/OWNER DROPZONE) -->
       <section id="tab-files" class="tab">
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-h">
+            <h3>Two-Way Customer File Exchange</h3>
+            <button id="exCounterRefreshBtn" class="btn btn-sm">↻ Refresh</button>
+          </div>
+          <p class="muted" style="margin-top:-6px">Receive files from customers (no print required) or send finished files back to a specific customer's phone. Customer receives a <strong>manual Download button</strong> only — never auto-saved.</p>
+          <div class="grid2" style="margin-top:10px">
+            <div class="field">
+              <label>Send to Active Customer</label>
+              <select id="exCustSel" class="select"></select>
+            </div>
+            <div class="field">
+              <label>Optional Note</label>
+              <input id="exCounterNote" class="input" placeholder="e.g. Edited PDF / passport photo" maxlength="160" />
+            </div>
+          </div>
+          <div class="row-btns">
+            <input type="file" id="exCounterInput" multiple class="input" style="flex:1" />
+            <button id="exCounterSendBtn" class="btn btn-hot">Send to Customer →</button>
+          </div>
+          <div id="exCounterList" class="list mt"></div>
+        </div>
+
         <div class="card">
-          <div class="card-h"><h3>Owner Bidirectional File Dropzone</h3><button id="dzRefreshBtn" class="btn btn-sm">↻ Refresh</button></div>
-          <p class="muted" style="margin-top:-6px">Send files at full Wi-Fi speed without compression. Completely private to Owner.</p>
+          <div class="card-h"><h3>Private PC File Dropzone</h3><button id="dzRefreshBtn" class="btn btn-sm">↻ Refresh</button></div>
+          <p class="muted" style="margin-top:-6px">Send files between Staff &amp; Owner PCs at full Wi-Fi speed without compression.</p>
           <div class="row-btns">
             <input type="file" id="dzInput" multiple class="input" style="flex:1" />
             <button id="dzUploadBtn" class="btn btn-hot">Upload to PC</button>

@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
   <meta name="theme-color" content="#F2EFE9" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/kiosk-icon-192.png" />
+  <link rel="apple-touch-icon" href="/static/kiosk-icon-192.png" />
   <title>Send to Print — Guest Counter</title>
   <link rel="stylesheet" href="/static/kiosk.css" />
 </head>
@@ -21,14 +24,30 @@
       Uploads are temporarily paused by the counter staff. Please check with the desk.
     </div>
 
+    <div id="installBanner" class="kinstall hidden">
+      <div>
+        <strong>Share straight from WhatsApp?</strong>
+        <span>Install Quick-Print once so LANPulse appears in your phone's Share menu.</span>
+      </div>
+      <button type="button" id="installBtn" class="kinstall-btn">Install</button>
+    </div>
+
+    <div id="sharedNotice" class="kshared hidden"></div>
+
     <section class="kcard">
-      <div class="ktabs">
-        <button class="ktab active" data-mode="file">Upload Documents</button>
-        <button class="ktab" data-mode="camera">📸 Camera Scan → PDF</button>
+      <div class="ktabs ktabs3">
+        <button class="ktab active" data-mode="file">Upload</button>
+        <button class="ktab" data-mode="idcard">🪪 2-in-1 ID</button>
+        <button class="ktab" data-mode="camera">📸 Scan → PDF</button>
+      </div>
+
+      <div class="ktip">
+        💡 <strong>WhatsApp tip:</strong> Open your PDF/photo in WhatsApp first — it shows right at the top of <strong>Recent</strong> when you tap below (no app needed).
       </div>
 
       <div class="kdrop" id="dropArea">
         <input type="file" id="fileInput" hidden multiple accept=".pdf,.png,.jpg,.jpeg,.jfif,.bmp,.webp,.gif,.tif,.tiff,.txt,.md,.csv,.docx" />
+        <input type="file" id="idInput" hidden multiple accept="image/*" />
         <input type="file" id="camInput" hidden multiple accept="image/*" capture="environment" />
         <div class="kdrop-ic" id="dropIcon">↑</div>
         <strong id="dropTitle">Tap to choose PDF, DOCX, Photos or Text</strong>
@@ -111,6 +130,37 @@
       </div>
       <div id="myJobsList" class="korders">
         <div class="kempty">Your uploaded print tickets will appear here with live status updates.</div>
+      </div>
+    </section>
+
+    <section class="kcard">
+      <div class="kcard-head">
+        <h2>Counter File Dropzone</h2>
+        <button id="exRefreshBtn" class="kmini">↻ Refresh</button>
+      </div>
+      <p class="kex-sub">Send files to the counter without printing, or manually download files the counter sends back to you. Files are never auto-saved to your phone.</p>
+
+      <div class="kex-send">
+        <input type="file" id="exFileInput" hidden multiple accept=".pdf,.png,.jpg,.jpeg,.jfif,.bmp,.webp,.gif,.tif,.tiff,.txt,.md,.csv,.docx,.zip" />
+        <button type="button" id="exPickBtn" class="kbtn-sec">Attach Files</button>
+        <input id="exNote" class="kinput" maxlength="160" placeholder="Optional note for counter" />
+        <button type="button" id="exSendBtn" class="ksubmit kbtn-inline" disabled>Send to Counter →</button>
+      </div>
+      <div id="exPicked" class="kpicks"></div>
+      <div id="exMsg" class="kmsg"></div>
+
+      <div class="kex-group">
+        <div class="kex-lbl">Files from Counter (Tap to Download)</div>
+        <div id="exFromCafeList" class="korders">
+          <div class="kempty">No files received from the counter yet.</div>
+        </div>
+      </div>
+
+      <div class="kex-group">
+        <div class="kex-lbl">Sent by Me</div>
+        <div id="exToCafeList" class="korders">
+          <div class="kempty">Files you send to the counter appear here until auto-deleted.</div>
+        </div>
       </div>
     </section>
   </main>

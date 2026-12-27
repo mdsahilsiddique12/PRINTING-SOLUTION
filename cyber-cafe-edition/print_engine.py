@@ -252,6 +252,45 @@ def images_to_pdf_bytes(image_bytes_list: list[bytes]) -> bytes:
     return out.getvalue()
 
 
+def merge_id_card_pdf_bytes(image_bytes_list: list[bytes]) -> bytes:
+    """2-in-1 ID Card Layout: place Front & Back photos cleanly centered on a single A4 PDF page."""
+    if not image_bytes_list:
+        raise ValueError("No ID card images provided.")
+    sheet_w, sheet_h = 1654, 2339  # A4 portrait @ 200 DPI
+    pad_x, pad_y = 140, 140
+    gap = 90
+    slot_w = sheet_w - 2 * pad_x
+    slot_h = (sheet_h - 2 * pad_y - gap) // 2
+
+    cards: list[Image.Image] = []
+    for raw in image_bytes_list:
+        with Image.open(io.BytesIO(raw)) as img:
+            fixed = ImageOps.exif_transpose(img).convert("RGB")
+            cards.append(fixed)
+
+    sheets: list[Image.Image] = []
+    for i in range(0, len(cards), 2):
+        sheet = Image.new("RGB", (sheet_w, sheet_h), "white")
+        draw = ImageDraw.Draw(sheet)
+        pair = cards[i:i + 2]
+        for slot_idx, card in enumerate(pair):
+            scale = min(slot_w / max(1, card.width), slot_h / max(1, card.height))
+            tw = max(1, int(card.width * scale))
+            th = max(1, int(card.height * scale))
+            resized = card.resize((tw, th), Image.Resampling.LANCZOS)
+            y_base = pad_y + slot_idx * (slot_h + gap)
+            x = (sheet_w - tw) // 2
+            y = y_base + (slot_h - th) // 2
+            sheet.paste(resized, (x, y))
+            # Subtle hairline frame for easy scissor trimming
+            draw.rectangle([x - 2, y - 2, x + tw + 1, y + th + 1], outline="#cbd5e1", width=2)
+        sheets.append(sheet)
+
+    out = io.BytesIO()
+    sheets[0].save(out, format="PDF", save_all=True, append_images=sheets[1:], resolution=200.0)
+    return out.getvalue()
+
+
 def _fallback_preview(path: Path, subtitle: str = "Ready to print") -> bytes:
     img = Image.new("RGB", (400, 520), "#111113")
     draw = ImageDraw.Draw(img)
