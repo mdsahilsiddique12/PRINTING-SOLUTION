@@ -9,6 +9,10 @@
     staffName: "",
     allowRemote: false,
     isHostPc: false,
+    orgId: "",
+    appVersion: "2.2.0",
+    serverUrl: location.origin,
+    lastUpdate: null,
     lang: (localStorage.getItem("lp_lang") === "hi") ? "hi" : "en",
     theme: (localStorage.getItem("lp_theme") === "light") ? "light" : "dark",
     loginMode: location.pathname.startsWith("/staff") || location.pathname.startsWith("/s") ? "staff" : "owner",
@@ -35,7 +39,7 @@
         poster: "07 QR ACCESS LINKS",
         health: "08 SYSTEM TELEMETRY",
         settings: "09 PRICING & STAFF",
-        audit: "10 SECURITY AUDIT",
+        audit: "10 AUDIT LOG",
       },
       titles: {
         orders: "ORDERS & QUEUE",
@@ -47,7 +51,7 @@
         files: "FILE DROPZONE",
         clip: "CLIPBOARD & BEAM",
         settings: "PRICING & STAFF",
-        audit: "SECURITY AUDIT",
+        audit: "AUDIT LOG",
       },
       tags: {
         orders: "DISPATCH // REAL-TIME CONTROL LEDGER",
@@ -59,7 +63,7 @@
         poster: "ACCESS // CUSTOMER & STAFF QR LINKS",
         health: "DIAGNOSTICS // LIVE HOST TELEMETRY",
         settings: "CONFIG // SHOP, PRICING & STAFF ROLES",
-        audit: "SECURITY // OPERATIONS AUDIT LOG",
+        audit: "LOGS // OPERATIONS & UPDATE HISTORY",
       },
       filters: {
         "": "All",
@@ -95,7 +99,7 @@
         files: "फ़ाइल ड्रॉपज़ोन",
         clip: "क्लिपबोर्ड बीम",
         settings: "रेट और स्टाफ़",
-        audit: "सिक्योरिटी ऑडिट",
+        audit: "ऑडिट लॉग",
       },
       tags: {
         orders: "डिस्पैच // लाइव कंट्रोल लेजर",
@@ -107,7 +111,7 @@
         poster: "एक्सेस // ग्राहक व स्टाफ़ QR लिंक",
         health: "डायग्नोस्टिक्स // लाइव PC टेलीमेट्री",
         settings: "कॉन्फ़िग // शॉप, रेट व स्टाफ़ रोल",
-        audit: "सिक्योरिटी // ऑपरेशन्स ऑडिट लॉग",
+        audit: "लॉग // ऑपरेशन व अपडेट रिकॉर्ड",
       },
       filters: {
         "": "सभी",
@@ -289,6 +293,9 @@
     state.staffName = (typeof me === "object" && me.staff_name) || (state.role === "owner" ? "Owner" : "Staff");
     state.allowRemote = typeof me === "object" ? Boolean(me.allow_remote) : state.role === "owner";
     state.isHostPc = typeof me === "object" ? Boolean(me.is_host_pc) : false;
+    state.orgId = (typeof me === "object" && me.org_id) || state.orgId || "";
+    state.appVersion = (typeof me === "object" && me.app_version) || state.appVersion || "2.2.0";
+    state.serverUrl = (typeof me === "object" && me.server_url) || location.origin;
 
     $("#loginView").classList.add("hidden");
     $("#appView").classList.remove("hidden");
@@ -310,6 +317,7 @@
     if (state.role === "owner") {
       loadPoster();
       loadStaffScreens();
+      loadUpdateStatus(false);
     }
   }
 
@@ -334,7 +342,7 @@
     if (tab === "clip") loadClipboard();
     if (tab === "remote" && state.role === "owner") loadStaffScreens();
     if (tab === "settings" && state.role === "owner") { loadSettings(); loadStaffAccounts(); }
-    if (tab === "audit" && state.role === "owner") loadAudit();
+    if (tab === "audit" && state.role === "owner") { loadAudit(); loadUpdateStatus(false); }
   }
 
   function connectWs() {
@@ -700,6 +708,173 @@
         <span class="jmeta">${new Date(l.ts * 1000).toLocaleString()}</span>
       </div>`
     ).join("") || `<div class="empty">No audit events recorded yet.</div>`;
+  }
+
+  // ---------- Profile Details Modal ----------
+  function openProfileModal() {
+    const m = $("#profileModal");
+    if (!m) return;
+    $("#profHeading").textContent = state.role === "owner" ? "Owner Profile" : `Staff Profile · ${state.staffName}`;
+    $("#profRole").textContent = (state.role || "—").toUpperCase();
+    $("#profName").textContent = state.staffName || (state.role === "owner" ? "Owner" : "Staff");
+    $("#profStaffId").textContent = state.staffId || "—";
+    $("#profOrgId").textContent = state.orgId || "—";
+    $("#profRemote").textContent = (state.role === "owner" || state.allowRemote) ? "ALLOWED" : "RESTRICTED";
+    $("#profHost").textContent = state.isHostPc ? "HOST PC (LOCAL)" : "REMOTE CLIENT";
+    $("#profVersion").textContent = `v${state.appVersion || "2.2.0"}`;
+    $("#profServerUrl").textContent = state.serverUrl || location.origin;
+    if ($("#profUpdateStatus")) {
+      const u = state.lastUpdate;
+      if (u && u.update_available) {
+        $("#profUpdateStatus").textContent = u.dismissed
+          ? `v${u.latest_version} available (dismissed)`
+          : `v${u.latest_version} ready`;
+      } else {
+        $("#profUpdateStatus").textContent = `v${state.appVersion || "2.2.0"} · Up to date`;
+      }
+    }
+    m.classList.remove("hidden");
+  }
+
+  // ---------- Software & Website Updates (Owner Only, Anti-Nag notice_id) ----------
+  function renderUpdateState(u) {
+    state.lastUpdate = u;
+    if (!u) return;
+    if ($("#updSubMeta")) {
+      const checked = u.last_check ? ` · Checked ${new Date(u.last_check * 1000).toLocaleString()}` : "";
+      $("#updSubMeta").textContent = `Installed: v${u.current_version}${checked}`;
+    }
+    if ($("#updFeedInput") && u.feed_url && document.activeElement !== $("#updFeedInput")) {
+      $("#updFeedInput").value = u.feed_url;
+    }
+    const badge = $("#updBadge");
+    const statusText = $("#updStatusText");
+    const notesBox = $("#updNotesBox");
+    const applyBtn = $("#updApplyWebBtn");
+    const dlLink = $("#updDownloadLink");
+    const dismissBtn = $("#updDismissBtn");
+    const banner = $("#updateBanner");
+
+    if (u.error && !u.update_available) {
+      if (badge) { badge.textContent = "OFFLINE"; badge.className = "badge"; }
+      if (statusText) statusText.textContent = u.error;
+    } else if (u.update_available) {
+      if (badge) {
+        badge.textContent = u.dismissed ? `DISMISSED (${u.latest_version})` : `UPDATE v${u.latest_version}`;
+        badge.className = u.dismissed ? "badge" : "badge b-unpaid";
+      }
+      if (statusText) {
+        statusText.textContent = u.dismissed
+          ? `Update v${u.latest_version} (${u.notice_id}) is available whenever you're ready. You won't be prompted again until the next server push.`
+          : `New update v${u.latest_version} (${u.notice_id}) is available.`;
+      }
+    } else {
+      if (badge) { badge.textContent = "UP TO DATE"; badge.className = "badge b-paid"; }
+      if (statusText) statusText.textContent = `You are running the latest version (v${u.current_version}).`;
+    }
+
+    if (notesBox) {
+      if (u.notes) {
+        notesBox.textContent = `${u.released_at ? `[${u.released_at}] ` : ""}${u.notes}`;
+        notesBox.classList.remove("hidden");
+      } else {
+        notesBox.classList.add("hidden");
+      }
+    }
+    if (applyBtn) applyBtn.classList.toggle("hidden", !(u.web_base_url && (u.web_files || []).length));
+    if (dlLink) {
+      if (u.download_url) { dlLink.href = u.download_url; dlLink.classList.remove("hidden"); }
+      else dlLink.classList.add("hidden");
+    }
+    if (dismissBtn) dismissBtn.classList.toggle("hidden", !(u.update_available && u.notice_id && !u.dismissed));
+
+    if (banner) {
+      if (state.role === "owner" && u.should_notify) {
+        $("#updBannerTitle").textContent = `UPDATE v${u.latest_version}`;
+        $("#updBannerNotes").textContent = u.notes || "New release available under Audit Log.";
+        banner.classList.remove("hidden");
+      } else {
+        banner.classList.add("hidden");
+      }
+    }
+    if ($("#profUpdateStatus")) {
+      $("#profUpdateStatus").textContent = u.update_available
+        ? (u.dismissed ? `v${u.latest_version} available (dismissed)` : `v${u.latest_version} available`)
+        : `v${u.current_version} · Up to date`;
+    }
+  }
+
+  async function loadUpdateStatus(forceCheck = false) {
+    if (state.role !== "owner") return;
+    if (forceCheck && $("#updCheckBtn")) {
+      $("#updCheckBtn").disabled = true;
+      $("#updCheckBtn").textContent = "Checking...";
+    }
+    try {
+      const u = await api(`/api/admin/updates/status?check=${forceCheck ? 1 : 0}`);
+      renderUpdateState(u);
+      if (forceCheck) {
+        if (u.error && !u.update_available) toast("Could not reach update server.");
+        else if (u.update_available) toast(`Update v${u.latest_version} available!`);
+        else toast(`Up to date (v${u.current_version}).`);
+      }
+    } catch (e) {
+      if (forceCheck) toast(e.message || "Update check failed.");
+    } finally {
+      if (forceCheck && $("#updCheckBtn")) {
+        $("#updCheckBtn").disabled = false;
+        $("#updCheckBtn").textContent = "↻ Check for Updates";
+      }
+    }
+  }
+
+  async function dismissCurrentUpdate() {
+    const nid = state.lastUpdate && state.lastUpdate.notice_id;
+    if (!nid) return;
+    try {
+      await api("/api/admin/updates/dismiss", {
+        method: "POST",
+        body: JSON.stringify({ notice_id: nid }),
+      });
+      if (state.lastUpdate) {
+        state.lastUpdate.dismissed = true;
+        state.lastUpdate.should_notify = false;
+        renderUpdateState(state.lastUpdate);
+      }
+      toast("Dismissed. You won't be asked again until the next update push.");
+    } catch (e) {
+      toast(e.message || "Could not dismiss update.");
+    }
+  }
+
+  async function applyWebUpdate() {
+    if (!confirm("Update dashboard & kiosk web UI files from the configured HTTPS update server?")) return;
+    const btn = $("#updApplyWebBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Updating Web UI..."; }
+    try {
+      const res = await api("/api/admin/updates/apply-web", { method: "POST" });
+      toast(`Updated ${(res.updated || []).length} web UI file(s) to v${res.version}! Reloading...`);
+      setTimeout(() => location.reload(), 1200);
+    } catch (e) {
+      toast(e.message || "Web UI update failed.");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Update Web UI Now"; }
+    }
+  }
+
+  async function saveUpdateFeed() {
+    const raw = ($("#updFeedInput")?.value || "").trim();
+    try {
+      const res = await api("/api/admin/updates/feed", {
+        method: "PUT",
+        body: JSON.stringify({ feed_url: raw }),
+      });
+      if ($("#updFeedInput")) $("#updFeedInput").value = res.feed_url;
+      toast("Update feed saved!");
+      await loadUpdateStatus(true);
+    } catch (e) {
+      toast(e.message || "Invalid feed URL.");
+    }
   }
 
   // ---------- Multi-Staff Accounts (Owner Only) ----------
@@ -1869,6 +2044,29 @@
   $("#pvClose").addEventListener("click", () => $("#previewModal").classList.add("hidden"));
   $("#pvPrev").addEventListener("click", () => { if (state.pvPage > 0) { state.pvPage--; renderPvPage(); } });
   $("#pvNext").addEventListener("click", () => { if (state.pvJob && state.pvPage < state.pvJob.total_pages - 1) { state.pvPage++; renderPvPage(); } });
+
+  if ($("#profileOpenBtn")) $("#profileOpenBtn").addEventListener("click", openProfileModal);
+  if ($("#profileCloseBtn")) $("#profileCloseBtn").addEventListener("click", () => $("#profileModal").classList.add("hidden"));
+  if ($("#profileModal")) $("#profileModal").addEventListener("click", (e) => {
+    if (e.target === $("#profileModal")) $("#profileModal").classList.add("hidden");
+  });
+  if ($("#profCheckUpdBtn")) $("#profCheckUpdBtn").addEventListener("click", async () => {
+    await loadUpdateStatus(true);
+  });
+  if ($("#profOpenUpdBtn")) $("#profOpenUpdBtn").addEventListener("click", () => {
+    $("#profileModal").classList.add("hidden");
+    switchTab("audit");
+    setTimeout(() => $("#updatesCard")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+  });
+  if ($("#updCheckBtn")) $("#updCheckBtn").addEventListener("click", () => loadUpdateStatus(true));
+  if ($("#updApplyWebBtn")) $("#updApplyWebBtn").addEventListener("click", applyWebUpdate);
+  if ($("#updDismissBtn")) $("#updDismissBtn").addEventListener("click", dismissCurrentUpdate);
+  if ($("#updSaveFeedBtn")) $("#updSaveFeedBtn").addEventListener("click", saveUpdateFeed);
+  if ($("#updBannerDismissBtn")) $("#updBannerDismissBtn").addEventListener("click", dismissCurrentUpdate);
+  if ($("#updBannerOpenBtn")) $("#updBannerOpenBtn").addEventListener("click", () => {
+    switchTab("audit");
+    setTimeout(() => $("#updatesCard")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+  });
 
   applyTheme();
   applyDashLang();

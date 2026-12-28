@@ -12,10 +12,16 @@ import csv
 import datetime
 import html
 import io
+import json
+import os
+import re
 import secrets
+import ssl
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -96,6 +102,20 @@ def _dropzone_dir() -> Path:
 
 ADMIN_COOKIE = "lanpulse_cafe_session"
 CUSTOMER_COOKIE = "lanpulse_cafe_customer"
+APP_VERSION = "2.2.0"
+DEFAULT_UPDATE_FEED_URL = (
+    "https://raw.githubusercontent.com/mdsahilsiddique12/"
+    "PRINTING-SOLUTION/main/cyber-cafe-edition/update.json"
+)
+ALLOWED_WEB_UPDATE_FILES = {
+    "dashboard.html",
+    "dashboard.css",
+    "dashboard.js",
+    "kiosk.html",
+    "kiosk.css",
+    "kiosk.js",
+}
+_update_cache: dict[str, Any] = {"ts": 0.0, "feed_url": "", "manifest": None, "error": ""}
 
 _main_loop: asyncio.AbstractEventLoop | None = None
 _active_https = True
@@ -977,6 +997,9 @@ async def auth_me(request: Request):
         "allow_remote": allow_remote,
         "is_host_pc": _is_host_ip(ip),
         "device": sess["device"],
+        "org_id": db.get_org_id(),
+        "app_version": APP_VERSION,
+        "server_url": str(request.base_url).rstrip("/"),
     }
 
 
@@ -3183,6 +3206,210 @@ async def admin_wipe_expired(request: Request, sess: dict = Depends(require_owne
 @app.get("/api/admin/audit")
 async def admin_audit(_sess: dict = Depends(require_owner)):
     return {"logs": db.list_audit_logs(120)}
+
+
+# ============================================================
+# Software & Website Update System (Owner Only)
+# Server-controlled notice_id anti-nag + HTTPS static UI updater
+# ============================================================
+
+def _make_ssl_ctx() -> ssl.SSLContext:
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
+
+
+def _parse_version_tuple(ver: str) -> tuple[int, ...]:
+    nums = re.findall(r"\d+", str(ver or ""))
+    return tuple(int(x) for x in nums[:4]) if nums else (0,)
+
+
+def _https_fetch_bytes(url: str, timeout: float = 8.0, max_bytes: int = 2_500_000) -> bytes:
+    clean = str(url or "").strip()
+    if not clean.startswith("https://"):
+        raise ValueError("Update URL must use HTTPS.")
+    req = urllib.request.Request(
+        clean,
+        headers={"User-Agent": f"LANPulse-Cafe/{APP_VERSION}", "Cache-Control": "no-cache"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout, context=_make_ssl_ctx()) as resp:
+        data = resp.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError("Update payload exceeded safety size limit.")
+    return data
+
+
+def _fetch_update_manifest(force: bool = False) -> tuple[dict[str, Any] | None, str, str]:
+    s = db.get_settings()
+    feed_url = str(s.get("update_feed_url") or "").strip() or DEFAULT_UPDATE_FEED_URL
+    now = time.time()
+    if (
+        not force
+        and _update_cache["manifest"] is not None
+        and _update_cache["feed_url"] == feed_url
+        and (now - _update_cache["ts"]) < 600
+    ):
+        return _update_cache["manifest"], feed_url, ""
+    try:
+        raw = _https_fetch_bytes(feed_url, timeout=8.0, max_bytes=100_000)
+        manifest = json.loads(raw.decode("utf-8"))
+        if not isinstance(manifest, dict):
+            raise ValueError("Invalid update manifest format.")
+        _update_cache.update({"ts": now, "feed_url": feed_url, "manifest": manifest, "error": ""})
+        db.update_settings({"last_update_check": now})
+        return manifest, feed_url, ""
+    except Exception as exc:
+        err = f"Could not reach update server: {exc}"
+        _update_cache.update({"ts": now, "feed_url": feed_url, "error": err})
+        return _update_cache["manifest"], feed_url, err
+
+
+def _build_update_status(manifest: dict[str, Any] | None, feed_url: str, err: str) -> dict[str, Any]:
+    s = db.get_settings()
+    dismissed_id = str(s.get("dismissed_update_notice") or "").strip()
+    last_check = float(s.get("last_update_check") or 0.0)
+    if not manifest:
+        return {
+            "current_version": APP_VERSION,
+            "latest_version": APP_VERSION,
+            "notice_id": "",
+            "released_at": "",
+            "notes": "",
+            "download_url": "",
+            "web_base_url": "",
+            "web_files": [],
+            "update_available": False,
+            "should_notify": False,
+            "dismissed": False,
+            "dismissed_notice_id": dismissed_id,
+            "feed_url": feed_url,
+            "last_check": last_check,
+            "error": err,
+        }
+    latest_ver = str(manifest.get("version") or APP_VERSION).strip()
+    notice_id = str(manifest.get("notice_id") or latest_ver).strip()[:80]
+    ver_newer = _parse_version_tuple(latest_ver) > _parse_version_tuple(APP_VERSION)
+    # Prompt if a newer version exists OR if the server explicitly pushes a newer notice_id.
+    has_push = ver_newer or (bool(notice_id) and notice_id != f"{APP_VERSION}-r1")
+    dismissed = bool(notice_id) and (notice_id == dismissed_id)
+    should_notify = has_push and not dismissed
+    web_files = [
+        f for f in (manifest.get("web_files") or [])
+        if isinstance(f, str) and f in ALLOWED_WEB_UPDATE_FILES
+    ]
+    dl_url = str(manifest.get("download_url") or "").strip()
+    if dl_url and not dl_url.startswith("https://"):
+        dl_url = ""
+    wb_url = str(manifest.get("web_base_url") or "").strip().rstrip("/")
+    if wb_url and not wb_url.startswith("https://"):
+        wb_url = ""
+    return {
+        "current_version": APP_VERSION,
+        "latest_version": latest_ver,
+        "notice_id": notice_id,
+        "released_at": str(manifest.get("released_at") or "").strip(),
+        "notes": str(manifest.get("notes") or "").strip()[:800],
+        "download_url": dl_url,
+        "web_base_url": wb_url,
+        "web_files": web_files,
+        "update_available": bool(has_push),
+        "should_notify": bool(should_notify),
+        "dismissed": dismissed,
+        "dismissed_notice_id": dismissed_id,
+        "feed_url": feed_url,
+        "last_check": last_check,
+        "error": err,
+    }
+
+
+class UpdateDismissBody(BaseModel):
+    notice_id: str
+
+
+class UpdateFeedBody(BaseModel):
+    feed_url: str = ""
+
+
+@app.get("/api/admin/updates/status")
+async def admin_updates_status(check: int = Query(0, ge=0, le=1), _sess: dict = Depends(require_owner)):
+    manifest, feed_url, err = await asyncio.to_thread(_fetch_update_manifest, bool(check))
+    return _build_update_status(manifest, feed_url, err)
+
+
+@app.post("/api/admin/updates/dismiss")
+async def admin_updates_dismiss(body: UpdateDismissBody, request: Request, sess: dict = Depends(require_owner)):
+    nid = str(body.notice_id or "").strip()[:80]
+    if not nid:
+        raise HTTPException(status_code=400, detail="Missing notice_id.")
+    db.update_settings({"dismissed_update_notice": nid})
+    db.log_audit(sess["role"], "update_dismissed", f"Dismissed update notice '{nid}' (will not prompt until next server push)", request.client.host if request.client else "")
+    return {"ok": True, "dismissed_notice_id": nid}
+
+
+@app.put("/api/admin/updates/feed")
+async def admin_updates_feed(body: UpdateFeedBody, request: Request, sess: dict = Depends(require_owner)):
+    raw = str(body.feed_url or "").strip()
+    if raw and not raw.startswith("https://"):
+        raise HTTPException(status_code=400, detail="Update feed URL must start with https://")
+    db.update_settings({"update_feed_url": raw})
+    _update_cache.update({"ts": 0.0, "feed_url": "", "manifest": None, "error": ""})
+    db.log_audit(sess["role"], "update_feed_changed", f"Set update feed to {raw or 'default'}", request.client.host if request.client else "")
+    return {"ok": True, "feed_url": raw or DEFAULT_UPDATE_FEED_URL}
+
+
+@app.post("/api/admin/updates/apply-web")
+async def admin_updates_apply_web(request: Request, sess: dict = Depends(require_owner)):
+    def _do_apply() -> dict[str, Any]:
+        manifest, _feed_url, err = _fetch_update_manifest(True)
+        if not manifest:
+            raise ValueError(err or "Could not load update manifest.")
+        wb_url = str(manifest.get("web_base_url") or "").strip().rstrip("/")
+        if not wb_url.startswith("https://"):
+            raise ValueError("Manifest web_base_url must use HTTPS.")
+        files = [
+            f for f in (manifest.get("web_files") or [])
+            if isinstance(f, str) and f in ALLOWED_WEB_UPDATE_FILES
+        ]
+        if not files:
+            raise ValueError("No valid web UI files listed in update manifest.")
+        staged: list[tuple[str, bytes]] = []
+        for fname in files:
+            data = _https_fetch_bytes(f"{wb_url}/{fname}", timeout=12.0, max_bytes=2_000_000)
+            if len(data) < 64:
+                raise ValueError(f"Downloaded file '{fname}' is unexpectedly small or empty.")
+            text_head = data[:512].decode("utf-8", errors="ignore").lower()
+            if fname.endswith(".html") and "<html" not in text_head and "<!doctype" not in text_head:
+                raise ValueError(f"File '{fname}' failed HTML validation.")
+            staged.append((fname, data))
+        updated: list[str] = []
+        for fname, data in staged:
+            dest = (STATIC_DIR / fname).resolve()
+            if dest.parent != STATIC_DIR.resolve():
+                raise ValueError(f"Refused invalid destination path for '{fname}'.")
+            tmp = dest.with_suffix(dest.suffix + ".upd_tmp")
+            tmp.write_bytes(data)
+            os.replace(tmp, dest)
+            updated.append(fname)
+        return {
+            "ok": True,
+            "version": str(manifest.get("version") or APP_VERSION),
+            "notice_id": str(manifest.get("notice_id") or ""),
+            "updated": updated,
+        }
+
+    try:
+        res = await asyncio.to_thread(_do_apply)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    db.log_audit(
+        sess["role"],
+        "web_ui_updated",
+        f"Updated {len(res['updated'])} web UI file(s) from feed (v{res['version']}): {', '.join(res['updated'])}",
+        request.client.host if request.client else "",
+    )
+    return res
 
 
 @app.get("/api/admin/report.csv")

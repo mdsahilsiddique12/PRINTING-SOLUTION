@@ -31,13 +31,13 @@
   <!-- Main Control Center -->
   <div id="appView" class="shell hidden">
     <aside class="side">
-      <div class="brand">
+      <button type="button" id="profileOpenBtn" class="brand" title="View profile details &amp; updates">
         <span class="brand-dot"></span>
-        <div style="min-width:0">
+        <div style="min-width:0;flex:1">
           <strong>LANPULSE.CAFE</strong>
           <small id="roleBadge">OWNER</small>
         </div>
-      </div>
+      </button>
 
       <nav class="nav">
         <button class="nbtn active" data-tab="orders">01 ORDERS &amp; QUEUE</button>
@@ -49,7 +49,7 @@
         <button class="nbtn owner-only" data-tab="poster">07 QR ACCESS LINKS</button>
         <button class="nbtn owner-only" data-tab="health">08 SYSTEM TELEMETRY</button>
         <button class="nbtn owner-only" data-tab="settings">09 PRICING &amp; STAFF</button>
-        <button class="nbtn owner-only" data-tab="audit">10 SECURITY AUDIT</button>
+        <button class="nbtn owner-only" data-tab="audit">10 AUDIT LOG</button>
       </nav>
 
       <div class="side-foot">
@@ -74,6 +74,18 @@
           <button id="repeatLastBtn" class="btn btn-sm hidden" title="Reprint the last printed job after a paper jam (R)">↻ REPEAT</button>
           <button id="batchPrintBtn" class="btn btn-hot btn-sm hidden">PRINT (0)</button>
           <button id="refreshBtn" class="btn btn-sm">↻ SYNC</button>
+        </div>
+      </div>
+
+      <!-- Subtle Update Notice (Only visible when server sends a new un-dismissed notice_id) -->
+      <div id="updateBanner" class="update-banner hidden">
+        <div class="update-banner-meta">
+          <strong id="updBannerTitle">Update Available</strong>
+          <span id="updBannerNotes" class="muted" style="margin-left:8px"></span>
+        </div>
+        <div class="row-btns">
+          <button type="button" id="updBannerOpenBtn" class="btn btn-hot btn-sm">Review Update</button>
+          <button type="button" id="updBannerDismissBtn" class="btn btn-sm">Later · Don't Ask Again</button>
         </div>
       </div>
 
@@ -365,8 +377,37 @@
       <!-- TAB: AUDIT LOG (OWNER ONLY) -->
       <section id="tab-audit" class="tab">
         <div class="card">
-          <div class="card-h"><h3>Security &amp; Operations Audit Log</h3></div>
+          <div class="card-h"><h3>Audit Log</h3></div>
           <div id="auditList" class="list"></div>
+        </div>
+
+        <div class="card mt" id="updatesCard">
+          <div class="card-h">
+            <div>
+              <h3 style="margin:0">Software &amp; Website Updates</h3>
+              <div class="jmeta" id="updSubMeta">Installed: v2.2.0</div>
+            </div>
+            <div class="row-btns">
+              <button type="button" id="updCheckBtn" class="btn btn-sm">↻ Check for Updates</button>
+            </div>
+          </div>
+          <div class="row-btns" style="justify-content:space-between;align-items:center;gap:10px">
+            <span id="updStatusText" class="muted">Updates are checked quietly from the LANPulse server. Dismissing a notice hides it until the next server push.</span>
+            <span id="updBadge" class="badge">UP TO DATE</span>
+          </div>
+          <div id="updNotesBox" class="update-notes hidden"></div>
+          <div class="row-btns mt" style="align-items:center">
+            <button type="button" id="updApplyWebBtn" class="btn btn-hot btn-sm hidden">Update Web UI Now</button>
+            <a id="updDownloadLink" href="#" target="_blank" rel="noopener" class="btn btn-sm hidden">Download App (.EXE) ↗</a>
+            <button type="button" id="updDismissBtn" class="btn btn-sm hidden">Later · Don't Ask Again</button>
+          </div>
+          <details style="margin-top:12px">
+            <summary class="muted" style="cursor:pointer;font-family:'JetBrains Mono',monospace;font-size:0.7rem;font-weight:700">ADVANCED: UPDATE FEED URL</summary>
+            <div class="row-btns mt" style="gap:8px">
+              <input id="updFeedInput" class="input" style="flex:1;min-width:220px" placeholder="Default official GitHub update.json" />
+              <button type="button" id="updSaveFeedBtn" class="btn btn-sm">Save Feed</button>
+            </div>
+          </details>
         </div>
       </section>
 
@@ -727,7 +768,7 @@
       </div>
 
       <div class="prep-grid">
-        <div>
+        <div class="prep-preview-col">
           <div class="pv-box"><img id="prepImg" alt="Document page preview" /></div>
           <div class="pv-pager">
             <button type="button" id="prepPrev" class="btn btn-sm">← Prev</button>
@@ -840,6 +881,36 @@
               <div class="jmeta">Leave W/H blank to convert format only (e.g. WEBP → JPG), or set exact CSC pixels (e.g. 200 × 230).</div>
             </div>
           </details>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile Details Modal (Accessible from sidebar header everywhere) -->
+  <div id="profileModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-h">
+        <div>
+          <div class="tag" style="margin-bottom:2px">ACCOUNT // SESSION PROFILE</div>
+          <strong id="profHeading" style="font-size:1.1rem">Profile Details</strong>
+        </div>
+        <button type="button" id="profileCloseBtn" class="btn btn-sm">✕</button>
+      </div>
+      <div class="profile-grid">
+        <div class="profile-cell"><span>Role</span><strong id="profRole">—</strong></div>
+        <div class="profile-cell"><span>Name</span><strong id="profName">—</strong></div>
+        <div class="profile-cell"><span>Staff ID</span><strong id="profStaffId">—</strong></div>
+        <div class="profile-cell"><span>Organisation ID</span><strong id="profOrgId">—</strong></div>
+        <div class="profile-cell"><span>Remote PC Access</span><strong id="profRemote">—</strong></div>
+        <div class="profile-cell"><span>Host PC Status</span><strong id="profHost">—</strong></div>
+        <div class="profile-cell"><span>App Version</span><strong id="profVersion">—</strong></div>
+        <div class="profile-cell"><span>Active Server URL</span><strong id="profServerUrl">—</strong></div>
+      </div>
+      <div id="profUpdateRow" class="row-btns owner-only" style="justify-content:space-between;align-items:center;border-top:1px solid var(--line-soft);padding-top:12px">
+        <span id="profUpdateStatus" class="jmeta">Version checked under Audit Log</span>
+        <div class="row-btns">
+          <button type="button" id="profCheckUpdBtn" class="btn btn-sm">Check Updates</button>
+          <button type="button" id="profOpenUpdBtn" class="btn btn-hot btn-sm">Open Updates</button>
         </div>
       </div>
     </div>

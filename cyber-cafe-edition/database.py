@@ -49,6 +49,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "watch_auto_print": False,
     "watch_color_mode": "bw",
     "receipt_footer": "Thank you for printing with us!",
+    "update_feed_url": "",
+    "dismissed_update_notice": "",
+    "last_update_check": 0.0,
 }
 
 
@@ -240,6 +243,12 @@ class CafeDatabase:
                     v = bool(v)
                 elif k in {"uploads_dir", "exchange_dir", "dropzone_dir", "watch_folder"}:
                     v = str(v).strip()[:260]
+                elif k == "update_feed_url":
+                    v = str(v).strip()[:300]
+                elif k == "dismissed_update_notice":
+                    v = str(v).strip()[:80]
+                elif k == "last_update_check":
+                    v = max(0.0, float(v))
                 elif k == "watch_color_mode":
                     v = "color" if str(v).strip() == "color" else "bw"
                 elif k == "default_mode":

@@ -1,0 +1,16 @@
+{
+  "version": "2.2.0",
+  "notice_id": "2.2.0-r1",
+  "released_at": "2026-12-28",
+  "notes": "Sticky Edit Studio preview, Profile details modal, renamed Audit Log, and in-app Software & Web UI updater.",
+  "download_url": "https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/releases",
+  "web_base_url": "https://raw.githubusercontent.com/mdsahilsiddique12/PRINTING-SOLUTION/main/cyber-cafe-edition/static",
+  "web_files": [
+    "dashboard.html",
+    "dashboard.css",
+    "dashboard.js",
+    "kiosk.html",
+    "kiosk.css",
+    "kiosk.js"
+  ]
+}
