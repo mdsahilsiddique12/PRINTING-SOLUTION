@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LANPulse // Print Drop — Kiosk Sandbox</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root { --paper:#f6f2ea; --paper-deep:#ece6d9; --card:#ffffff; --ink:#161618; --muted:#6c6a64; --line:#e2dcd0; --orange-1:#ff6e35; --orange-2:#ef4913; --mint-bg:#e2f2e9; --mint-fg:#137a4b; --mint-bd:#c6e5d4; --amber-bg:#faf0da; --amber-fg:#8c5c12; --amber-bd:#ebd6a7; }
+    * { box-sizing:border-box; }
+    html,body { margin:0; min-height:100%; background:var(--paper); color:var(--ink); font-family:"Inter","Segoe UI",sans-serif; }
+    .hidden { display:none !important; }
+    .mono { font-family:"JetBrains Mono",Consolas,monospace; }
+    .kframe { min-height:100vh; display:flex; flex-direction:column; background:var(--paper); }
+    .khead { padding:14px 14px 10px; display:flex; justify-content:space-between; align-items:flex-start; gap:8px; border-bottom:1px solid rgba(22,22,24,.06); }
+    .kbrand-main { font-size:0.76rem; font-weight:700; letter-spacing:0.04em; }
+    .kbrand-shop { display:block; font-size:0.65rem; color:var(--muted); margin-top:2px; }
+    .kname-chip { margin-top:5px; border:1px solid var(--line); background:#fff; color:var(--ink); font-size:0.64rem; font-weight:700; border-radius:99px; padding:3px 9px; cursor:pointer; }
+    .khead-r { display:flex; flex-direction:column; align-items:flex-end; gap:4px; }
+    .klang { border:1px solid var(--line); background:#fff; border-radius:99px; padding:2px 8px; font-size:0.6rem; font-weight:700; cursor:pointer; }
+    .kpill { display:inline-flex; align-items:center; gap:5px; background:var(--mint-bg); color:var(--mint-fg); border:1px solid var(--mint-bd); border-radius:99px; padding:4px 8px; font-size:0.56rem; font-weight:700; white-space:nowrap; }
+    .kdot { width:6px; height:6px; border-radius:50%; background:#179c5f; }
+    .kwrap { flex:1; padding:10px 12px 14px; display:flex; flex-direction:column; gap:10px; }
+    .knav { display:grid; grid-template-columns:1fr 1fr; background:#eae4d8; border:1px solid var(--line); border-radius:12px; padding:3px; gap:3px; }
+    .knav-btn { border:0; background:transparent; padding:8px; border-radius:9px; font-size:0.7rem; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; color:var(--muted); cursor:pointer; }
+    .knav-btn.active { background:#141416; color:#fff; }
+    .kstamp { background:#fff; border:1px solid #e2dcd0; border-radius:8px; padding:10px; }
+    .kstamp-in { border:1.5px dashed #dcd6ca; border-radius:10px; padding:18px 12px 14px; text-align:center; background:#fffcf8; display:flex; flex-direction:column; align-items:center; gap:9px; }
+    .kstamp h1 { margin:0; font-size:1.25rem; line-height:1.15; font-weight:800; letter-spacing:-0.03em; }
+    .kcta { border:0; cursor:pointer; width:100%; max-width:250px; min-height:40px; padding:8px 16px; border-radius:99px; background:linear-gradient(180deg,var(--orange-1),var(--orange-2)); color:#fff; font-size:0.82rem; font-weight:700; box-shadow:0 7px 18px -6px rgba(239,73,19,.55); }
+    .kchips { display:flex; flex-wrap:wrap; justify-content:center; gap:5px; }
+    .qchip { border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:99px; padding:3px 8px; font-size:0.64rem; font-weight:600; cursor:pointer; }
+    .qchip:hover { border-color:var(--orange-2); color:var(--orange-2); }
+    .kcard { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .kname { font-size:0.84rem; font-weight:600; }
+    .kbadge { display:inline-flex; padding:3px 7px; border-radius:99px; font-size:0.58rem; font-weight:700; margin-top:4px; }
+    .b-mint { background:var(--mint-bg); color:var(--mint-fg); border:1px solid var(--mint-bd); }
+    .b-amber { background:var(--amber-bg); color:var(--amber-fg); border:1px solid var(--amber-bd); }
+    .krm { border:1px solid #ebd0cd; background:#fffafa; color:#c94c42; border-radius:8px; padding:5px 8px; font-size:0.7rem; cursor:pointer; }
+    .ktabs-mini { display:grid; grid-template-columns:1fr 1fr; background:#ece7dc; border:1px solid var(--line); border-radius:99px; padding:3px; }
+    .ktab { border:0; background:transparent; padding:6px; border-radius:99px; font-size:0.7rem; font-weight:600; color:var(--muted); cursor:pointer; }
+    .ktab.active { background:#fff; color:var(--ink); font-weight:700; }
+    .kmsg { text-align:center; font-size:0.74rem; font-weight:700; color:var(--mint-fg); min-height:16px; }
+    .kdock { position:sticky; bottom:0; background:rgba(246,242,234,.96); border-top:1px solid var(--line); padding:10px 12px 12px; display:flex; flex-direction:column; gap:8px; }
+    .kdock-c { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .kseg { display:inline-grid; grid-template-columns:1fr 1fr; background:#ece7dc; border:1px solid #dbd5c8; border-radius:99px; padding:2px; }
+    .kseg button { border:0; background:transparent; padding:6px 12px; border-radius:99px; font-size:0.68rem; font-weight:700; color:var(--muted); cursor:pointer; }
+    .kseg button.active { background:#fff; color:var(--ink); }
+    .kstep { flex:1; display:flex; align-items:center; justify-content:space-between; gap:4px; background:#f2ede3; border:1px solid #dbd5c8; border-radius:99px; padding:3px 4px 3px 10px; font-size:0.65rem; font-weight:600; color:var(--muted); }
+    .kstep strong { color:var(--ink); }
+    .kstep button { width:26px; height:26px; border-radius:50%; border:1px solid #dcd6ca; background:#fff; font-weight:700; cursor:pointer; }
+    .ksend { width:100%; min-height:46px; border-radius:99px; border:2px solid var(--orange-2); background:#141416; color:#fff; font-size:0.76rem; font-weight:700; letter-spacing:0.05em; cursor:pointer; }
+    .ksend:disabled { opacity:0.42; cursor:not-allowed; }
+    .kfoot { text-align:center; font-size:0.54rem; letter-spacing:0.06em; color:#827f78; }
+  </style>
+</head>
+<body>
+  <div class="kframe">
+    <header class="khead">
+      <div>
+        <div class="kbrand-main mono">LANPulse // PRINT DROP</div>
+        <span class="kbrand-shop">LANPulse Print &amp; Cyber Cafe</span>
+        <button type="button" class="kname-chip" id="nameBtn">👤 PRATHAM</button>
+      </div>
+      <div class="khead-r">
+        <button type="button" class="klang mono" id="langBtn">EN | हिं</button>
+        <span class="kpill mono"><span class="kdot"></span> ENCRYPTED</span>
+      </div>
+    </header>
+
+    <main class="kwrap">
+      <nav class="knav">
+        <button type="button" class="knav-btn mono active" data-v="print" id="navPrint">Print</button>
+        <button type="button" class="knav-btn mono" data-v="dz" id="navDz">Drop Zone</button>
+      </nav>
+
+      <div id="vPrint">
+        <section class="kstamp">
+          <div class="kstamp-in">
+            <h1 id="dropH">Drop or Share<br />from WhatsApp</h1>
+            <input type="file" id="fileIn" hidden />
+            <button type="button" class="kcta" id="pickBtn">Select File from Recent ↑</button>
+            <div class="kchips">
+              <button type="button" class="qchip" data-sample="e-Aadhaar_Card.pdf" data-pg="2" data-lock="1">+ e-Aadhaar.pdf</button>
+              <button type="button" class="qchip" data-sample="PAN_Card.jpg" data-pg="1" data-lock="0">+ PAN_Card.jpg</button>
+              <button type="button" class="qchip" data-sample="Marksheet_Scan.pdf" data-pg="1" data-lock="0">+ Marksheet.pdf</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="ktabs-mini" style="margin-top:10px">
+          <button type="button" class="ktab active" data-m="file">Upload Documents</button>
+          <button type="button" class="ktab" data-m="camera">Camera Scan → PDF</button>
+        </div>
+
+        <div id="pickedBox" style="margin-top:10px;display:flex;flex-direction:column;gap:7px"></div>
+        <div id="kMsg" class="kmsg"></div>
+      </div>
+
+      <div id="vDz" class="hidden">
+        <section class="kstamp">
+          <div class="kstamp-in">
+            <h1>Counter<br />Drop Zone</h1>
+            <input type="file" id="exFileIn" hidden multiple />
+            <button type="button" class="kcta" id="exPickBtn">Attach Files to Send ↑</button>
+            <div class="kchips">
+              <button type="button" class="qchip" data-exsample="Passport_Photo_Raw.jpg" data-exsz="1.4 MB">+ Passport_Photo.jpg</button>
+              <button type="button" class="qchip" data-exsample="Resume_Draft.docx" data-exsz="240 KB">+ Resume_Draft.docx</button>
+            </div>
+            <span style="font-size:0.68rem;color:var(--muted)">Send without printing or manually download files sent by the counter. Never auto-saved.</span>
+          </div>
+        </section>
+
+        <div class="kcard" style="margin-top:10px;flex-direction:column;align-items:stretch;gap:8px">
+          <input id="exNote" placeholder="Optional note (e.g. crop passport photo)" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:0.74rem;font-family:inherit;outline:none;background:#faf8f4" />
+          <div id="exPicked" style="display:flex;flex-direction:column;gap:6px"></div>
+          <button type="button" class="ksend mono" id="exSendBtn" style="min-height:40px" disabled>SEND TO COUNTER →</button>
+          <div id="exMsg" class="kmsg"></div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
+          <span class="mono" style="font-size:0.6rem;font-weight:700;color:var(--muted);letter-spacing:0.06em">FILES FROM COUNTER (READ-ONLY)</span>
+          <span class="qchip mono" id="exRefreshTag">↻ Live</span>
+        </div>
+        <div id="exFromList" style="margin-top:6px;display:flex;flex-direction:column;gap:6px">
+          <div class="kcard">
+            <div>
+              <div class="kname mono">Edited_Passport.jpg</div>
+              <span class="kbadge mono b-mint">FROM COUNTER · READ-ONLY</span>
+            </div>
+            <button type="button" class="qchip" id="exDlDemo" style="background:var(--orange-2);color:#fff;border-color:var(--orange-2)">↓ Download</button>
+          </div>
+        </div>
+
+        <div style="margin-top:12px">
+          <span class="mono" style="font-size:0.6rem;font-weight:700;color:var(--muted);letter-spacing:0.06em">SENT BY ME (AUTO-SHRED)</span>
+        </div>
+        <div id="exMineList" style="margin-top:6px;display:flex;flex-direction:column;gap:6px">
+          <div style="font-size:0.7rem;color:var(--muted);text-align:center;padding:8px 0">Files you send to the counter appear here.</div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="kdock" id="kDock">
+      <div class="kdock-c">
+        <div class="kseg mono">
+          <button type="button" class="active" data-c="bw">B&amp;W</button>
+          <button type="button" data-c="color">COLOR</button>
+        </div>
+        <div class="kstep mono">
+          <span>COPIES <strong id="cpVal">[ 01 ]</strong></span>
+          <button type="button" id="cpM">−</button>
+          <button type="button" id="cpP">+</button>
+        </div>
+      </div>
+      <button type="button" class="ksend mono" id="sendBtn" disabled>SEND TO COUNTER PRINTER →</button>
+      <div class="kfoot mono">ZERO STORAGE · SHREDDED INSTANTLY AFTER PRINT</div>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const $ = (s) => document.querySelector(s), $$ = (s) => Array.from(document.querySelectorAll(s));
+      const names = ["PRATHAM", "ANJALI", "RAHUL", "PRIYA", "AMIT"];
+      let nameIdx = 0, color = "bw", copies = 1, mode = "file", lang = "en";
+      let picked = [{ name: "PAN_Card.jpg", pages: 1, locked: false }];
+      let exPicked = [], exMine = [];
+
+      const pad2 = (n) => String(n).padStart(2, "0");
+      function renderEx() {
+        $("#exSendBtn").disabled = exPicked.length === 0;
+        $("#exPicked").innerHTML = exPicked.map((f, i) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;background:#faf8f4;border:1px solid var(--line);border-radius:8px;font-size:0.72rem">
+            <span class="mono" style="font-weight:600">${f.name} <small style="color:var(--muted)">${f.size}</small></span>
+            <button type="button" class="krm" data-exrm="${i}" style="padding:2px 6px">✕</button>
+          </div>`).join("");
+        $$("[data-exrm]").forEach(b => b.addEventListener("click", () => { exPicked.splice(Number(b.dataset.exrm), 1); renderEx(); }));
+        $("#exMineList").innerHTML = exMine.length ? exMine.map((f, i) => `
+          <div class="kcard">
+            <div>
+              <div class="kname mono">${f.name}</div>
+              <span class="kbadge mono b-amber">SENT TO COUNTER${f.note ? ` · ${f.note}` : ""}</span>
+            </div>
+            <button type="button" class="krm" data-exdel="${i}" title="Shred my file">✕</button>
+          </div>`).join("") : `<div style="font-size:0.7rem;color:var(--muted);text-align:center;padding:8px 0">Files you send to the counter appear here.</div>`;
+        $$("[data-exdel]").forEach(b => b.addEventListener("click", () => { exMine.splice(Number(b.dataset.exdel), 1); renderEx(); }));
+      }
+      function render() {
+        $("#sendBtn").disabled = picked.length === 0;
+        $("#pickedBox").innerHTML = picked.map((f, i) => `
+          <div class="kcard">
+            <div>
+              <div class="kname mono">${f.name}</div>
+              <span class="kbadge mono ${f.locked ? "b-amber" : "b-mint"}">${f.locked ? "🔒 LOCKED · RAM UNLOCK" : "✓ READY TO SEND"}</span>
+            </div>
+            <button type="button" class="krm" data-rm="${i}">✕</button>
+          </div>`).join("");
+        $$("[data-rm]").forEach(b => b.addEventListener("click", () => { picked.splice(Number(b.dataset.rm), 1); render(); }));
+      }
+
+      $("#nameBtn").addEventListener("click", () => { nameIdx = (nameIdx + 1) % names.length; $("#nameBtn").textContent = `👤 ${names[nameIdx]}`; });
+      $("#langBtn").addEventListener("click", () => {
+        lang = lang === "en" ? "hi" : "en";
+        $("#langBtn").textContent = lang === "hi" ? "हिं | EN" : "EN | हिं";
+        $("#navPrint").textContent = lang === "hi" ? "प्रिंट" : "Print";
+        $("#navDz").textContent = lang === "hi" ? "ड्रॉप ज़ोन" : "Drop Zone";
+        $("#dropH").innerHTML = lang === "hi" ? "WhatsApp से फ़ाइल<br />चुनें या शेयर करें" : "Drop or Share<br />from WhatsApp";
+        $("#pickBtn").textContent = lang === "hi" ? "फ़ाइल चुनें (Recent) ↑" : "Select File from Recent ↑";
+        $("#sendBtn").textContent = lang === "hi" ? "काउंटर प्रिंटर पर भेजें →" : "SEND TO COUNTER PRINTER →";
+      });
+      $$("[data-v]").forEach(b => b.addEventListener("click", () => {
+        const p = b.dataset.v === "print";
+        $$("[data-v]").forEach(x => x.classList.toggle("active", x === b));
+        $("#vPrint").classList.toggle("hidden", !p);
+        $("#vDz").classList.toggle("hidden", p);
+        $("#kDock").classList.toggle("hidden", !p);
+      }));
+      $$("[data-m]").forEach(b => b.addEventListener("click", () => {
+        mode = b.dataset.m;
+        $$("[data-m]").forEach(x => x.classList.toggle("active", x === b));
+      }));
+      $$("[data-c]").forEach(b => b.addEventListener("click", () => {
+        color = b.dataset.c;
+        $$("[data-c]").forEach(x => x.classList.toggle("active", x === b));
+      }));
+      $("#cpM").addEventListener("click", () => { copies = Math.max(1, copies - 1); $("#cpVal").textContent = `[ ${pad2(copies)} ]`; });
+      $("#cpP").addEventListener("click", () => { copies = Math.min(20, copies + 1); $("#cpVal").textContent = `[ ${pad2(copies)} ]`; });
+      $("#pickBtn").addEventListener("click", () => $("#fileIn").click());
+      $("#fileIn").addEventListener("change", (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) { picked.push({ name: f.name, pages: 1, locked: false }); render(); }
+      });
+      $$("[data-sample]").forEach(b => b.addEventListener("click", () => {
+        picked.push({ name: b.dataset.sample, pages: Number(b.dataset.pg) || 1, locked: b.dataset.lock === "1" });
+        render();
+      }));
+
+      $("#sendBtn").addEventListener("click", () => {
+        if (!picked.length) return;
+        const sent = picked.slice();
+        sent.forEach((f) => {
+          window.parent.postMessage({
+            type: "lp_new_order",
+            customer: names[nameIdx],
+            filename: f.name,
+            pages: f.pages,
+            copies,
+            color,
+            locked: f.locked,
+            mode,
+            filter: "magic_color",
+          }, "*");
+        });
+        $("#kMsg").textContent = `✓ Sent ${sent.length} file(s) straight to Counter Dashboard!`;
+        setTimeout(() => { $("#kMsg").textContent = ""; }, 2600);
+        picked = [];
+        render();
+      });
+
+      $("#exPickBtn").addEventListener("click", () => $("#exFileIn").click());
+      $("#exFileIn").addEventListener("change", (e) => {
+        for (const f of Array.from(e.target.files || [])) {
+          exPicked.push({ name: f.name, size: `${Math.max(1, Math.round(f.size / 1024))} KB` });
+        }
+        e.target.value = "";
+        renderEx();
+      });
+      $$("[data-exsample]").forEach(b => b.addEventListener("click", () => {
+        exPicked.push({ name: b.dataset.exsample, size: b.dataset.exsz || "1 MB" });
+        renderEx();
+      }));
+      $("#exSendBtn").addEventListener("click", () => {
+        if (!exPicked.length) return;
+        const note = ($("#exNote").value || "").trim();
+        exPicked.forEach(f => exMine.unshift({ ...f, note }));
+        const n = exPicked.length;
+        exPicked = [];
+        $("#exNote").value = "";
+        $("#exMsg").textContent = `✓ Sent ${n} file(s) to Counter Drop Zone!`;
+        setTimeout(() => { $("#exMsg").textContent = ""; }, 2600);
+        renderEx();
+      });
+      $("#exDlDemo").addEventListener("click", () => {
+        $("#exMsg").textContent = "✓ Manual download started (never auto-saved).";
+        setTimeout(() => { $("#exMsg").textContent = ""; }, 2400);
+      });
+      renderEx();
+      render();
+    })();
+  </script>
+</body>
+</html>

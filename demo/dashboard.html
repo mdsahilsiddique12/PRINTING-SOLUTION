@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LANPulse // Counter Control — Live Sandbox</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root, html[data-theme="dark"] {
+      --bg:#252932; --bg-deep:#1e222a; --surface:#2c313c; --surface-hi:#323845; --surface-recess:#1f232b;
+      --ink:#eef0f4; --ink-soft:#cfd4de; --muted:#939cab; --line:#3e4554; --line-soft:#343a47;
+      --accent:#ff4a1c; --accent-deep:#d93810; --sapphire:#4da3ff; --green:#14d390; --amber:#f5aa2a; --red:#ff5c72;
+      --nm-out:5px 5px 12px rgba(13,16,22,.56), -4px -4px 10px rgba(64,72,88,.34);
+      --nm-sm:3px 3px 7px rgba(13,16,22,.48), -2px -2px 6px rgba(66,74,92,.32);
+      --nm-in:inset 3px 3px 7px rgba(13,16,22,.58), inset -2px -2px 5px rgba(68,76,94,.28);
+      --sel-bg:#eef0f4; --sel-fg:#1b1e25;
+    }
+    html[data-theme="light"] {
+      --bg:#e7e5df; --bg-deep:#dbd8d0; --surface:#efede8; --surface-hi:#f6f4f0; --surface-recess:#dddad2;
+      --ink:#121316; --ink-soft:#2e3239; --muted:#5d6168; --line:#23262b; --line-soft:#c9c5bc;
+      --accent:#ff3d00; --accent-deep:#d93200; --sapphire:#1d4ed8; --green:#0a7b52; --amber:#b45309; --red:#be123c;
+      --nm-out:5px 5px 12px rgba(145,140,128,.42), -5px -5px 12px rgba(255,255,255,.88);
+      --nm-sm:3px 3px 7px rgba(145,140,128,.38), -3px -3px 7px rgba(255,255,255,.85);
+      --nm-in:inset 3px 3px 6px rgba(145,140,128,.40), inset -3px -3px 6px rgba(255,255,255,.88);
+      --sel-bg:#121316; --sel-fg:#f6f4f0;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font-family:"IBM Plex Sans","Noto Sans Devanagari","Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; }
+    .hidden { display:none !important; }
+    .mono { font-family:"JetBrains Mono","Cascadia Mono",Consolas,monospace; font-variant-numeric:tabular-nums; }
+    .shell { display:flex; min-height:100vh; }
+    .side { width:228px; flex-shrink:0; background:var(--bg-deep); border-right:1px solid var(--line); padding:14px 12px; display:flex; flex-direction:column; }
+    .brand { display:flex; align-items:center; gap:10px; padding:11px 12px; margin-bottom:14px; background:var(--surface); border:1px solid var(--line); border-radius:3px; box-shadow:var(--nm-sm); }
+    .brand-dot { width:12px; height:12px; background:var(--accent); border-radius:2px; flex-shrink:0; }
+    .brand strong { display:block; font-family:"Space Grotesk",sans-serif; font-size:0.94rem; letter-spacing:0.04em; }
+    .brand small { display:block; color:var(--accent); font-size:0.65rem; font-weight:700; letter-spacing:0.06em; }
+    .nav { display:flex; flex-direction:column; gap:5px; flex:1; }
+    .nbtn { text-align:left; padding:9px 11px; border:1px solid transparent; background:transparent; color:var(--muted); font-family:"JetBrains Mono","Noto Sans Devanagari",monospace; font-weight:600; font-size:0.72rem; letter-spacing:0.04em; text-transform:uppercase; border-radius:3px; cursor:pointer; }
+    .nbtn:hover { background:var(--surface); border-color:var(--line-soft); color:var(--ink); box-shadow:var(--nm-sm); }
+    .nbtn.active { background:var(--surface); border:1px solid var(--line); border-left:3px solid var(--accent); color:var(--ink); font-weight:700; box-shadow:var(--nm-in); }
+    .side-foot { border-top:1px solid var(--line); padding-top:12px; display:flex; flex-direction:column; gap:8px; }
+    .live-pill { font-size:0.69rem; font-weight:700; color:var(--green); text-align:center; padding:7px 10px; border-radius:3px; background:var(--surface-recess); border:1px solid var(--line); box-shadow:var(--nm-in); }
+
+    .main { flex:1; min-width:0; padding:0 22px 28px; }
+    .tele { margin:0 -22px; padding:0 18px 0 0; display:flex; justify-content:space-between; align-items:center; background:var(--bg-deep); border-bottom:1px solid var(--line); }
+    .tcells { display:flex; }
+    .tcell { padding:9px 16px; border-right:1px solid var(--line-soft); }
+    .tk-lbl { display:block; font-size:0.6rem; font-weight:700; letter-spacing:0.08em; color:var(--muted); }
+    .tcell strong { font-size:0.78rem; }
+    .top-right { display:flex; gap:7px; padding:6px 0; }
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:5px; padding:6px 11px; min-height:30px; background:var(--surface); border:1px solid var(--line); border-radius:3px; color:var(--ink); font-family:"JetBrains Mono","Noto Sans Devanagari",monospace; font-weight:700; font-size:0.69rem; letter-spacing:0.04em; text-transform:uppercase; cursor:pointer; box-shadow:var(--nm-sm); }
+    .btn:hover { background:var(--surface-hi); }
+    .btn-hot { background:linear-gradient(135deg,#ff5d30,var(--accent)); border-color:var(--accent-deep); color:#fff; }
+    .btn-ok { border-color:var(--green); color:var(--green); }
+    .btn-danger { border-color:var(--red); color:var(--red); }
+
+    .top { padding:20px 0 14px; margin-bottom:14px; border-bottom:1px solid var(--line); }
+    .tag { font-size:11px; letter-spacing:0.12em; color:var(--accent); font-weight:700; text-transform:uppercase; margin-bottom:4px; }
+    .top h2 { margin:0; font-family:"Space Grotesk","Noto Sans Devanagari",sans-serif; font-size:2rem; line-height:1; font-weight:700; letter-spacing:-0.04em; text-transform:uppercase; }
+
+    .filters { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
+    .chip { padding:7px 12px; border-radius:3px; border:1px solid var(--line); background:var(--surface); color:var(--muted); font-family:"JetBrains Mono","Noto Sans Devanagari",monospace; font-size:0.7rem; font-weight:700; text-transform:uppercase; cursor:pointer; box-shadow:var(--nm-sm); }
+    .chip.active { background:var(--sel-bg); color:var(--sel-fg); border-color:var(--sel-bg); box-shadow:none; }
+
+    .ledger { background:var(--surface); border:1px solid var(--line); border-radius:3px; box-shadow:var(--nm-out); overflow:hidden; }
+    .l-head, .l-row { display:grid; grid-template-columns:72px minmax(190px,1.5fr) minmax(140px,1.1fr) 82px 104px minmax(220px,1.4fr); gap:10px; align-items:center; padding:11px 14px; }
+    .l-head { background:var(--bg-deep); border-bottom:1px solid var(--line); font-size:0.65rem; font-weight:700; letter-spacing:0.08em; color:var(--muted); }
+    .l-row { border-bottom:1px solid var(--line-soft); border-left:4px solid var(--amber); font-size:0.84rem; transition:background 0.2s ease; }
+    .l-row:last-child { border-bottom:0; }
+    .l-row.st-completed { border-left-color:var(--green); }
+    .l-row.st-printing { border-left-color:var(--sapphire); }
+    .l-row.flash { background:rgba(255,74,28,0.16); }
+    .tk { color:var(--accent); font-weight:700; font-size:0.94rem; }
+    .jmeta { font-size:0.7rem; color:var(--muted); margin-top:2px; }
+    .badge { display:inline-flex; padding:2px 6px; font-size:0.62rem; font-weight:700; border:1px solid var(--line); background:var(--surface-recess); color:var(--ink-soft); border-radius:2px; text-transform:uppercase; white-space:nowrap; }
+    .b-paid { border-color:var(--green); color:var(--green); }
+    .b-unpaid { border-color:var(--amber); color:var(--amber); }
+    .acts { display:flex; flex-wrap:wrap; gap:5px; }
+
+    .card { background:var(--surface); border:1px solid var(--line); border-radius:3px; padding:18px; box-shadow:var(--nm-out); margin-bottom:14px; }
+    .card h3 { margin:0 0 10px; font-family:"Space Grotesk",sans-serif; font-size:1rem; text-transform:uppercase; }
+    .kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:14px; }
+    .kpi { background:var(--surface); border:1px solid var(--line); border-top:2px solid var(--ink-soft); border-radius:3px; padding:14px; box-shadow:var(--nm-out); }
+    .kpi span { display:block; font-size:0.66rem; color:var(--muted); font-weight:700; text-transform:uppercase; }
+    .kpi strong { display:block; font-family:"Space Grotesk",monospace; font-size:1.55rem; margin:4px 0; }
+    .kpi small { font-size:0.7rem; color:var(--green); font-weight:700; }
+    .chart { display:grid; grid-template-columns:repeat(7,1fr); gap:12px; align-items:end; height:170px; padding:16px 14px 10px; background:var(--surface-recess); border:1px solid var(--line); box-shadow:var(--nm-in); border-radius:3px; }
+    .bcol { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; gap:6px; font-size:0.68rem; }
+    .bar { width:100%; max-width:44px; background:linear-gradient(180deg,#ff6b42,var(--accent)); border-radius:1px; min-height:4px; }
+    .row-item { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:11px 14px; background:var(--surface-recess); border:1px solid var(--line); border-radius:3px; margin-bottom:8px; box-shadow:var(--nm-sm); }
+    .ops-bar { margin-top:12px; padding:9px 14px; background:var(--bg-deep); border:1px solid var(--line); border-radius:3px; display:flex; justify-content:space-between; font-size:0.68rem; color:var(--muted); }
+    .toast { position:fixed; right:18px; bottom:18px; background:var(--surface); border:1px solid var(--line); border-left:4px solid var(--accent); padding:10px 14px; font-size:0.76rem; font-weight:700; box-shadow:var(--nm-out); border-radius:3px; z-index:40; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="side">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div><strong>LANPULSE.CAFE</strong><small>OWNER PROFILE · SANDBOX</small></div>
+      </div>
+      <nav class="nav">
+        <button class="nbtn active" data-tab="orders">01 ORDERS &amp; QUEUE</button>
+        <button class="nbtn" data-tab="printers">02 PRINTERS &amp; ROUTE</button>
+        <button class="nbtn" data-tab="revenue">03 REVENUE / LEDGER</button>
+        <button class="nbtn" data-tab="files">04 FILE DROPZONE</button>
+        <button class="nbtn" data-tab="clip">05 CLIPBOARD BEAM</button>
+        <button class="nbtn" data-tab="remote">06 REMOTE PC CTRL</button>
+        <button class="nbtn" data-tab="poster">07 QR ACCESS LINKS</button>
+        <button class="nbtn" data-tab="health">08 SYSTEM TELEMETRY</button>
+        <button class="nbtn" data-tab="settings">09 PRICING &amp; STAFF</button>
+        <button class="nbtn" data-tab="audit">10 SECURITY AUDIT</button>
+      </nav>
+      <div class="side-foot">
+        <div class="live-pill mono">● SANDBOX LIVE :8444</div>
+        <button type="button" class="btn" id="resetBtn">[ RESET DEMO ]</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="tele mono">
+        <div class="tcells">
+          <div class="tcell"><span class="tk-lbl">QUEUE</span><strong id="tQueue">02 ACTIVE</strong></div>
+          <div class="tcell"><span class="tk-lbl">REV_TODAY</span><strong id="tRev">₹1,420.00</strong></div>
+          <div class="tcell"><span class="tk-lbl">SHEETS_MO</span><strong id="tSheets">312 BW / 48 CLR</strong></div>
+          <div class="tcell"><span class="tk-lbl">WATCHED_DIR</span><strong style="color:var(--green)">ACTIVE</strong></div>
+        </div>
+        <div class="top-right">
+          <button type="button" class="btn" id="themeBtn">LIGHT ● | DARK</button>
+          <button type="button" class="btn" id="langBtn">EN | हिं</button>
+          <button type="button" class="btn" id="syncBtn">↻ SYNC</button>
+        </div>
+      </div>
+
+      <header class="top">
+        <div class="tag mono" id="moduleTag">DISPATCH // REAL-TIME CONTROL LEDGER</div>
+        <h2 id="pageTitle">ORDERS &amp; QUEUE</h2>
+      </header>
+
+      <!-- TAB: ORDERS -->
+      <section id="tab-orders">
+        <div class="filters" id="filterRow"></div>
+        <div class="ledger">
+          <div class="l-head mono">
+            <span>TICKET</span>
+            <span>CUSTOMER // PAYLOAD</span>
+            <span>SPEC</span>
+            <span style="text-align:right">CHARGE</span>
+            <span>STATUS</span>
+            <span>DISPATCH OPS</span>
+          </div>
+          <div id="jobsWrap"></div>
+        </div>
+        <div class="ops-bar mono">
+          <span><strong>TIP:</strong> CLICK &ldquo;SEND TO COUNTER PRINTER&rdquo; ON THE PHONE KIOSK TO POP A LIVE TICKET HERE</span>
+          <span>HYBRID BRUTALIST // NEUMORPHIC</span>
+        </div>
+      </section>
+
+      <!-- TAB: PRINTERS -->
+      <section id="tab-printers" class="hidden">
+        <div class="card">
+          <h3>Default Printer Assignment (Staff &amp; Owner Only)</h3>
+          <div class="row-item"><div><strong>HP LaserJet Pro M404dn</strong> <span class="badge b-paid">PHYSICAL</span><div class="jmeta mono">Default B&amp;W Printer · Ready · Queue: 0</div></div><span class="badge b-paid">B&amp;W DEFAULT</span></div>
+          <div class="row-item"><div><strong>Epson EcoTank L3250</strong> <span class="badge b-paid">PHYSICAL</span><div class="jmeta mono">Default Color Printer · Ready · Queue: 1</div></div><span class="badge b-unpaid">COLOR DEFAULT</span></div>
+          <div class="row-item"><div><strong>Canon imageRUNNER A3</strong> <span class="badge b-paid">PHYSICAL</span><div class="jmeta mono">Default Other / A3 Printer · Ready · Queue: 0</div></div><span class="badge">OTHER / A3</span></div>
+        </div>
+      </section>
+
+      <!-- TAB: REVENUE -->
+      <section id="tab-revenue" class="hidden">
+        <div class="kpi-grid">
+          <div class="kpi"><span>Today Revenue</span><strong id="kToday">₹1,420.00</strong><small>18 completed jobs</small></div>
+          <div class="kpi"><span>7-Day Revenue</span><strong>₹8,960.00</strong><small>114 completed</small></div>
+          <div class="kpi"><span>Month Revenue</span><strong>₹34,250.00</strong><small>312 B&amp;W · 48 Color</small></div>
+          <div class="kpi"><span>Unpaid Today</span><strong id="kUnpaid">₹76.00</strong><small>Print first · collect after</small></div>
+        </div>
+        <div class="card">
+          <h3>7-Day Revenue Trend</h3>
+          <div class="chart mono">
+            <div class="bcol"><span>₹920</span><div class="bar" style="height:56%"></div><span>Mon</span></div>
+            <div class="bcol"><span>₹1,180</span><div class="bar" style="height:72%"></div><span>Tue</span></div>
+            <div class="bcol"><span>₹1,540</span><div class="bar" style="height:95%"></div><span>Wed</span></div>
+            <div class="bcol"><span>₹1,020</span><div class="bar" style="height:62%"></div><span>Thu</span></div>
+            <div class="bcol"><span>₹1,620</span><div class="bar" style="height:100%"></div><span>Fri</span></div>
+            <div class="bcol"><span>₹1,260</span><div class="bar" style="height:78%"></div><span>Sat</span></div>
+            <div class="bcol"><span>₹1,420</span><div class="bar" style="height:88%"></div><span>Sun</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: DROPZONE -->
+      <section id="tab-files" class="hidden">
+        <div class="card">
+          <h3>Two-Way Customer File Exchange</h3>
+          <div class="row-item"><div><strong>PRATHAM — MARKSHEET.pdf</strong> <span class="badge b-paid">SENT TO CUSTOMER</span><div class="jmeta mono">112 KB · Read-only manual download on phone</div></div><span class="badge">EDIT / PREP</span></div>
+          <div class="row-item"><div><strong>ANJALI — passport_photo.jpg</strong> <span class="badge b-unpaid">FROM CUSTOMER</span><div class="jmeta mono">48 KB · CSC ≤50 KB ready</div></div><span class="badge b-paid">→ PRINT</span></div>
+        </div>
+      </section>
+
+      <!-- GENERIC INFO TABS -->
+      <section id="tab-other" class="hidden">
+        <div class="card">
+          <h3 id="otherTitle">Module Preview</h3>
+          <p class="jmeta mono" style="font-size:0.82rem;line-height:1.6" id="otherDesc"></p>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="toast mono hidden"></div>
+
+  <script>
+    (() => {
+      const $ = (s) => document.querySelector(s), $$ = (s) => Array.from(document.querySelectorAll(s));
+      const TAGS = {
+        en: { orders:"DISPATCH // REAL-TIME CONTROL LEDGER", printers:"HARDWARE // SMART ROUTING MATRIX", revenue:"FINANCE // DAILY & MONTHLY LEDGER", files:"EXCHANGE // TWO-WAY DROPZONE & STORAGE", clip:"SYNC // CROSS-PC CLIPBOARD BEAM", remote:"CONTROL // AUTHORIZED REMOTE SESSIONS", poster:"ACCESS // CUSTOMER & STAFF QR LINKS", health:"DIAGNOSTICS // LIVE HOST TELEMETRY", settings:"CONFIG // SHOP, PRICING & STAFF ROLES", audit:"SECURITY // OPERATIONS AUDIT LOG" },
+        hi: { orders:"डिस्पैच // लाइव कंट्रोल लेजर", printers:"हार्डवेयर // स्मार्ट रूटिंग मैट्रिक्स", revenue:"वित्त // दैनिक व मासिक लेजर", files:"एक्सचेंज // टू-वे ड्रॉपज़ोन व स्टोरेज", clip:"सिंक // क्रॉस-PC क्लिपबोर्ड बीम", remote:"कंट्रोल // अधिकृत रिमोट सेशन", poster:"एक्सेस // ग्राहक व स्टाफ़ QR लिंक", health:"डायग्नोस्टिक्स // लाइव PC टेलीमेट्री", settings:"कॉन्फ़िग // शॉप, रेट व स्टाफ़ रोल", audit:"सिक्योरिटी // ऑपरेशन्स ऑडिट लॉग" }
+      };
+      const TITLES = {
+        en: { orders:"ORDERS & QUEUE", printers:"PRINTERS & ROUTING", revenue:"REVENUE & LEDGER", files:"FILE DROPZONE", clip:"CLIPBOARD & BEAM", remote:"REMOTE PC CONTROL", poster:"QR ACCESS LINKS", health:"SYSTEM TELEMETRY", settings:"PRICING & STAFF", audit:"SECURITY AUDIT" },
+        hi: { orders:"ऑर्डर और कतार", printers:"प्रिंटर व रूटिंग", revenue:"कमाई और रिपोर्ट", files:"फ़ाइल ड्रॉपज़ोन", clip:"क्लिपबोर्ड बीम", remote:"रिमोट PC कंट्रोल", poster:"QR कनेक्ट लिंक", health:"सिस्टम टेलीमेट्री", settings:"रेट और स्टाफ़", audit:"सिक्योरिटी ऑडिट" }
+      };
+      const NAVS = {
+        en: ["01 ORDERS & QUEUE","02 PRINTERS & ROUTE","03 REVENUE / LEDGER","04 FILE DROPZONE","05 CLIPBOARD BEAM","06 REMOTE PC CTRL","07 QR ACCESS LINKS","08 SYSTEM TELEMETRY","09 PRICING & STAFF","10 SECURITY AUDIT"],
+        hi: ["01 ऑर्डर व कतार","02 प्रिंटर व रूटिंग","03 कमाई व रिपोर्ट","04 फ़ाइल ड्रॉपज़ोन","05 क्लिपबोर्ड बीम","06 रिमोट PC कंट्रोल","07 ग्राहक व स्टाफ़ QR","08 सिस्टम टेलीमेट्री","09 रेट व स्टाफ़","10 ऑडिट लॉग"]
+      };
+      const OTHER_INFO = {
+        clip: "Two-way Host PC clipboard sync + instant beam to any nearby LANPulse computer over your Wi-Fi network. History lives in RAM only.",
+        remote: "View & control authorized staff PCs (no self-mirroring) with dedicated trackpad, keyboard hotkeys, media/power controls, and Quick Launch.",
+        poster: "Parallel Dual-Mode QR: Cloudflare 4G/5G HTTPS (:8445, zero Wi-Fi sharing) + fast Local Wi-Fi LAN (:8444) + Staff Computer sign-in link.",
+        health: "Live CPU, RAM, disk, network throughput, PC health score, CPU history graph, and remote Windows Task Manager.",
+        settings: "Immutable Organisation ID (LP-XXXX-XXXX), A4/A3/Letter/Legal pricing matrix, individual Staff IDs, remote access toggles, and encrypted .lpbackup restore.",
+        audit: "Immutable timestamped trail of every print approval, OCR run, filter edit, staff sign-in, and file shred event."
+      };
+
+      const INIT_JOBS = () => [
+        { id:"j104", ticket:104, customer:"PRATHAM", file:"e-Aadhaar_Card.pdf", pages:2, copies:1, color:"bw", size:"A4", price:4, status:"awaiting_approval", paid:false, locked:true, note:"RAM-unlocked on phone" },
+        { id:"j103", ticket:103, customer:"ANJALI", file:"Resume_Final.pdf", pages:4, copies:2, color:"color", size:"A4", price:72, status:"printing", paid:false, locked:false, note:"Epson L3250 [COLOR]" },
+        { id:"j102", ticket:102, customer:"RAHUL", file:"Corel_Poster.pdf", pages:1, copies:5, color:"color", size:"A3", price:100, status:"completed", paid:true, locked:false, note:"Watched folder · processed/" }
+      ];
+
+      let jobs = INIT_JOBS(), nextTicket = 105, filter = "", tab = "orders", lang = "en", theme = "light";
+
+      let tt;
+      const toast = (m) => { const el = $("#toast"); el.textContent = m; el.classList.remove("hidden"); clearTimeout(tt); tt = setTimeout(() => el.classList.add("hidden"), 2800); };
+
+      function updateKPIs() {
+        const active = jobs.filter(j => j.status === "awaiting_approval" || j.status === "printing").length;
+        $("#tQueue").textContent = `${String(active).padStart(2, "0")} ACTIVE`;
+        const unpaid = jobs.filter(j => !j.paid && j.status !== "rejected").reduce((s, j) => s + j.price, 0);
+        if ($("#kUnpaid")) $("#kUnpaid").textContent = `₹${unpaid.toFixed(2)}`;
+        const rev = 1420 + jobs.filter(j => j.ticket >= 105).reduce((s, j) => s + j.price, 0);
+        $("#tRev").textContent = `₹${rev.toFixed(2)}`;
+        if ($("#kToday")) $("#kToday").textContent = `₹${rev.toFixed(2)}`;
+      }
+
+      function renderFilters() {
+        const items = [
+          ["", lang === "hi" ? "सभी" : "ALL", jobs.length],
+          ["awaiting_approval", lang === "hi" ? "प्रतीक्षारत" : "AWAITING", jobs.filter(j => j.status === "awaiting_approval").length],
+          ["printing", lang === "hi" ? "प्रिंटिंग" : "PRINTING", jobs.filter(j => j.status === "printing").length],
+          ["completed", lang === "hi" ? "प्रिंटेड" : "PRINTED", jobs.filter(j => j.status === "completed").length],
+          ["unpaid", lang === "hi" ? "बकाया" : "UNPAID", jobs.filter(j => !j.paid).length]
+        ];
+        $("#filterRow").innerHTML = items.map(([k, lbl, n]) => `<button type="button" class="chip ${filter === k ? "active" : ""}" data-f="${k}">${lbl} [${String(n).padStart(2, "0")}]</button>`).join("");
+        $$("#filterRow [data-f]").forEach(b => b.addEventListener("click", () => { filter = b.dataset.f; renderFilters(); renderJobs(); }));
+      }
+
+      function renderJobs(flashId = "") {
+        const list = jobs.filter(j => !filter ? true : filter === "unpaid" ? !j.paid : j.status === filter);
+        $("#jobsWrap").innerHTML = list.map(j => `
+          <div class="l-row st-${j.status} ${j.id === flashId ? "flash" : ""}">
+            <span class="tk mono">#${j.ticket}</span>
+            <div>
+              <strong>${j.customer}</strong> <span class="jmeta">/</span> ${j.file} ${j.locked ? `<span class="badge b-unpaid">LOCKED</span>` : ""}
+              <div class="jmeta mono">${j.note}</div>
+            </div>
+            <div class="jmeta mono">${j.pages}P × ${j.copies}C · ${j.color.toUpperCase()} · ${j.size}</div>
+            <strong class="mono" style="text-align:right">₹${j.price.toFixed(2)}</strong>
+            <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">
+              <span class="badge ${j.status === "completed" ? "b-paid" : "b-unpaid"}">${j.status.replace("_", " ")}</span>
+              <span class="badge ${j.paid ? "b-paid" : "b-unpaid"}">${j.paid ? "PAID" : "UNPAID"}</span>
+            </div>
+            <div class="acts">
+              ${j.status === "awaiting_approval" ? `<button class="btn btn-hot" data-ap="${j.id}">APPROVE →</button>` : ""}
+              <button class="btn ${j.paid ? "btn-ok" : ""}" data-pd="${j.id}">${j.paid ? "PAID ✓" : "PAY"}</button>
+              <button class="btn btn-danger" data-dl="${j.id}">SHRED</button>
+            </div>
+          </div>`).join("") || `<div style="padding:28px;text-align:center" class="jmeta mono">NO ORDERS MATCH FILTER.</div>`;
+        $$("[data-ap]").forEach(b => b.addEventListener("click", () => {
+          const j = jobs.find(x => x.id === b.dataset.ap);
+          if (j) { j.status = "completed"; j.note = `Printed on ${j.color === "color" ? "Epson L3250" : "HP M404"} · Collect ₹${j.price.toFixed(2)}`; toast(`Approved & printed #${j.ticket}!`); renderFilters(); renderJobs(); updateKPIs(); }
+        }));
+        $$("[data-pd]").forEach(b => b.addEventListener("click", () => {
+          const j = jobs.find(x => x.id === b.dataset.pd);
+          if (j) { j.paid = !j.paid; renderFilters(); renderJobs(); updateKPIs(); }
+        }));
+        $$("[data-dl]").forEach(b => b.addEventListener("click", () => {
+          jobs = jobs.filter(x => x.id !== b.dataset.dl);
+          toast("Demo ticket shredded.");
+          renderFilters(); renderJobs(); updateKPIs();
+        }));
+      }
+
+      function switchTab(k) {
+        tab = k;
+        $$(".nbtn").forEach(b => b.classList.toggle("active", b.dataset.tab === k));
+        $("#pageTitle").textContent = TITLES[lang][k];
+        $("#moduleTag").textContent = TAGS[lang][k];
+        ["orders","printers","revenue","files"].forEach(s => $(`#tab-${s}`).classList.toggle("hidden", s !== k));
+        const isOther = !["orders","printers","revenue","files"].includes(k);
+        $("#tab-other").classList.toggle("hidden", !isOther);
+        if (isOther) { $("#otherTitle").textContent = TITLES[lang][k]; $("#otherDesc").textContent = OTHER_INFO[k] || ""; }
+      }
+
+      $$(".nbtn").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+      $("#themeBtn").addEventListener("click", () => {
+        theme = theme === "light" ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", theme);
+        $("#themeBtn").textContent = theme === "light" ? "LIGHT ● | DARK" : "LIGHT | ● DARK";
+      });
+      $("#langBtn").addEventListener("click", () => {
+        lang = lang === "en" ? "hi" : "en";
+        $("#langBtn").textContent = lang === "hi" ? "हिं | EN" : "EN | हिं";
+        $$(".nbtn").forEach((b, i) => b.textContent = NAVS[lang][i]);
+        switchTab(tab); renderFilters();
+      });
+      $("#resetBtn").addEventListener("click", () => { jobs = INIT_JOBS(); nextTicket = 105; filter = ""; switchTab("orders"); renderFilters(); renderJobs(); updateKPIs(); toast("Sandbox reset."); });
+      $("#syncBtn").addEventListener("click", () => { renderFilters(); renderJobs(); updateKPIs(); toast("Queue synced."); });
+
+      // Live cross-iframe bridge from Phone Kiosk!
+      window.addEventListener("message", (ev) => {
+        const d = ev.data;
+        if (!d || d.type !== "lp_new_order") return;
+        const unit = d.color === "color" ? 10 : 2;
+        const pages = Number(d.pages) || 1;
+        const copies = Math.max(1, Number(d.copies) || 1);
+        const nj = {
+          id: "live_" + Date.now(),
+          ticket: nextTicket++,
+          customer: (d.customer || "GUEST").toUpperCase(),
+          file: d.filename || "WhatsApp_File.pdf",
+          pages, copies,
+          color: d.color === "color" ? "color" : "bw",
+          size: "A4",
+          price: pages * copies * unit,
+          status: "awaiting_approval",
+          paid: false,
+          locked: Boolean(d.locked),
+          note: d.mode === "camera" ? `Scan & Clean (${d.filter || "magic_color"}) · live from kiosk` : "Sent live from Phone Kiosk demo"
+        };
+        jobs.unshift(nj);
+        filter = "";
+        switchTab("orders");
+        renderFilters(); renderJobs(nj.id); updateKPIs();
+        toast(`NEW ORDER #${nj.ticket} from ${nj.customer} — ${nj.file}!`);
+      });
+
+      renderFilters(); renderJobs(); updateKPIs();
+    })();
+  </script>
+</body>
+</html>
