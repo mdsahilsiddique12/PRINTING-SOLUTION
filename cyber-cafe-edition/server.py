@@ -1093,6 +1093,142 @@ async def desktop_owner_sso(token: str, request: Request):
     return resp
 
 
+class InitialSetupBody(BaseModel):
+    shop_name: str = ""
+    owner_pin: str = ""
+    staff_pin: str = ""
+
+
+@app.get("/setup", include_in_schema=False, response_class=HTMLResponse)
+async def desktop_first_time_setup_page(request: Request):
+    """Native HTTPS loopback First-Time Setup screen (zero pywebview js_api dependency)."""
+    ip = request.client.host if request.client else ""
+    if ip not in {"127.0.0.1", "::1", "localhost"}:
+        raise HTTPException(status_code=403, detail="First-time setup is only allowed on the host PC.")
+    if not auth.needs_setup:
+        return RedirectResponse(url="/", status_code=302)
+    safe_shop = html.escape(db.get_settings().get("shop_name", "LANPulse Print & Cyber Cafe"))
+    return HTMLResponse(f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<link rel="icon" type="image/png" sizes="192x192" href="/static/kiosk-icon-192.png" />
+<title>LANPulse Cyber Café — First-Time Setup</title>
+<style>
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+    background: #252932; color: #eef0f4;
+    font-family: "Segoe UI", system-ui, Arial, sans-serif;
+  }}
+  .card {{
+    width: 100%; max-width: 440px; padding: 30px 28px; border-radius: 4px;
+    background: #2c313c; border: 1px solid #3e4554; border-top: 4px solid #ff4a1c;
+    box-shadow: 10px 10px 24px rgba(13,16,22,.58), -6px -6px 16px rgba(64,72,88,.25);
+  }}
+  .brand {{ display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }}
+  .dot {{ width: 14px; height: 14px; border-radius: 3px; background: #ff4a1c; box-shadow: 0 0 10px rgba(255,74,28,.55); }}
+  .tag {{ font-family: Consolas, monospace; font-size: 11px; font-weight: 700; letter-spacing: .12em; color: #ff4a1c; }}
+  h1 {{ margin: 0 0 6px; font-size: 22px; letter-spacing: -.02em; }}
+  p {{ margin: 0 0 18px; font-size: 13px; color: #9ea7b5; line-height: 1.5; }}
+  label {{ display: block; font-family: Consolas, monospace; font-size: 11px; font-weight: 700; color: #9ea7b5; letter-spacing: .06em; text-transform: uppercase; margin: 12px 0 5px; }}
+  input {{
+    width: 100%; padding: 10px 12px; border-radius: 3px; border: 1px solid #3e4554;
+    background: #1f232b; color: #eef0f4; font-size: 14px; font-weight: 600; outline: none;
+  }}
+  input:focus {{ border-color: #ff4a1c; }}
+  .err {{ color: #ff6b81; font-family: Consolas, monospace; font-size: 12px; min-height: 18px; margin-top: 10px; }}
+  button {{
+    width: 100%; margin-top: 12px; padding: 12px 16px; border: none; border-radius: 3px;
+    background: linear-gradient(135deg, #ff5d30, #d93810); color: #fff;
+    font-family: Consolas, monospace; font-size: 13px; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; cursor: pointer;
+  }}
+  button:hover {{ filter: brightness(1.06); }}
+  button:disabled {{ opacity: .55; cursor: wait; }}
+  .foot {{ margin-top: 14px; text-align: center; font-family: Consolas, monospace; font-size: 10px; color: #828b99; }}
+</style>
+</head>
+<body>
+  <form class="card" id="setupForm" autocomplete="off">
+    <div class="brand"><span class="dot"></span><span class="tag">LANPULSE.CAFE // FIRST-TIME SETUP</span></div>
+    <h1>Configure Your Counter</h1>
+    <p>Choose your own Owner PIN (full control) and Staff PIN (print &amp; dropzone only). No black CMD window or random PINs.</p>
+    <label for="shop">Shop Name</label>
+    <input id="shop" value="{safe_shop}" maxlength="60" />
+    <label for="opin">Owner PIN (4–8 digits)</label>
+    <input id="opin" type="password" inputmode="numeric" maxlength="8" placeholder="e.g. 246810" required />
+    <label for="spin">Staff PIN (4–8 digits)</label>
+    <input id="spin" type="password" inputmode="numeric" maxlength="8" placeholder="e.g. 1234" required />
+    <div id="err" class="err"></div>
+    <button id="go" type="submit">Save PINs &amp; Launch Counter →</button>
+    <div class="foot">RUNS LOCALLY IN THIS WINDOW · ZERO BROWSER REQUIRED</div>
+  </form>
+<script>
+  const form = document.getElementById("setupForm");
+  const btn = document.getElementById("go");
+  const err = document.getElementById("err");
+  form.addEventListener("submit", async (e) => {{
+    e.preventDefault();
+    err.textContent = "";
+    btn.disabled = true;
+    btn.textContent = "Launching Counter Studio...";
+    try {{
+      const resp = await fetch("/api/setup/complete", {{
+        method: "POST",
+        credentials: "same-origin",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{
+          shop_name: document.getElementById("shop").value.trim(),
+          owner_pin: document.getElementById("opin").value.trim(),
+          staff_pin: document.getElementById("spin").value.trim(),
+        }}),
+      }});
+      const data = await resp.json().catch(() => ({{}}));
+      if (!resp.ok || !data.ok) {{
+        err.textContent = data.detail || "Please check your PINs (4–8 digits each, must be different).";
+        btn.disabled = false;
+        btn.textContent = "Save PINs & Launch Counter →";
+        return;
+      }}
+      window.location.href = data.redirect || "/";
+    }} catch (ex) {{
+      err.textContent = "Could not connect to local server: " + ex;
+      btn.disabled = false;
+      btn.textContent = "Save PINs & Launch Counter →";
+    }}
+  }});
+</script>
+</body>
+</html>""")
+
+
+@app.post("/api/setup/complete")
+async def desktop_first_time_setup_submit(body: InitialSetupBody, request: Request, response: Response):
+    """Complete initial setup strictly on loopback host PC before PINs are set."""
+    ip = request.client.host if request.client else ""
+    if ip not in {"127.0.0.1", "::1", "localhost"}:
+        raise HTTPException(status_code=403, detail="First-time setup is only allowed on the host PC.")
+    if not auth.needs_setup:
+        raise HTTPException(status_code=403, detail="Initial setup has already been completed.")
+    shop = body.shop_name.strip()
+    if shop:
+        db.update_settings({"shop_name": shop})
+    ok, msg = auth.complete_initial_setup(body.owner_pin.strip(), body.staff_pin.strip())
+    if not ok:
+        raise HTTPException(status_code=400, detail=msg)
+    # Immediately sign Owner in on loopback so the window transitions straight into Counter Studio!
+    sso_tok = auth.create_desktop_owner_token()
+    sess_tok = auth.consume_desktop_owner_token(sso_tok, ip, request.headers.get("User-Agent", ""))
+    if sess_tok:
+        response.set_cookie(
+            ADMIN_COOKIE, sess_tok, max_age=7 * 86400, httponly=True, samesite="lax", secure=_active_https, path="/"
+        )
+    db.log_audit("owner", "initial_setup", f"Completed initial setup for '{shop or 'LANPulse Cafe'}'", ip)
+    return {"ok": True, "redirect": "/"}
+
+
 @app.post("/api/auth/logout")
 async def auth_logout(request: Request, response: Response):
     tok = request.cookies.get(ADMIN_COOKIE)
