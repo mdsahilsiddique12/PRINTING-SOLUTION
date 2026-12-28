@@ -841,7 +841,7 @@
         <a href="#pricing">Pricing</a>
         <a href="#security">Security</a>
       </nav>
-      <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulseCafe-Setup.exe" class="nav-cta mono" download="LANPulseCafe-Setup.exe">Download Setup ↓</a>
+      <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulseCafe-Setup.exe" class="nav-cta mono js-trial-dl" download="LANPulseCafe-Setup.exe">14-Day Trial ↓</a>
     </div>
   </header>
 
@@ -855,7 +855,7 @@
           One Windows desktop control center for Indian print counters. Customers drop files from WhatsApp or 4G/5G without touching your Wi-Fi, you route Color and B&amp;W jobs from one screen, and temporary files shred automatically after printing.
         </p>
         <div class="hero-actions">
-          <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulseCafe-Setup.exe" class="btn-h mono" download="LANPulseCafe-Setup.exe">Download Windows Installer ↓</a>
+          <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulseCafe-Setup.exe" class="btn-h mono js-trial-dl" download="LANPulseCafe-Setup.exe">Start 14-Day Free Trial (Windows) ↓</a>
           <a href="#interfaces" class="btn-h btn-g mono">Try Live Sandbox</a>
         </div>
       </div>
@@ -1127,7 +1127,7 @@
               <div>WEB: <a href="https://lanpulse.in" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">lanpulse.in</a> · <a href="https://lanpulse.netlify.app" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">lanpulse.netlify.app</a></div>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:10px">
-              <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulseCafe-Setup.exe" class="btn-h mono" download="LANPulseCafe-Setup.exe">Download LANPulseCafe-Setup.exe ↓</a>
+              <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulseCafe-Setup.exe" class="btn-h mono js-trial-dl" download="LANPulseCafe-Setup.exe">Download 14-Day Free Trial ↓</a>
               <a href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION" target="_blank" rel="noopener" class="btn-h btn-g mono">Inspect GitHub Repository ↗</a>
             </div>
           </div>
@@ -1158,6 +1158,43 @@
       </div>
     </div>
   </section>
+
+  <!-- Hidden static skeleton so Netlify Forms detects this form at build time -->
+  <form name="cafe-trial-download" method="POST" data-netlify="true" netlify-honeypot="bot-field" hidden>
+    <input type="hidden" name="form-name" value="cafe-trial-download" />
+    <input name="bot-field" />
+    <input name="full_name" />
+    <input name="email" />
+    <input name="phone" />
+    <input name="source_page" />
+  </form>
+
+  <!-- 14-Day Trial Lead-Capture Modal (Required Name + Email + Phone before download) -->
+  <div id="dlModal" class="hidden" style="position:fixed;inset:0;z-index:99;background:rgba(22,25,27,.72);display:grid;place-items:center;padding:18px">
+    <div style="width:100%;max-width:440px;background:var(--bg);border:2px solid var(--line-hard);padding:26px;position:relative">
+      <button type="button" id="dlModalClose" class="mono" style="position:absolute;top:12px;right:12px;border:1px solid var(--line-hard);background:var(--surface);padding:4px 9px;cursor:pointer;font-weight:700">✕</button>
+      <span class="eyebrow mono">14-DAY FREE TRIAL // INSTANT DOWNLOAD</span>
+      <h3 class="disp" style="margin:6px 0 6px;font-size:1.75rem">UNLOCK DOWNLOAD.</h3>
+      <p style="margin:0 0 14px;font-size:13px;color:var(--muted)">Enter your name, email &amp; phone number to begin your 14-day free trial of LANPulse Cyber Café (<code>LANPulseCafe-Setup.exe</code>).</p>
+      <form id="dlLeadForm" name="cafe-trial-download" method="POST" data-netlify="true">
+        <input type="hidden" name="form-name" value="cafe-trial-download" />
+        <div style="margin-bottom:10px">
+          <label class="f-lbl mono" for="dlName">Full Name *</label>
+          <input id="dlName" name="full_name" class="f-in" required placeholder="e.g. Rajesh Verma" />
+        </div>
+        <div style="margin-bottom:10px">
+          <label class="f-lbl mono" for="dlEmail">Email Address *</label>
+          <input id="dlEmail" name="email" type="email" class="f-in" required placeholder="you@example.com" />
+        </div>
+        <div style="margin-bottom:12px">
+          <label class="f-lbl mono" for="dlPhone">Phone / WhatsApp Number *</label>
+          <input id="dlPhone" name="phone" type="tel" class="f-in" required minlength="8" placeholder="+91 98XXXXXXXX" />
+        </div>
+        <div id="dlErr" class="mono" style="color:#b91c1c;font-size:11px;min-height:16px;margin-bottom:8px"></div>
+        <button id="dlSubmitBtn" type="submit" class="btn-h mono" style="width:100%;justify-content:center">Submit &amp; Download Installer ↓</button>
+      </form>
+    </div>
+  </div>
 
   <footer class="mono">
     <div class="wrap foot-in">
@@ -1259,13 +1296,72 @@
         $("#dsWipe").textContent = `BUFFER: ${chunks.join(" ")} · ${step === 3 ? "SHREDDING NOW" : "ARMED"}`;
       }, 520);
 
-      // Preview-only Trial Form
-      $("#trialForm").addEventListener("submit", (e) => {
+      // Wire Trial Form straight to Netlify Forms (same cafe-trial-download bucket)
+      $("#trialForm").addEventListener("submit", async (e) => {
         e.preventDefault();
         const nm = $("#tName").value.trim();
+        const contact = $("#tCity").value.trim();
         const m = $("#trialMsg");
-        m.textContent = `✓ Preview captured for ${nm}. Ready to wire to Netlify Forms once you approve the design.`;
-        m.classList.remove("hidden");
+        try {
+          await fetch("/", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              "form-name": "cafe-trial-download",
+              full_name: nm,
+              email: contact.includes("@") ? contact : "",
+              phone: contact,
+              source_page: "trial_section",
+            }).toString(),
+          }).catch(() => {});
+        } finally {
+          m.textContent = `✓ Saved for ${nm}! Click Download above to install your 14-day trial.`;
+          m.classList.remove("hidden");
+        }
+      });
+
+      // Netlify Forms 14-Day Trial Download Gate (Name + Email + Phone required!)
+      const DL_URL = "https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulseCafe-Setup.exe";
+      const dlModal = $("#dlModal");
+      $$(".js-trial-dl").forEach((a) => {
+        a.addEventListener("click", (e) => {
+          e.preventDefault();
+          $("#dlErr").textContent = "";
+          dlModal.classList.remove("hidden");
+          setTimeout(() => $("#dlName").focus(), 40);
+        });
+      });
+      $("#dlModalClose").addEventListener("click", () => dlModal.classList.add("hidden"));
+      dlModal.addEventListener("click", (e) => { if (e.target === dlModal) dlModal.classList.add("hidden"); });
+      $("#dlLeadForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const nm = $("#dlName").value.trim();
+        const em = $("#dlEmail").value.trim();
+        const ph = $("#dlPhone").value.replace(/\s+/g, "").trim();
+        if (nm.length < 2) { $("#dlErr").textContent = "Please enter your full name."; return; }
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { $("#dlErr").textContent = "Please enter a valid email address."; return; }
+        if (ph.replace(/[^\d]/g, "").length < 8) { $("#dlErr").textContent = "Please enter a valid phone number."; return; }
+        const btn = $("#dlSubmitBtn");
+        btn.disabled = true; btn.textContent = "Preparing Download...";
+        try {
+          await fetch("/", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              "form-name": "cafe-trial-download",
+              full_name: nm,
+              email: em,
+              phone: ph,
+              source_page: window.location.href,
+            }).toString(),
+          }).catch(() => {});
+        } finally {
+          btn.disabled = false; btn.textContent = "Submit & Download Installer ↓";
+          dlModal.classList.add("hidden");
+          const link = document.createElement("a");
+          link.href = DL_URL; link.download = "LANPulseCafe-Setup.exe";
+          document.body.appendChild(link); link.click(); link.remove();
+        }
       });
     })();
   </script>
