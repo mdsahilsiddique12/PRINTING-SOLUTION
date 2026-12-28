@@ -871,6 +871,39 @@ body {
   line-height: 1.45;
   white-space: pre-wrap;
 }
+.support-block {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+.support-lbl {
+  display: block;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.support-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 0.74rem;
+}
+.support-link {
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 1px;
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+.support-link:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
 .prep-group {
   background: var(--surface-recess);
   border: 1px solid var(--line);

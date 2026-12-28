@@ -12,5 +12,11 @@
     "kiosk.html",
     "kiosk.css",
     "kiosk.js"
-  ]
+  ],
+  "support": {
+    "phone": "+91 8581868466",
+    "email": "mdsahilsiddique12@gmail.com",
+    "website": "https://lanpulse.in",
+    "mirror_website": "https://lanpulse.netlify.app"
+  }
 }
