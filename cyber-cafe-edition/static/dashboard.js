@@ -182,6 +182,28 @@
     toastTimer = setTimeout(() => t.classList.add("hidden"), 3000);
   }
 
+  async function copyText(str) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(str);
+        return true;
+      }
+    } catch (_) {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = str;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
   async function api(url, opts = {}) {
     const res = await fetch(url, {
       credentials: "same-origin",
@@ -753,8 +775,8 @@
   });
 
   $("#copyQrUrlBtn").addEventListener("click", async () => {
-    await navigator.clipboard.writeText($("#kioskUrlBox").textContent);
-    toast("Copied counter QR link!");
+    const ok = await copyText($("#kioskUrlBox").textContent);
+    toast(ok ? "Copied counter QR link!" : "Select & copy the link manually.");
   });
   $("#rotateQrBtn").addEventListener("click", async () => {
     if (!confirm("Rotate the Counter QR? Print a new poster afterward.")) return;
@@ -1309,8 +1331,8 @@
     $("#copyTunnelUrlBtn").addEventListener("click", async () => {
       const txt = ($("#tunnelUrlBox").textContent || "").trim();
       if (txt.startsWith("http")) {
-        await navigator.clipboard.writeText(txt);
-        toast("Copied 5G Drop HTTPS link!");
+        const ok = await copyText(txt);
+        toast(ok ? "Copied 5G Drop HTTPS link!" : "Select & copy the link manually.");
       } else toast("Start 5G Drop from the desktop launcher first.");
     });
   }
@@ -1339,8 +1361,8 @@
   }
 
   $("#copyStaffUrlBtn").addEventListener("click", async () => {
-    await navigator.clipboard.writeText($("#staffUrlBox").textContent);
-    toast("Staff login URL copied!");
+    const ok = await copyText($("#staffUrlBox").textContent);
+    toast(ok ? "Staff login URL copied!" : "Select & copy the link manually.");
   });
   $("#remPauseBtn").addEventListener("click", () => { if (remWs) closeOwnerScreen(); else startOwnerScreen(); });
   $("#remRightBtn").addEventListener("click", () => { remRight = !remRight; $("#remRightBtn").textContent = remRight ? "Click: Right" : "Click: Left"; });
@@ -1518,9 +1540,14 @@
     $("#prepNext").disabled = p.page >= p.pages - 1;
     $("#prepDelPageBtn").classList.toggle("hidden", !isPdf || p.pages <= 1);
     $("#prepSignDetails").classList.toggle("hidden", !isPdf);
-    $("#prepOcrNote").textContent = p.ocrAvailable
-      ? "Native PDF text + Tesseract OCR ready (100% offline)."
-      : "Extracts digital PDF text offline (install Tesseract for scanned-image OCR).";
+    if ($("#prepPdfTools")) $("#prepPdfTools").classList.toggle("hidden", !isPdf);
+    if ($("#prepImgTools")) $("#prepImgTools").classList.toggle("hidden", isPdf);
+    const ost = p.ocrStatus || {};
+    $("#prepOcrNote").textContent = ost.rapidocr
+      ? `Offline AI OCR (RapidOCR${ost.opencv ? " + OpenCV Deskew" : ""}) + Searchable PDF ready.`
+      : (p.ocrAvailable
+        ? "Native PDF text + local OCR ready (100% offline)."
+        : "Extracts digital PDF text offline (install rapidocr-onnxruntime for scanned OCR).");
   }
 
   async function refreshPrepInfo() {
@@ -1534,6 +1561,7 @@
     p.sizeBytes = info.size_bytes;
     p.pages = Math.max(1, info.pages || 1);
     p.ocrAvailable = Boolean(info.ocr_available);
+    p.ocrStatus = info.ocr_status || null;
     if (p.page >= p.pages) p.page = p.pages - 1;
     $("#prepPassRow").classList.toggle("hidden", info.pages > 0 || info.ext !== ".pdf");
     renderPrepView();
@@ -1645,12 +1673,108 @@
       $("#prepOcrOut").value = res.text || "";
       $("#prepOcrOut").classList.remove("hidden");
       $("#prepOcrCopyBtn").classList.toggle("hidden", !(res.text && res.text.trim()));
-      $("#prepOcrNote").textContent = `${res.method || "local"} · ${res.note || `${(res.text || "").length} chars extracted`}`;
+      const eng = res.engine || "local";
+      const detail = res.message || `${(res.text || "").length} chars extracted`;
+      $("#prepOcrNote").textContent = `${eng} · ${detail}`;
     } catch (e) { toast(e.message); }
   });
+  async function prepDownload(url, payload, fallbackName) {
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      credentials: "same-origin",
+    });
+    if (!resp.ok) {
+      const d = await resp.json().catch(() => ({}));
+      throw new Error(d.detail || `Error (${resp.status})`);
+    }
+    const blob = await resp.blob();
+    const cd = resp.headers.get("Content-Disposition") || "";
+    const m = cd.match(/filename="([^"]+)"/);
+    const a = document.createElement("a");
+    const u = URL.createObjectURL(blob);
+    a.href = u;
+    a.download = m ? m[1] : fallbackName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(u);
+    return resp;
+  }
+
+  if ($("#prepSearchPdfBtn")) $("#prepSearchPdfBtn").addEventListener("click", async () => {
+    toast("Running offline AI OCR to build searchable PDF...");
+    try {
+      const resp = await prepDownload("/api/counter/prep/searchable-pdf", {
+        source_type: state.prep.sourceType, item_id: state.prep.itemId, pdf_password: state.prep.pdfPassword,
+      }, "searchable.pdf");
+      toast(`Searchable PDF ready (${resp.headers.get("X-OCR-Lines") || 0} text lines)!`);
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#prepPageNumBtn")) $("#prepPageNumBtn").addEventListener("click", async () => {
+    try {
+      await api("/api/counter/prep/page-numbers", { method: "POST", body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, position: "bottom_center", pdf_password: state.prep.pdfPassword }) });
+      await afterPrepEdit("Page numbers added!");
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#prepReverseBtn")) $("#prepReverseBtn").addEventListener("click", async () => {
+    try {
+      await api("/api/counter/prep/reverse", { method: "POST", body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, pdf_password: state.prep.pdfPassword }) });
+      await afterPrepEdit("Page order reversed!");
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#prepRepairBtn")) $("#prepRepairBtn").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/counter/prep/repair", { method: "POST", body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, pdf_password: state.prep.pdfPassword }) });
+      await afterPrepEdit(`Repaired & flattened (${res.size_kb} KB)!`);
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#prepWmBtn")) $("#prepWmBtn").addEventListener("click", async () => {
+    const txt = ($("#prepWmInput").value || "").trim() || "CONFIDENTIAL";
+    try {
+      await api("/api/counter/prep/watermark", { method: "POST", body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, text: txt, opacity: 0.22, pdf_password: state.prep.pdfPassword }) });
+      await afterPrepEdit(`Watermarked "${txt}"!`);
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#prepToPngBtn")) $("#prepToPngBtn").addEventListener("click", async () => {
+    try { await prepDownload("/api/counter/prep/pdf-to-images", { source_type: state.prep.sourceType, item_id: state.prep.itemId, fmt: "png", dpi: 180, pdf_password: state.prep.pdfPassword }, "pages_png.zip"); toast("Exported PNG ZIP!"); }
+    catch (e) { toast(e.message); }
+  });
+  if ($("#prepToJpgBtn")) $("#prepToJpgBtn").addEventListener("click", async () => {
+    try { await prepDownload("/api/counter/prep/pdf-to-images", { source_type: state.prep.sourceType, item_id: state.prep.itemId, fmt: "jpg", dpi: 180, pdf_password: state.prep.pdfPassword }, "pages_jpg.zip"); toast("Exported JPG ZIP!"); }
+    catch (e) { toast(e.message); }
+  });
+  if ($("#prepLockBtn")) $("#prepLockBtn").addEventListener("click", async () => {
+    const np = ($("#prepLockPass").value || "").trim();
+    if (np.length < 3) { toast("Enter at least 3 characters for lock password."); return; }
+    try {
+      await prepDownload("/api/counter/prep/encrypt", { source_type: state.prep.sourceType, item_id: state.prep.itemId, new_password: np, pdf_password: state.prep.pdfPassword }, "locked.pdf");
+      $("#prepLockPass").value = "";
+      toast("Downloaded AES-256 locked PDF copy!");
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#prepUnlockDlBtn")) $("#prepUnlockDlBtn").addEventListener("click", async () => {
+    const pw = state.prep.pdfPassword || prompt("Enter PDF password to stream unlocked copy in RAM:");
+    if (pw === null) return;
+    try {
+      await prepDownload("/api/counter/prep/unlock-download", { source_type: state.prep.sourceType, item_id: state.prep.itemId, pdf_password: pw }, "unlocked.pdf");
+      toast("Streamed unlocked PDF copy (zero disk copy saved)!");
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#prepImgConvBtn")) $("#prepImgConvBtn").addEventListener("click", async () => {
+    const w = parseInt($("#prepImgW").value, 10) || null;
+    const h = parseInt($("#prepImgH").value, 10) || null;
+    const fmt = $("#prepImgFmt").value;
+    try {
+      await prepDownload("/api/counter/prep/img-convert", { source_type: state.prep.sourceType, item_id: state.prep.itemId, out_fmt: fmt, width: w, height: h, quality: 92 }, `converted.${fmt}`);
+      toast(`Downloaded converted ${fmt.toUpperCase()}!`);
+    } catch (e) { toast(e.message); }
+  });
+
   if ($("#prepOcrCopyBtn")) $("#prepOcrCopyBtn").addEventListener("click", async () => {
-    await navigator.clipboard.writeText($("#prepOcrOut").value || "");
-    toast("Extracted text copied!");
+    const ok = await copyText($("#prepOcrOut").value || "");
+    toast(ok ? "Extracted text copied!" : "Select & copy text manually.");
   });
 
   if ($("#themeBtn")) {

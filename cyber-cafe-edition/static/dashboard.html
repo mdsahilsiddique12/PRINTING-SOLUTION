@@ -787,13 +787,53 @@
 
           <div class="prep-group">
             <div class="row-btns" style="justify-content:space-between">
-              <span class="prep-lbl" style="margin:0">OFFLINE TEXT EXTRACT / OCR</span>
-              <button type="button" id="prepOcrBtn" class="btn btn-sm">📝 Extract Text</button>
+              <span class="prep-lbl" style="margin:0">OFFLINE AI OCR &amp; SEARCHABLE PDF</span>
+              <div class="row-btns">
+                <button type="button" id="prepOcrBtn" class="btn btn-sm">Extract Text</button>
+                <button type="button" id="prepSearchPdfBtn" class="btn btn-hot btn-sm">Searchable PDF ↓</button>
+              </div>
             </div>
             <div id="prepOcrNote" class="jmeta" style="margin-top:4px"></div>
             <textarea id="prepOcrOut" class="input hidden" rows="4" readonly style="margin-top:6px;font-size:0.78rem;font-family:Consolas,monospace"></textarea>
-            <button type="button" id="prepOcrCopyBtn" class="btn btn-sm hidden" style="margin-top:6px">📋 Copy Text</button>
+            <button type="button" id="prepOcrCopyBtn" class="btn btn-sm hidden" style="margin-top:6px">Copy Text</button>
           </div>
+
+          <details id="prepToolkitDetails" class="prep-group">
+            <summary style="cursor:pointer;font-weight:700;font-size:0.76rem;font-family:'JetBrains Mono',monospace;letter-spacing:0.04em">PDF &amp; IMAGE TOOLKIT (OFFLINE)</summary>
+            <div id="prepPdfTools" style="margin-top:8px;display:flex;flex-direction:column;gap:7px">
+              <div class="row-btns">
+                <button type="button" id="prepPageNumBtn" class="btn btn-sm">+ Page Numbers</button>
+                <button type="button" id="prepReverseBtn" class="btn btn-sm">Reverse Order</button>
+                <button type="button" id="prepRepairBtn" class="btn btn-sm">Repair / Flatten</button>
+              </div>
+              <div class="row-btns">
+                <input id="prepWmInput" class="input" placeholder="Watermark text (e.g. COPY)" style="flex:1;min-height:30px;padding:4px 8px;font-size:0.76rem" />
+                <button type="button" id="prepWmBtn" class="btn btn-sm">Watermark</button>
+              </div>
+              <div class="row-btns">
+                <button type="button" id="prepToPngBtn" class="btn btn-sm">PDF → PNG ZIP ↓</button>
+                <button type="button" id="prepToJpgBtn" class="btn btn-sm">PDF → JPG ZIP ↓</button>
+              </div>
+              <div class="row-btns">
+                <input id="prepLockPass" type="password" class="input" placeholder="AES-256 lock password" style="flex:1;min-height:30px;padding:4px 8px;font-size:0.76rem" />
+                <button type="button" id="prepLockBtn" class="btn btn-sm">Lock Copy ↓</button>
+                <button type="button" id="prepUnlockDlBtn" class="btn btn-sm">Unlock Copy ↓</button>
+              </div>
+            </div>
+            <div id="prepImgTools" class="hidden" style="margin-top:8px;display:flex;flex-direction:column;gap:7px">
+              <div class="row-btns">
+                <select id="prepImgFmt" class="select" style="width:92px;min-height:30px;padding:4px 6px;font-size:0.74rem">
+                  <option value="jpg">JPG</option>
+                  <option value="png">PNG</option>
+                  <option value="webp">WEBP</option>
+                </select>
+                <input id="prepImgW" type="number" class="input" placeholder="W px" style="width:74px;min-height:30px;padding:4px 6px;font-size:0.74rem" />
+                <input id="prepImgH" type="number" class="input" placeholder="H px" style="width:74px;min-height:30px;padding:4px 6px;font-size:0.74rem" />
+                <button type="button" id="prepImgConvBtn" class="btn btn-hot btn-sm">Convert / Resize ↓</button>
+              </div>
+              <div class="jmeta">Leave W/H blank to convert format only (e.g. WEBP → JPG), or set exact CSC pixels (e.g. 200 × 230).</div>
+            </div>
+          </details>
         </div>
       </div>
     </div>

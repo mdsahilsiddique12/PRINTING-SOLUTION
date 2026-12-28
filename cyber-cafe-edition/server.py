@@ -733,6 +733,45 @@ class PrepCompressBody(BaseModel):
     pdf_password: str = ""
 
 
+class PrepWatermarkBody(BaseModel):
+    source_type: str
+    item_id: str
+    text: str = "CONFIDENTIAL"
+    opacity: float = 0.22
+    pdf_password: str = ""
+
+
+class PrepPageNumBody(BaseModel):
+    source_type: str
+    item_id: str
+    position: str = "bottom_center"
+    pdf_password: str = ""
+
+
+class PrepPasswordBody(BaseModel):
+    source_type: str
+    item_id: str
+    new_password: str = ""
+    pdf_password: str = ""
+
+
+class PrepPdfImagesBody(BaseModel):
+    source_type: str
+    item_id: str
+    fmt: str = "png"
+    dpi: int = 180
+    pdf_password: str = ""
+
+
+class PrepImgConvertBody(BaseModel):
+    source_type: str
+    item_id: str
+    out_fmt: str = "jpg"
+    width: int | None = None
+    height: int | None = None
+    quality: int = 90
+
+
 class ApproveBody(BaseModel):
     printer_name: str = ""
     paid: bool | None = None
@@ -1962,6 +2001,7 @@ async def counter_prep_info(body: PrepOcrBody, _sess: dict = Depends(require_cou
         pages = print_engine.get_document_pages(p, pdf_password=pw)
     except PermissionError:
         pages = 0
+    ocr_st = file_tools.ocr_engine_status()
     return {
         "ok": True,
         "source_type": st,
@@ -1970,7 +2010,8 @@ async def counter_prep_info(body: PrepOcrBody, _sess: dict = Depends(require_cou
         "ext": obj["ext"].lower(),
         "size_bytes": p.stat().st_size,
         "pages": pages,
-        "ocr_available": file_tools._has_tesseract(),
+        "ocr_available": ocr_st["ocr_ready"],
+        "ocr_status": ocr_st,
     }
 
 
@@ -2112,10 +2153,182 @@ async def counter_prep_ocr(body: PrepOcrBody, _sess: dict = Depends(require_coun
     with _pdf_mem_lock:
         pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
     try:
-        res = file_tools.extract_text_local(p, pdf_password=pw)
+        res = await asyncio.to_thread(file_tools.extract_text_local, p, pw)
     except PermissionError:
         raise HTTPException(status_code=423, detail="PDF is password-protected.")
     return res
+
+
+@app.post("/api/counter/prep/searchable-pdf")
+async def counter_prep_searchable_pdf(body: PrepOcrBody, sess: dict = Depends(require_counter)):
+    """Adobe-style OCR: embeds invisible Ctrl+F searchable text layer into scanned PDF or image."""
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    with _pdf_mem_lock:
+        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    try:
+        pdf_bytes, meta = await asyncio.to_thread(file_tools.make_searchable_pdf, p, pw)
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="PDF is password-protected.")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    stem = Path(obj["filename"]).stem
+    dl_name = f"{stem}_searchable.pdf"
+    db.log_audit(_actor_label(sess), "prep_searchable_pdf", f"OCR searchable PDF created for {obj['filename']} ({meta.get('engine')}, {meta.get('lines')} lines)")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{dl_name}"',
+            "X-OCR-Engine": str(meta.get("engine", "")),
+            "X-OCR-Lines": str(meta.get("lines", 0)),
+        },
+    )
+
+
+@app.post("/api/counter/prep/watermark")
+async def counter_prep_watermark(body: PrepWatermarkBody, sess: dict = Depends(require_counter)):
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    if obj["ext"].lower() != ".pdf":
+        raise HTTPException(status_code=400, detail="Watermark applies to PDFs.")
+    with _pdf_mem_lock:
+        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    try:
+        out = await asyncio.to_thread(file_tools.watermark_pdf, p, body.text, body.opacity, pw)
+        p.write_bytes(out)
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="PDF is password-protected.")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    _sync_after_prep_edit(st, obj, p)
+    db.log_audit(_actor_label(sess), "prep_watermark", f"Watermarked {obj['filename']} ({body.text[:24]})")
+    return {"ok": True}
+
+
+@app.post("/api/counter/prep/page-numbers")
+async def counter_prep_page_numbers(body: PrepPageNumBody, sess: dict = Depends(require_counter)):
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    if obj["ext"].lower() != ".pdf":
+        raise HTTPException(status_code=400, detail="Page numbering applies to PDFs.")
+    with _pdf_mem_lock:
+        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    try:
+        out = await asyncio.to_thread(file_tools.add_page_numbers_pdf, p, body.position, pw)
+        p.write_bytes(out)
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="PDF is password-protected.")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    _sync_after_prep_edit(st, obj, p)
+    db.log_audit(_actor_label(sess), "prep_page_numbers", f"Added page numbers to {obj['filename']}")
+    return {"ok": True}
+
+
+@app.post("/api/counter/prep/reverse")
+async def counter_prep_reverse(body: PrepOcrBody, sess: dict = Depends(require_counter)):
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    if obj["ext"].lower() != ".pdf":
+        raise HTTPException(status_code=400, detail="Reverse order applies to PDFs.")
+    with _pdf_mem_lock:
+        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    try:
+        out = await asyncio.to_thread(file_tools.reverse_pdf_pages, p, pw)
+        p.write_bytes(out)
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="PDF is password-protected.")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    _sync_after_prep_edit(st, obj, p)
+    db.log_audit(_actor_label(sess), "prep_reverse", f"Reversed page order of {obj['filename']}")
+    return {"ok": True}
+
+
+@app.post("/api/counter/prep/repair")
+async def counter_prep_repair(body: PrepOcrBody, sess: dict = Depends(require_counter)):
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    if obj["ext"].lower() != ".pdf":
+        raise HTTPException(status_code=400, detail="Repair/Flatten applies to PDFs.")
+    with _pdf_mem_lock:
+        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    try:
+        out = await asyncio.to_thread(file_tools.repair_flatten_pdf, p, pw)
+        p.write_bytes(out)
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="PDF is password-protected.")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    _sync_after_prep_edit(st, obj, p)
+    db.log_audit(_actor_label(sess), "prep_repair", f"Repaired/flattened {obj['filename']}")
+    return {"ok": True, "size_kb": round(len(out) / 1024, 1)}
+
+
+@app.post("/api/counter/prep/encrypt")
+async def counter_prep_encrypt(body: PrepPasswordBody, sess: dict = Depends(require_counter)):
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    if obj["ext"].lower() != ".pdf":
+        raise HTTPException(status_code=400, detail="AES-256 lock applies to PDFs.")
+    with _pdf_mem_lock:
+        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    try:
+        enc_bytes = await asyncio.to_thread(file_tools.encrypt_pdf, p, body.new_password, pw)
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="Existing PDF password required.")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    stem = Path(obj["filename"]).stem
+    db.log_audit(_actor_label(sess), "prep_encrypt", f"Encrypted AES-256 copy downloaded for {obj['filename']}")
+    return Response(content=enc_bytes, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{stem}_locked.pdf"'})
+
+
+@app.post("/api/counter/prep/unlock-download")
+async def counter_prep_unlock_download(body: PrepOcrBody, sess: dict = Depends(require_counter)):
+    """Stream an unlocked copy directly in memory (zero decrypted copy written to server disk)."""
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    if obj["ext"].lower() != ".pdf":
+        raise HTTPException(status_code=400, detail="Only PDFs can be unlocked.")
+    with _pdf_mem_lock:
+        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or "")
+    try:
+        out = await asyncio.to_thread(file_tools.unlock_pdf_bytes, p, pw)
+    except Exception as e:
+        raise HTTPException(status_code=401, detail=str(e))
+    stem = Path(obj["filename"]).stem
+    db.log_audit(_actor_label(sess), "prep_unlock_dl", f"In-memory unlocked PDF streamed for {obj['filename']}")
+    return Response(content=out, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{stem}_unlocked.pdf"'})
+
+
+@app.post("/api/counter/prep/pdf-to-images")
+async def counter_prep_pdf_to_images(body: PrepPdfImagesBody, sess: dict = Depends(require_counter)):
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    if obj["ext"].lower() != ".pdf":
+        raise HTTPException(status_code=400, detail="PDF-to-Images applies to PDFs.")
+    with _pdf_mem_lock:
+        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    try:
+        zbytes = await asyncio.to_thread(file_tools.pdf_to_images_zip, p, body.fmt, body.dpi, pw)
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="PDF is password-protected.")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    stem = Path(obj["filename"]).stem
+    db.log_audit(_actor_label(sess), "prep_pdf_images", f"Exported {obj['filename']} pages as {body.fmt.upper()} ZIP")
+    return Response(content=zbytes, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{stem}_pages.zip"'})
+
+
+@app.post("/api/counter/prep/img-convert")
+async def counter_prep_img_convert(body: PrepImgConvertBody, sess: dict = Depends(require_counter)):
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    if obj["ext"].lower() not in file_tools.IMAGE_EXTS:
+        raise HTTPException(status_code=400, detail="Image convert/resize applies to images.")
+    try:
+        out_bytes, new_ext = await asyncio.to_thread(
+            file_tools.convert_or_resize_image, p.read_bytes(), body.out_fmt, body.width, body.height, body.quality
+        )
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    stem = Path(obj["filename"]).stem
+    mime = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}.get(new_ext, "application/octet-stream")
+    db.log_audit(_actor_label(sess), "prep_img_convert", f"Converted {obj['filename']} -> {new_ext} ({body.width or 'auto'}x{body.height or 'auto'})")
+    return Response(content=out_bytes, media_type=mime, headers={"Content-Disposition": f'attachment; filename="{stem}_converted{new_ext}"'})
 
 
 # ============================================================

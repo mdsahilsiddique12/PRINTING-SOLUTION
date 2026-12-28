@@ -244,10 +244,14 @@ def apply_cafe_firewall_uac(admin_port: int = 8444, kiosk_port: int = 8445) -> t
     cmds = [
         'netsh advfirewall firewall delete rule name="LANPulse Cyber Cafe (8444)" >nul 2>&1',
         f'netsh advfirewall firewall add rule name="LANPulse Cyber Cafe (8444)" dir=in action=allow protocol=TCP localport={int(admin_port)} profile=private',
+        'netsh advfirewall firewall delete rule name="LANPulse Hotspot Kiosk (8444)" >nul 2>&1',
+        f'netsh advfirewall firewall add rule name="LANPulse Hotspot Kiosk (8444)" dir=in action=allow protocol=TCP localport={int(admin_port)} remoteip=192.168.137.0/24 localip=192.168.137.1',
         'netsh advfirewall firewall delete rule name="LANPulse Hotspot Kiosk (8445)" >nul 2>&1',
-        f'netsh advfirewall firewall add rule name="LANPulse Hotspot Kiosk (8445)" dir=in action=allow protocol=TCP localport={int(kiosk_port)} remoteip=192.168.137.0/24',
+        f'netsh advfirewall firewall add rule name="LANPulse Hotspot Kiosk (8445)" dir=in action=allow protocol=TCP localport={int(kiosk_port)} remoteip=192.168.137.0/24 localip=192.168.137.1',
         'netsh advfirewall firewall delete rule name="LANPulse Block Hotspot to Cafe LAN" >nul 2>&1',
-        'netsh advfirewall firewall add rule name="LANPulse Block Hotspot to Cafe LAN" dir=in action=block remoteip=192.168.137.0/24 localip=192.168.0.0/16,10.0.0.0/8,172.16.0.0/12',
+        # Exclude 192.168.137.0/24 so Hotspot clients can still reach the host gateway/kiosk (192.168.137.1)
+        # while remaining strictly blocked from every other private LAN subnet (192.168.1.x, 192.168.29.x, 10.x, 172.16.x).
+        'netsh advfirewall firewall add rule name="LANPulse Block Hotspot to Cafe LAN" dir=in action=block remoteip=192.168.137.0/24 localip=192.168.0.0-192.168.136.255,192.168.138.0-192.168.255.255,10.0.0.0/8,172.16.0.0/12',
     ]
     joined = " & ".join(cmds)
     try:
