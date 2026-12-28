@@ -49,6 +49,18 @@
         settings: "PRICING & STAFF",
         audit: "SECURITY AUDIT",
       },
+      tags: {
+        orders: "DISPATCH // REAL-TIME CONTROL LEDGER",
+        printers: "HARDWARE // SMART ROUTING MATRIX",
+        revenue: "FINANCE // DAILY & MONTHLY LEDGER",
+        files: "EXCHANGE // TWO-WAY DROPZONE & STORAGE",
+        clip: "SYNC // CROSS-PC CLIPBOARD BEAM",
+        remote: "CONTROL // AUTHORIZED REMOTE SESSIONS",
+        poster: "ACCESS // CUSTOMER & STAFF QR LINKS",
+        health: "DIAGNOSTICS // LIVE HOST TELEMETRY",
+        settings: "CONFIG // SHOP, PRICING & STAFF ROLES",
+        audit: "SECURITY // OPERATIONS AUDIT LOG",
+      },
       filters: {
         "": "All",
         awaiting_approval: "Awaiting",
@@ -84,6 +96,18 @@
         clip: "क्लिपबोर्ड बीम",
         settings: "रेट और स्टाफ़",
         audit: "सिक्योरिटी ऑडिट",
+      },
+      tags: {
+        orders: "डिस्पैच // लाइव कंट्रोल लेजर",
+        printers: "हार्डवेयर // स्मार्ट रूटिंग मैट्रिक्स",
+        revenue: "वित्त // दैनिक व मासिक लेजर",
+        files: "एक्सचेंज // टू-वे ड्रॉपज़ोन व स्टोरेज",
+        clip: "सिंक // क्रॉस-PC क्लिपबोर्ड बीम",
+        remote: "कंट्रोल // अधिकृत रिमोट सेशन",
+        poster: "एक्सेस // ग्राहक व स्टाफ़ QR लिंक",
+        health: "डायग्नोस्टिक्स // लाइव PC टेलीमेट्री",
+        settings: "कॉन्फ़िग // शॉप, रेट व स्टाफ़ रोल",
+        audit: "सिक्योरिटी // ऑपरेशन्स ऑडिट लॉग",
       },
       filters: {
         "": "सभी",
@@ -165,6 +189,7 @@
     if ($("#refreshBtn")) $("#refreshBtn").textContent = dict.refresh;
     if ($("#logoutBtn")) $("#logoutBtn").textContent = dict.logout;
     if ($("#pageTitle")) $("#pageTitle").textContent = dict.titles[state.activeTab] || "LANPulse Cafe";
+    if ($("#moduleTag") && dict.tags[state.activeTab]) $("#moduleTag").textContent = dict.tags[state.activeTab];
   }
 
   function esc(s) {
@@ -294,6 +319,7 @@
     $$(".nbtn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
     const dict = DASH_I18N[state.lang] || DASH_I18N.en;
     $("#pageTitle").textContent = dict.titles[tab] || "LANPulse Cafe";
+    if ($("#moduleTag") && dict.tags[tab]) $("#moduleTag").textContent = dict.tags[tab];
     if (tab !== "remote") closeOwnerScreen();
     clearInterval(window._hpTimer);
     if (tab === "orders") loadJobs();
