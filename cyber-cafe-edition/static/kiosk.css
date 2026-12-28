@@ -799,3 +799,89 @@ html, body {
   gap: 8px;
   margin-top: 13px;
 }
+
+/* ===== Language Toggle & Scan & Clean Controls ===== */
+.khead-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.klang-btn {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 99px;
+  cursor: pointer;
+  letter-spacing: 0.03em;
+}
+.klang-btn:hover { border-color: var(--orange-2); color: var(--orange-2); }
+.kgal-btn {
+  margin-top: 2px;
+  background: #fff;
+  border: 1px solid var(--line);
+  font-size: 0.75rem;
+  padding: 6px 12px;
+}
+.kscan-bar {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.kscan-lbl {
+  font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.kscan-pills {
+  display: inline-flex;
+  background: #ece7dc;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding: 2px;
+  gap: 2px;
+}
+.kscan-pills button {
+  border: none;
+  background: transparent;
+  padding: 5px 10px;
+  border-radius: 99px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+}
+.kscan-pills button.active {
+  background: #141416;
+  color: #fff;
+}
+.kscan-acts {
+  display: flex;
+  gap: 6px;
+  margin-top: 3px;
+}
+.ktool-btn {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 4px 9px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ktool-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.ktool-btn:hover:not(:disabled) { border-color: var(--orange-2); color: var(--orange-2); }

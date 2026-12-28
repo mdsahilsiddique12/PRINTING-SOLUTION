@@ -44,6 +44,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "uploads_dir": "",
     "exchange_dir": "",
     "dropzone_dir": "",
+    "watch_folder": "",
+    "watch_enabled": False,
+    "watch_auto_print": False,
+    "watch_color_mode": "bw",
     "receipt_footer": "Thank you for printing with us!",
 }
 
@@ -232,10 +236,12 @@ class CafeDatabase:
                     v = max(0.0, float(v))
                 elif k == "max_upload_mb":
                     v = max(5, min(250, int(v)))
-                elif k in {"auto_delete_after_print", "smart_routing_enabled", "kiosk_enabled", "use_default_printers", "default_printer_prompt_dismissed"}:
+                elif k in {"auto_delete_after_print", "smart_routing_enabled", "kiosk_enabled", "use_default_printers", "default_printer_prompt_dismissed", "watch_enabled", "watch_auto_print"}:
                     v = bool(v)
-                elif k in {"uploads_dir", "exchange_dir", "dropzone_dir"}:
+                elif k in {"uploads_dir", "exchange_dir", "dropzone_dir", "watch_folder"}:
                     v = str(v).strip()[:260]
+                elif k == "watch_color_mode":
+                    v = "color" if str(v).strip() == "color" else "bw"
                 elif k == "default_mode":
                     v = "wifi" if str(v).strip() == "wifi" else "5g_drop"
                 else:

@@ -6,6 +6,9 @@
   const state = {
     mode: "file", // file | camera
     files: [],
+    rotations: [],
+    scanFilter: "original", // original | magic_color | crisp_bw
+    lang: (localStorage.getItem("lp_lang") === "hi") ? "hi" : "en",
     exFiles: [],
     customerName: "",
     color: "bw",
@@ -18,10 +21,152 @@
     installPrompt: null,
   };
 
+  const I18N = {
+    en: {
+      navPrint: "Print",
+      navDz: "Drop Zone",
+      setName: "👤 Set your name",
+      modeFile: "Upload Documents",
+      modeCam: "Camera Scan → PDF",
+      dropTitleFile: "Drop or Share<br />from WhatsApp",
+      dropBtnFile: "Select File from Recent",
+      dropSubFile: "💡 Long-press in WhatsApp → Tap Share → select LANPulse",
+      dropTitleCam: "Scan Document<br />Pages to PDF",
+      dropBtnCam: "Open Phone Camera",
+      dropSubCam: "Snap pages or choose from Gallery — merged into 1 clean PDF",
+      galPick: "🖼 Choose from Gallery",
+      scanLbl: "SCAN FILTER",
+      sfOrig: "Original",
+      sfColor: "Magic Color",
+      sfBw: "Crisp B&W",
+      activeOrders: "ACTIVE ORDERS",
+      notifBtn: "Enable Alerts",
+      moreOpts: "More print options (Name, Size, 2-Sided, Range)",
+      bw: "B&W",
+      color: "COLOR",
+      copies: "COPIES",
+      sendBtn: "SEND TO COUNTER PRINTER",
+      dockFoot: "ZERO STORAGE · SHREDDED INSTANTLY AFTER PRINT · NO DISK TRACE",
+      dzTitle: "Counter Drop Zone",
+      dzPick: "Attach Files to Send",
+      dzTip: "Send without printing or manually download files from the counter. Never auto-saved.",
+      dzSend: "SEND TO COUNTER",
+      dzFrom: "FILES FROM COUNTER (TAP TO DOWNLOAD)",
+      dzMine: "SENT BY ME",
+      dzRefresh: "↻ Refresh",
+      nameBadge: "QUICK CHECK-IN",
+      nameTitle: "What's your name?",
+      nameDesc: "We ask for your name only as a <strong>reference at the counter</strong> — so staff can call out your print ticket and send the right files back to your phone instead of showing &ldquo;Walk-in Guest&rdquo;. It is never shared publicly and clears automatically.",
+      nameLabel: "Your Name (e.g. Rahul, Priya)",
+      nameSave: "CONTINUE TO PRINT",
+    },
+    hi: {
+      navPrint: "प्रिंट",
+      navDz: "ड्रॉप ज़ोन",
+      setName: "👤 अपना नाम लिखें",
+      modeFile: "फ़ाइल अपलोड करें",
+      modeCam: "कैमरा स्कैन → PDF",
+      dropTitleFile: "WhatsApp से फ़ाइल<br />चुनें या शेयर करें",
+      dropBtnFile: "फ़ाइल चुनें (Recent)",
+      dropSubFile: "💡 WhatsApp में फ़ाइल दबाए रखें → Share → LANPulse चुनें",
+      dropTitleCam: "डॉक्यूमेंट स्कैन<br />करके PDF बनाएं",
+      dropBtnCam: "कैमरा खोलें",
+      dropSubCam: "फ़ोटो खींचें या गैलरी से चुनें — एक साफ़ PDF में जुड़ेंगी",
+      galPick: "🖼 गैलरी से चुनें",
+      scanLbl: "स्कैन फ़िल्टर",
+      sfOrig: "ओरिजिनल",
+      sfColor: "मैजिक कलर",
+      sfBw: "साफ़ B&W",
+      activeOrders: "आपके ऑर्डर",
+      notifBtn: "अलर्ट चालू करें",
+      moreOpts: "अतिरिक्त विकल्प (नाम, साइज़, 2-साइड, पेज रेंज)",
+      bw: "B&W",
+      color: "कलर",
+      copies: "कॉपी",
+      sendBtn: "काउंटर प्रिंटर पर भेजें",
+      dockFoot: "ज़िरो स्टोरेज · प्रिंट होते ही फ़ाइल डिलीट · कोई निशान नहीं",
+      dzTitle: "काउंटर ड्रॉप ज़ोन",
+      dzPick: "भेजने के लिए फ़ाइल चुनें",
+      dzTip: "बिना प्रिंट के फ़ाइल भेजें या काउंटर से भेजी गई फ़ाइल मैन्युअल डाउनलोड करें।",
+      dzSend: "काउंटर पर भेजें",
+      dzFrom: "काउंटर से आई फ़ाइलें (डाउनलोड करें)",
+      dzMine: "मेरे द्वारा भेजी गई फ़ाइलें",
+      dzRefresh: "↻ रीफ़्रेश",
+      nameBadge: "त्वरित चेक-इन",
+      nameTitle: "आपका नाम क्या है?",
+      nameDesc: "आपका नाम केवल <strong>काउंटर पर पहचान</strong> के लिए लिया जाता है ताकि स्टाफ़ आपका टिकट पुकार सके और सही फ़ाइल आपके फ़ोन पर भेज सके। यह स्वतः हट जाता है।",
+      nameLabel: "आपका नाम (जैसे: राहुल, प्रिया)",
+      nameSave: "प्रिंट के लिए आगे बढ़ें",
+    },
+  };
+
+  function tr(key) {
+    return (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
+  }
+
+  function applyLang() {
+    document.documentElement.lang = state.lang;
+    const lb = $("#kLangBtn");
+    if (lb) lb.textContent = state.lang === "hi" ? "हिं | EN" : "EN | हिं";
+    const setTxt = (sel, txt) => { const el = $(sel); if (el) el.textContent = txt; };
+    const setHtml = (sel, html) => { const el = $(sel); if (el) el.innerHTML = html; };
+    const badge = $("#dzBadge");
+    if ($("#kNavPrint")) $("#kNavPrint").textContent = tr("navPrint");
+    if ($("#kNavDz")) {
+      const bHtml = badge ? badge.outerHTML : "";
+      $("#kNavDz").innerHTML = `${tr("navDz")} ${bHtml}`;
+    }
+    setTxt("#kModeFile", tr("modeFile"));
+    setTxt("#kModeCam", tr("modeCam"));
+    setTxt("#galPickBtn", tr("galPick"));
+    setTxt("#scanBarLbl", tr("scanLbl"));
+    setTxt("#sfOrig", tr("sfOrig"));
+    setTxt("#sfColor", tr("sfColor"));
+    setTxt("#sfBw", tr("sfBw"));
+    setTxt("#activeOrdersLbl", tr("activeOrders"));
+    if ($("#notifBtn") && !/ON|Blocked/.test($("#notifBtn").textContent)) setTxt("#notifBtn", tr("notifBtn"));
+    setTxt("#moreOptsLbl", tr("moreOpts"));
+    setTxt("#kColBw", tr("bw"));
+    setTxt("#kColColor", tr("color"));
+    setTxt("#kCopiesLbl", tr("copies"));
+    setTxt("#submitBtnText", tr("sendBtn"));
+    setTxt("#kDockFoot", tr("dockFoot"));
+    setTxt("#dzTitle", tr("dzTitle"));
+    setTxt("#dzPickText", tr("dzPick"));
+    setTxt("#dzTip", tr("dzTip"));
+    setTxt("#exSendText", tr("dzSend"));
+    setTxt("#dzFromLbl", tr("dzFrom"));
+    setTxt("#dzMineLbl", tr("dzMine"));
+    setTxt("#exRefreshBtn", tr("dzRefresh"));
+    setTxt("#kNameBadge", tr("nameBadge"));
+    setTxt("#kNameTitle", tr("nameTitle"));
+    setHtml("#kNameDesc", tr("nameDesc"));
+    setTxt("#kNameLabel", tr("nameLabel"));
+    setTxt("#kNameSaveText", tr("nameSave"));
+    if (state.mode === "camera") {
+      setHtml("#dropTitle", tr("dropTitleCam"));
+      setTxt("#dropBtnText", tr("dropBtnCam"));
+      setTxt("#dropSub", tr("dropSubCam"));
+    } else {
+      setHtml("#dropTitle", tr("dropTitleFile"));
+      setTxt("#dropBtnText", tr("dropBtnFile"));
+      setTxt("#dropSub", tr("dropSubFile"));
+    }
+    updateNameChip();
+    updateScanBar();
+  }
+
+  function updateScanBar() {
+    const bar = $("#scanBar");
+    if (bar) bar.classList.toggle("hidden", !(state.mode === "camera" && state.files.length > 0));
+    const gal = $("#galPickBtn");
+    if (gal) gal.classList.toggle("hidden", state.mode !== "camera");
+  }
+
   function updateNameChip() {
     const chip = $("#kNameChip");
     if (chip) {
-      chip.textContent = state.customerName ? `👤 ${state.customerName}` : "👤 Set your name";
+      chip.textContent = state.customerName ? `👤 ${state.customerName}` : tr("setName");
     }
     const nm = $("#custName");
     if (nm && state.customerName && !nm.value) nm.value = state.customerName;
@@ -98,28 +243,73 @@
   function renderPicked() {
     const wrap = $("#pickedList");
     $("#submitBtn").disabled = state.files.length === 0;
+    updateScanBar();
     if (!state.files.length) { wrap.innerHTML = ""; return; }
-    wrap.innerHTML = state.files.map((f, i) => `
+    const isCam = state.mode === "camera";
+    wrap.innerHTML = state.files.map((f, i) => {
+      const rot = Number(state.rotations[i] || 0) % 360;
+      const scanTools = isCam
+        ? `<div class="kscan-acts">
+            <button type="button" class="ktool-btn" data-rot="${i}" title="Rotate 90°">↻${rot ? ` ${rot}°` : ""}</button>
+            <button type="button" class="ktool-btn" data-up="${i}" ${i === 0 ? "disabled" : ""} title="Move up">↑</button>
+            <button type="button" class="ktool-btn" data-dn="${i}" ${i === state.files.length - 1 ? "disabled" : ""} title="Move down">↓</button>
+          </div>`
+        : "";
+      return `
       <div class="kdoc-card">
         <div class="kdoc-main">
-          <div class="kdoc-name">${esc(f.name)}</div>
+          <div class="kdoc-name">${isCam ? `#${i + 1} · ` : ""}${esc(f.name)}</div>
           <div class="kdoc-pills">
-            <span class="kbadge-amber">${state.mode === "camera" ? "📸 CAMERA SCAN · READY" : "READY TO SEND TO COUNTER"}</span>
+            <span class="kbadge-amber">${isCam ? `📸 SCAN PAGE${rot ? ` · ${rot}°` : ""} · READY` : "READY TO SEND TO COUNTER"}</span>
           </div>
-          <div class="kdoc-meta">${fmtBytes(f.size)} · Tap SEND TO COUNTER PRINTER below</div>
+          <div class="kdoc-meta">${fmtBytes(f.size)} · Tap ${esc(tr("sendBtn"))} below</div>
+          ${scanTools}
         </div>
         <button type="button" class="ktrash-btn" data-rm="${i}" aria-label="Remove file">${TRASH_SVG}</button>
-      </div>`).join("");
+      </div>`;
+    }).join("");
     wrap.querySelectorAll("[data-rm]").forEach((b) => {
       b.addEventListener("click", () => {
-        state.files.splice(Number(b.dataset.rm), 1);
+        const idx = Number(b.dataset.rm);
+        state.files.splice(idx, 1);
+        state.rotations.splice(idx, 1);
         renderPicked();
+      });
+    });
+    wrap.querySelectorAll("[data-rot]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const idx = Number(b.dataset.rot);
+        state.rotations[idx] = (Number(state.rotations[idx] || 0) + 90) % 360;
+        renderPicked();
+      });
+    });
+    wrap.querySelectorAll("[data-up]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const i = Number(b.dataset.up);
+        if (i > 0) {
+          [state.files[i - 1], state.files[i]] = [state.files[i], state.files[i - 1]];
+          [state.rotations[i - 1], state.rotations[i]] = [state.rotations[i], state.rotations[i - 1]];
+          renderPicked();
+        }
+      });
+    });
+    wrap.querySelectorAll("[data-dn]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const i = Number(b.dataset.dn);
+        if (i >= 0 && i < state.files.length - 1) {
+          [state.files[i + 1], state.files[i]] = [state.files[i], state.files[i + 1]];
+          [state.rotations[i + 1], state.rotations[i]] = [state.rotations[i], state.rotations[i + 1]];
+          renderPicked();
+        }
       });
     });
   }
 
   function addFiles(list) {
-    for (const f of Array.from(list || [])) state.files.push(f);
+    for (const f of Array.from(list || [])) {
+      state.files.push(f);
+      state.rotations.push(0);
+    }
     renderPicked();
   }
 
@@ -373,22 +563,31 @@
   }
   $$(".knav-btn").forEach((b) => b.addEventListener("click", () => switchCustomerView(b.dataset.view)));
 
+  // Language switcher (EN | हिं)
+  if ($("#kLangBtn")) {
+    $("#kLangBtn").addEventListener("click", () => {
+      state.lang = state.lang === "en" ? "hi" : "en";
+      localStorage.setItem("lp_lang", state.lang);
+      applyLang();
+    });
+  }
+
   // Bind UI
   $$(".ktab").forEach((t) => {
     t.addEventListener("click", () => {
       state.mode = t.dataset.mode;
       state.files = [];
+      state.rotations = [];
       renderPicked();
       $$(".ktab").forEach((x) => x.classList.toggle("active", x === t));
-      if (state.mode === "camera") {
-        $("#dropTitle").innerHTML = "Scan Document<br />Pages to PDF";
-        $("#dropBtnText").textContent = "Open Phone Camera";
-        $("#dropSub").textContent = "Photos merge automatically into 1 clean printable PDF";
-      } else {
-        $("#dropTitle").innerHTML = "Drop or Share<br />from WhatsApp";
-        $("#dropBtnText").textContent = "Select File from Recent";
-        $("#dropSub").textContent = "💡 Long-press in WhatsApp → Tap Share → select LANPulse";
-      }
+      applyLang();
+    });
+  });
+
+  $$("#scanFilterSeg button").forEach((b) => {
+    b.addEventListener("click", () => {
+      state.scanFilter = b.dataset.flt;
+      $$("#scanFilterSeg button").forEach((x) => x.classList.toggle("active", x === b));
     });
   });
 
@@ -397,8 +596,15 @@
     if (state.mode === "camera") $("#camInput").click();
     else $("#fileInput").click();
   });
-  $("#fileInput").addEventListener("change", (e) => addFiles(e.target.files));
-  $("#camInput").addEventListener("change", (e) => addFiles(e.target.files));
+  if ($("#galPickBtn")) {
+    $("#galPickBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      $("#galInput").click();
+    });
+  }
+  $("#fileInput").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
+  $("#camInput").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
+  if ($("#galInput")) $("#galInput").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
 
   $("#exPickBtn").addEventListener("click", (e) => { e.stopPropagation(); $("#exFileInput").click(); });
   $("#exPickArea").addEventListener("click", () => $("#exFileInput").click());
@@ -619,6 +825,10 @@
     fd.append("page_range", $("#pageRange").value.trim() || "all");
     fd.append("note", $("#custNote").value.trim());
     fd.append("merge_as_pdf", String(state.mode === "camera"));
+    if (state.mode === "camera") {
+      fd.append("scan_filter", state.scanFilter);
+      fd.append("rotations", JSON.stringify(state.rotations));
+    }
 
     try {
       const res = await fetch("/api/kiosk/upload", { method: "POST", body: fd });
@@ -627,8 +837,10 @@
       const created = (data.jobs || []).map((j) => `#${j.ticket_no}`);
       const encList = data.pending_encrypted || [];
       state.files = [];
+      state.rotations = [];
       $("#fileInput").value = "";
       $("#camInput").value = "";
+      if ($("#galInput")) $("#galInput").value = "";
       renderPicked();
       loadMyJobs();
       if (encList.length) {
@@ -651,6 +863,7 @@
     }
   });
 
+  applyLang();
   initPwaShareTarget();
   loadInfo().then(() => { loadMyJobs(); loadExchange(); connectWs(); });
 })();

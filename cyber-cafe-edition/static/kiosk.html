@@ -22,16 +22,19 @@
         <span class="kbrand-shop" id="shopName">LANPulse Print Cafe</span>
         <button type="button" id="kNameChip" class="kname-chip" title="Tap to change your reference name">👤 Set your name</button>
       </div>
-      <span class="kpill" id="wsPill"><span class="kdot"></span> ENCRYPTED · AUTO-SHRED</span>
+      <div class="khead-right">
+        <button type="button" id="kLangBtn" class="klang-btn" aria-label="Switch language">EN | हिं</button>
+        <span class="kpill" id="wsPill"><span class="kdot"></span> ENCRYPTED · AUTO-SHRED</span>
+      </div>
     </header>
 
     <main class="kwrap">
       <!-- Primary Top-Level View Tabs: Print vs Drop Zone -->
       <nav class="knav" role="tablist" aria-label="Customer sections">
-        <button type="button" class="knav-btn active" role="tab" aria-selected="true" data-view="print">
+        <button type="button" class="knav-btn active" role="tab" aria-selected="true" data-view="print" id="kNavPrint">
           Print
         </button>
-        <button type="button" class="knav-btn" role="tab" aria-selected="false" data-view="dropzone">
+        <button type="button" class="knav-btn" role="tab" aria-selected="false" data-view="dropzone" id="kNavDz">
           Drop Zone <span id="dzBadge" class="knav-badge hidden">0</span>
         </button>
       </nav>
@@ -57,6 +60,7 @@
           <div class="kstamp" id="dropArea" role="button" tabindex="0" aria-label="Select files to print">
             <input type="file" id="fileInput" hidden multiple accept=".pdf,.png,.jpg,.jpeg,.jfif,.bmp,.webp,.gif,.tif,.tiff,.txt,.md,.csv,.docx" />
             <input type="file" id="camInput" hidden multiple accept="image/*" capture="environment" />
+            <input type="file" id="galInput" hidden multiple accept="image/*" />
 
             <div class="kstamp-inner">
               <div class="kdrop-ic" id="dropIcon" aria-hidden="true">
@@ -78,6 +82,7 @@
                   <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
                 </svg>
               </div>
+              <button type="button" id="galPickBtn" class="kmini-pill kgal-btn hidden">🖼 Choose from Gallery</button>
 
               <p class="kstamp-tip" id="dropSub">
                 💡 Long-press in WhatsApp → Tap Share → select LANPulse
@@ -88,8 +93,18 @@
 
         <!-- Subtle Mode Toggle (Files vs Camera Scan -> PDF) -->
         <div class="ktabs-mini" role="tablist" aria-label="Upload mode">
-          <button type="button" class="ktab active" data-mode="file">Upload Documents</button>
-          <button type="button" class="ktab" data-mode="camera">Camera Scan → PDF</button>
+          <button type="button" class="ktab active" data-mode="file" id="kModeFile">Upload Documents</button>
+          <button type="button" class="ktab" data-mode="camera" id="kModeCam">Camera Scan → PDF</button>
+        </div>
+
+        <!-- Contextual Scan & Clean Filter Bar (shown only when scanning photos!) -->
+        <div id="scanBar" class="kscan-bar hidden">
+          <span class="kscan-lbl" id="scanBarLbl">SCAN FILTER</span>
+          <div class="kscan-pills" id="scanFilterSeg">
+            <button type="button" class="active" data-flt="original" id="sfOrig">Original</button>
+            <button type="button" data-flt="magic_color" id="sfColor">Magic Color</button>
+            <button type="button" data-flt="crisp_bw" id="sfBw">Crisp B&amp;W</button>
+          </div>
         </div>
 
         <!-- Picked Files (Pending Submit) -->
@@ -99,18 +114,18 @@
         <!-- Live Uploaded Orders / Queue Cards -->
         <section class="kqueue-sec">
           <div class="ksec-row">
-            <span class="ksec-lbl">ACTIVE ORDERS</span>
+            <span class="ksec-lbl" id="activeOrdersLbl">ACTIVE ORDERS</span>
             <button id="notifBtn" class="kmini-pill">Enable Alerts</button>
           </div>
           <div id="myJobsList" class="kqueue">
-            <div class="kempty">Your uploaded print tickets will appear here with live status updates.</div>
+            <div class="kempty" id="myJobsEmpty">Your uploaded print tickets will appear here with live status updates.</div>
           </div>
         </section>
 
         <!-- Expandable Print Options (Keeps Primary View Ultra-Clean!) -->
         <details class="kopts">
           <summary>
-            <span>More print options (Name, Size, 2-Sided, Range)</span>
+            <span id="moreOptsLbl">More print options (Name, Size, 2-Sided, Range)</span>
             <span class="kopts-chev">▾</span>
           </summary>
           <div class="kopts-body">
@@ -173,11 +188,11 @@
                   <path d="M21 13v2a4 4 0 0 1-4 4H3" />
                 </svg>
               </div>
-              <h2 class="kstamp-title" style="font-size:1.36rem">Counter Drop Zone</h2>
+              <h2 class="kstamp-title" id="dzTitle" style="font-size:1.36rem">Counter Drop Zone</h2>
               <button type="button" id="exPickBtn" class="kcta-orange" style="border:none;cursor:pointer">
-                <span>Attach Files to Send</span>
+                <span id="dzPickText">Attach Files to Send</span>
               </button>
-              <p class="kstamp-tip">Send without printing or manually download files from the counter. Never auto-saved.</p>
+              <p class="kstamp-tip" id="dzTip">Send without printing or manually download files from the counter. Never auto-saved.</p>
             </div>
           </div>
         </section>
@@ -186,14 +201,14 @@
           <input id="exNote" class="kinput" maxlength="160" placeholder="Optional note for counter (e.g. crop passport photo)" />
           <div id="exPicked" class="kqueue"></div>
           <button type="button" id="exSendBtn" class="ksend-black" style="min-height:46px" disabled>
-            <span>SEND TO COUNTER</span><span aria-hidden="true">→</span>
+            <span id="exSendText">SEND TO COUNTER</span><span aria-hidden="true">→</span>
           </button>
           <div id="exMsg" class="kmsg"></div>
         </div>
 
         <section class="kqueue-sec">
           <div class="ksec-row">
-            <span class="ksec-lbl">FILES FROM COUNTER (TAP TO DOWNLOAD)</span>
+            <span class="ksec-lbl" id="dzFromLbl">FILES FROM COUNTER (TAP TO DOWNLOAD)</span>
             <button id="exRefreshBtn" class="kmini-pill" type="button">↻ Refresh</button>
           </div>
           <div id="exFromCafeList" class="kqueue">
@@ -203,7 +218,7 @@
 
         <section class="kqueue-sec">
           <div class="ksec-row">
-            <span class="ksec-lbl">SENT BY ME</span>
+            <span class="ksec-lbl" id="dzMineLbl">SENT BY ME</span>
           </div>
           <div id="exToCafeList" class="kqueue">
             <div class="kempty">Files you send to the counter appear here until auto-deleted.</div>
@@ -216,39 +231,39 @@
     <footer class="kdock" id="printDock">
       <div class="kdock-controls">
         <div class="kseg-pill" id="colorSeg" role="group" aria-label="Color mode">
-          <button type="button" class="active" data-val="bw">B&amp;W</button>
-          <button type="button" data-val="color">COLOR</button>
+          <button type="button" class="active" data-val="bw" id="kColBw">B&amp;W</button>
+          <button type="button" data-val="color" id="kColColor">COLOR</button>
         </div>
 
         <div class="kstep-pill" role="group" aria-label="Copies">
-          <span class="kstep-lbl">COPIES <strong id="cpVal">[ 01 ]</strong></span>
+          <span class="kstep-lbl"><span id="kCopiesLbl">COPIES</span> <strong id="cpVal">[ 01 ]</strong></span>
           <button type="button" id="cpMinus" aria-label="Decrease copies">−</button>
           <button type="button" id="cpPlus" aria-label="Increase copies">+</button>
         </div>
       </div>
 
       <button id="submitBtn" class="ksend-black" disabled>
-        <span>SEND TO COUNTER PRINTER</span>
+        <span id="submitBtnText">SEND TO COUNTER PRINTER</span>
         <span aria-hidden="true">→</span>
       </button>
 
-      <div class="kdock-foot">ZERO STORAGE · SHREDDED INSTANTLY AFTER PRINT · NO DISK TRACE</div>
+      <div class="kdock-foot" id="kDockFoot">ZERO STORAGE · SHREDDED INSTANTLY AFTER PRINT · NO DISK TRACE</div>
     </footer>
   </div>
 
   <!-- Customer Reference Name Modal -->
   <div id="kNameModal" class="kmodal hidden" role="dialog" aria-modal="true" aria-labelledby="kNameTitle">
     <div class="kmodal-card">
-      <div class="kbadge-mint">QUICK CHECK-IN</div>
+      <div class="kbadge-mint" id="kNameBadge">QUICK CHECK-IN</div>
       <h2 id="kNameTitle">What's your name?</h2>
-      <p class="kstamp-tip" style="text-align:left;font-size:0.8rem;line-height:1.45;margin:4px 0 12px">
+      <p class="kstamp-tip" id="kNameDesc" style="text-align:left;font-size:0.8rem;line-height:1.45;margin:4px 0 12px">
         We ask for your name only as a <strong>reference at the counter</strong> — so staff can call out your print ticket and send the right files back to your phone instead of showing &ldquo;Walk-in Guest&rdquo;. It is never shared publicly and clears automatically.
       </p>
-      <label for="kNameInput" class="kmodal-label">Your Name (e.g. Rahul, Priya)</label>
+      <label for="kNameInput" class="kmodal-label" id="kNameLabel">Your Name (e.g. Rahul, Priya)</label>
       <input id="kNameInput" class="kinput" maxlength="40" autocomplete="given-name" placeholder="Enter your first name" />
       <div id="kNameErr" class="kmsg err hidden" style="margin-top:8px"></div>
       <button type="button" id="kNameSaveBtn" class="ksend-black" style="margin-top:12px;min-height:46px">
-        <span>CONTINUE TO PRINT</span><span aria-hidden="true">→</span>
+        <span id="kNameSaveText">CONTINUE TO PRINT</span><span aria-hidden="true">→</span>
       </button>
     </div>
   </div>

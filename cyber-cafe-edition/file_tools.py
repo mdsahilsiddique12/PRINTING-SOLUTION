@@ -384,3 +384,254 @@ def decrypt_encrypted_backup(raw_bytes: bytes, password: str) -> dict[str, Any]:
         return data
     except InvalidToken:
         raise ValueError("Incorrect backup password.")
+
+
+# ============================================================
+# 5. Phase 3: Scan & Clean Filters (Magic Color / Crisp B&W / Original)
+#    + Acrobat-Lite (Rotate, Delete Page, Sign & Stamp, Local Text Extract)
+# ============================================================
+
+def apply_scan_filter(img: Image.Image, mode: str = "original") -> Image.Image:
+    """
+    CamScanner / Acrobat-style document cleanup using ONLY Pillow + numpy (zero OpenCV bloat):
+    - 'original': EXIF-fixed clean RGB
+    - 'magic_color': whitens uneven paper shadows & boosts faded ink saturation/contrast
+    - 'crisp_bw': local adaptive background normalization -> pure white page, sharp black text
+    """
+    rgb = ImageOps.exif_transpose(img).convert("RGB")
+    mode = (mode or "original").lower().strip()
+    if mode == "original":
+        return rgb
+
+    arr = np.asarray(rgb, dtype=np.float32)
+
+    if mode == "magic_color":
+        # Estimate smooth paper background via large downscale/upscale
+        small_w = max(8, rgb.width // 32)
+        small_h = max(8, rgb.height // 32)
+        bg_est = np.asarray(
+            rgb.resize((small_w, small_h), Image.Resampling.BILINEAR).resize((rgb.width, rgb.height), Image.Resampling.BILINEAR),
+            dtype=np.float32,
+        )
+        # Flatten shadows by dividing against local paper luminance (with gentle clamp)
+        bg_safe = np.maximum(bg_est, 95.0)
+        norm = np.clip((arr / bg_safe) * 248.0, 0, 255)
+        # Stretch contrast slightly and boost ink vibrancy
+        norm = np.clip((norm - 18.0) * 1.12, 0, 255)
+        mean = norm.mean(axis=2, keepdims=True)
+        norm = np.clip(mean + (norm - mean) * 1.32, 0, 255)
+        return Image.fromarray(norm.astype(np.uint8), mode="RGB")
+
+    if mode == "crisp_bw":
+        gray = rgb.convert("L")
+        g_arr = np.asarray(gray, dtype=np.float32)
+        small_w = max(8, rgb.width // 28)
+        small_h = max(8, rgb.height // 28)
+        bg_est = np.asarray(
+            gray.resize((small_w, small_h), Image.Resampling.BILINEAR).resize((rgb.width, rgb.height), Image.Resampling.BILINEAR),
+            dtype=np.float32,
+        )
+        # Adaptive shadow-normalized grayscale
+        norm = np.clip((g_arr / np.maximum(bg_est, 65.0)) * 255.0, 0, 255)
+        # Soft S-curve threshold: pure white paper, crisp dark ink (keeps smooth edges for print!)
+        crisp = np.where(norm > 205, 255.0, np.where(norm < 125, norm * 0.25, (norm - 125.0) * 3.18))
+        crisp_u8 = np.clip(crisp, 0, 255).astype(np.uint8)
+        return Image.fromarray(crisp_u8, mode="L").convert("RGB")
+
+    return rgb
+
+
+def images_to_clean_pdf(
+    image_bytes_list: list[bytes],
+    scan_filter: str = "original",
+    rotations: list[int] | None = None,
+) -> bytes:
+    """Build a crisp printable PDF from 1+ phone/gallery photos with per-page rotation & scan filter."""
+    if not image_bytes_list:
+        raise ValueError("No images provided.")
+    pages: list[Image.Image] = []
+    for idx, raw in enumerate(image_bytes_list):
+        with Image.open(io.BytesIO(raw)) as im:
+            fixed = ImageOps.exif_transpose(im).convert("RGB")
+            deg = 0
+            if rotations and idx < len(rotations):
+                deg = int(rotations[idx]) % 360
+            if deg in (90, 180, 270):
+                # Rotate clockwise (PIL rotate is counter-clockwise!)
+                fixed = fixed.rotate(-deg, expand=True)
+            if fixed.width > 2000:
+                scale = 2000.0 / fixed.width
+                fixed = fixed.resize((2000, max(1, int(fixed.height * scale))), Image.Resampling.LANCZOS)
+            cleaned = apply_scan_filter(fixed, scan_filter)
+            pages.append(cleaned)
+    buf = io.BytesIO()
+    pages[0].save(buf, format="PDF", save_all=True, append_images=pages[1:], resolution=200.0)
+    return buf.getvalue()
+
+
+def rotate_pdf_page(pdf_path: Path, page_index: int, degrees_cw: int = 90, pdf_password: str | None = None) -> bytes:
+    """Rotate a single PDF page clockwise by 90/180/270 degrees."""
+    if fitz is None:
+        raise RuntimeError("PyMuPDF is required.")
+    with fitz.open(str(pdf_path)) as doc:
+        if doc.needs_pass:
+            if not pdf_password or not doc.authenticate(pdf_password):
+                raise PermissionError("PDF is password-protected.")
+        if not (0 <= page_index < len(doc)):
+            raise ValueError("Page index out of range.")
+        page = doc[page_index]
+        page.set_rotation((page.rotation + degrees_cw) % 360)
+        return doc.tobytes(garbage=3, deflate=True)
+
+
+def delete_pdf_page(pdf_path: Path, page_index: int, pdf_password: str | None = None) -> tuple[bytes, int]:
+    """Delete a single page (blank/accidental scan) from a PDF. Refuses deleting the last remaining page."""
+    if fitz is None:
+        raise RuntimeError("PyMuPDF is required.")
+    with fitz.open(str(pdf_path)) as doc:
+        if doc.needs_pass:
+            if not pdf_password or not doc.authenticate(pdf_password):
+                raise PermissionError("PDF is password-protected.")
+        if len(doc) <= 1:
+            raise ValueError("Cannot delete the only remaining page of a PDF.")
+        if not (0 <= page_index < len(doc)):
+            raise ValueError("Page index out of range.")
+        doc.delete_page(page_index)
+        return doc.tobytes(garbage=3, deflate=True), len(doc)
+
+
+def filter_pdf_pages(pdf_path: Path, scan_filter: str, pdf_password: str | None = None, dpi: int = 160) -> bytes:
+    """Apply 'magic_color' or 'crisp_bw' cleanup across all pages of a scanned PDF."""
+    if fitz is None:
+        raise RuntimeError("PyMuPDF is required.")
+    if scan_filter not in ("magic_color", "crisp_bw"):
+        return pdf_path.read_bytes()
+    with fitz.open(str(pdf_path)) as src:
+        if src.needs_pass:
+            if not pdf_password or not src.authenticate(pdf_password):
+                raise PermissionError("PDF is password-protected.")
+        out = fitz.open()
+        try:
+            mat = fitz.Matrix(dpi / 72.0, dpi / 72.0)
+            for p in src:
+                pix = p.get_pixmap(matrix=mat, colorspace=fitz.csRGB, alpha=False)
+                im = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                cleaned = apply_scan_filter(im, scan_filter)
+                jb = io.BytesIO()
+                cleaned.save(jb, format="JPEG", quality=82, optimize=True)
+                np_page = out.new_page(width=p.rect.width, height=p.rect.height)
+                np_page.insert_image(np_page.rect, stream=jb.getvalue())
+            return out.tobytes(garbage=3, deflate=True)
+        finally:
+            out.close()
+
+
+def stamp_signature_on_pdf(
+    pdf_path: Path,
+    page_index: int,
+    sig_png_bytes: bytes,
+    position: str = "bottom_right",  # bottom_right | bottom_left | bottom_center | center
+    width_ratio: float = 0.28,
+    pdf_password: str | None = None,
+) -> bytes:
+    """Stamp a drawn signature or transparent PNG company stamp onto a PDF page locally."""
+    if fitz is None:
+        raise RuntimeError("PyMuPDF is required.")
+    with Image.open(io.BytesIO(sig_png_bytes)) as sim:
+        sig_rgba = sim.convert("RGBA")
+        # Crop empty transparent padding tightly around ink/stamp
+        bbox = sig_rgba.getbbox()
+        if bbox:
+            sig_rgba = sig_rgba.crop(bbox)
+        aspect = sig_rgba.height / max(1, sig_rgba.width)
+        sbuf = io.BytesIO()
+        sig_rgba.save(sbuf, format="PNG")
+        clean_png = sbuf.getvalue()
+
+    with fitz.open(str(pdf_path)) as doc:
+        if doc.needs_pass:
+            if not pdf_password or not doc.authenticate(pdf_password):
+                raise PermissionError("PDF is password-protected.")
+        if not (0 <= page_index < len(doc)):
+            raise ValueError("Page index out of range.")
+        page = doc[page_index]
+        pw, ph = page.rect.width, page.rect.height
+        sw = max(48.0, min(pw * 0.65, pw * max(0.1, min(0.6, float(width_ratio)))))
+        sh = sw * aspect
+        margin = 36.0
+        if position == "bottom_left":
+            x0, y0 = margin, ph - sh - margin
+        elif position == "bottom_center":
+            x0, y0 = (pw - sw) / 2.0, ph - sh - margin
+        elif position == "center":
+            x0, y0 = (pw - sw) / 2.0, (ph - sh) / 2.0
+        else:  # bottom_right
+            x0, y0 = pw - sw - margin, ph - sh - margin
+        rect = fitz.Rect(x0, y0, x0 + sw, y0 + sh)
+        page.insert_image(rect, stream=clean_png, overlay=True, keep_proportion=True)
+        return doc.tobytes(garbage=3, deflate=True)
+
+
+def extract_text_local(file_path: Path, pdf_password: str | None = None) -> dict[str, Any]:
+    """
+    Offline zero-cloud text extraction:
+    1. For digital PDFs: instant native text via PyMuPDF.
+    2. For scanned PDFs / images: uses optional pytesseract + Tesseract binary if installed on Windows PC.
+    """
+    ext = file_path.suffix.lower()
+    text_parts: list[str] = []
+    engine = "pymupdf"
+
+    if ext == ".pdf" and fitz is not None:
+        with fitz.open(str(file_path)) as doc:
+            if doc.needs_pass:
+                if not pdf_password or not doc.authenticate(pdf_password):
+                    raise PermissionError("PDF is password-protected.")
+            for i, p in enumerate(doc):
+                t = (p.get_text("text") or "").strip()
+                if t:
+                    text_parts.append(f"--- Page {i + 1} ---\n{t}")
+        joined = "\n\n".join(text_parts).strip()
+        if joined:
+            return {"ok": True, "engine": engine, "text": joined, "ocr_available": _has_tesseract()}
+
+    # Try optional local Tesseract OCR for images or image-only scanned PDFs
+    if _has_tesseract():
+        import pytesseract  # type: ignore
+
+        engine = "tesseract_ocr"
+        if ext in IMAGE_EXTS:
+            with Image.open(file_path) as im:
+                txt = pytesseract.image_to_string(apply_scan_filter(im, "crisp_bw")).strip()
+                return {"ok": True, "engine": engine, "text": txt, "ocr_available": True}
+        if ext == ".pdf" and fitz is not None:
+            with fitz.open(str(file_path)) as doc:
+                if doc.needs_pass and pdf_password:
+                    doc.authenticate(pdf_password)
+                mat = fitz.Matrix(200.0 / 72.0, 200.0 / 72.0)
+                for i, p in enumerate(doc):
+                    pix = p.get_pixmap(matrix=mat, colorspace=fitz.csRGB, alpha=False)
+                    im = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                    t = pytesseract.image_to_string(apply_scan_filter(im, "crisp_bw")).strip()
+                    if t:
+                        text_parts.append(f"--- Page {i + 1} ---\n{t}")
+            return {"ok": True, "engine": engine, "text": "\n\n".join(text_parts).strip(), "ocr_available": True}
+
+    return {
+        "ok": False,
+        "engine": "none",
+        "ocr_available": False,
+        "text": "",
+        "message": "No embedded text found (scanned document). Install optional Tesseract OCR + pytesseract for offline scanned-image OCR.",
+    }
+
+
+def _has_tesseract() -> bool:
+    import shutil
+
+    try:
+        import pytesseract  # type: ignore  # noqa: F401
+    except ImportError:
+        return False
+    return bool(shutil.which("tesseract") or Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe").exists())
+

@@ -429,6 +429,103 @@ def _retention_worker(stop: threading.Event) -> None:
             pass
 
 
+def _watched_folder_worker(stop: threading.Event) -> None:
+    """Watches a designated CorelDRAW / Photoshop export folder and auto-queues (or auto-prints) finished files."""
+    seen_sizes: dict[str, int] = {}
+    while not stop.wait(3.0):
+        try:
+            s = db.get_settings()
+            if not s.get("watch_enabled", False):
+                seen_sizes.clear()
+                continue
+            raw_dir = str(s.get("watch_folder") or "").strip()
+            if not raw_dir:
+                continue
+            wdir = Path(raw_dir).expanduser()
+            if not wdir.is_dir():
+                continue
+            processed_dir = wdir / "processed"
+            for entry in list(wdir.iterdir()):
+                if not entry.is_file() or entry.name.startswith(".") or entry.name.startswith("~$"):
+                    continue
+                key = str(entry.resolve())
+                try:
+                    sz = entry.stat().st_size
+                except OSError:
+                    continue
+                if sz <= 0:
+                    continue
+                # Wait one extra poll cycle until file size stops changing (finished exporting!)
+                if seen_sizes.get(key) != sz:
+                    seen_sizes[key] = sz
+                    continue
+                seen_sizes.pop(key, None)
+                head = entry.read_bytes()[:4096]
+                ok, clean = validate_upload(entry.name, head)
+                if not ok:
+                    continue
+                ext = Path(clean).suffix.lower()
+                dst = _uploads_dir() / f"watch_{uuid.uuid4().hex[:10]}{ext}"
+                dst.write_bytes(entry.read_bytes())
+                processed_dir.mkdir(parents=True, exist_ok=True)
+                try:
+                    target_done = processed_dir / f"{int(time.time())}_{clean}"
+                    entry.replace(target_done)
+                except Exception:
+                    try:
+                        entry.unlink(missing_ok=True)
+                    except Exception:
+                        pass
+                pdf_locked = False
+                try:
+                    total_pages = print_engine.get_document_pages(dst)
+                except PermissionError:
+                    total_pages = 0
+                    pdf_locked = True
+                cm = "color" if s.get("watch_color_mode") == "color" else "bw"
+                prn = _resolve_order_printer(cm, "A4", s)
+                price = 0.0 if pdf_locked else calculate_price(s, total_pages, 1, cm, "A4", False, 1)
+                job = db.create_job({
+                    "id": uuid.uuid4().hex[:12],
+                    "ticket_no": db.next_ticket_no(),
+                    "customer_name": "Watched Folder",
+                    "customer_token": "watched_folder",
+                    "filename": clean,
+                    "stored_path": str(dst),
+                    "ext": ext,
+                    "file_size": sz,
+                    "total_pages": total_pages,
+                    "billable_pages": total_pages,
+                    "page_range": "all",
+                    "copies": 1,
+                    "color_mode": cm,
+                    "paper_size": "A4",
+                    "duplex": False,
+                    "nup": 1,
+                    "orientation": "auto",
+                    "note": "Auto-queued from Watched Folder",
+                    "printer_name": prn,
+                    "price": price,
+                    "currency": s["currency"],
+                    "status": "awaiting_approval",
+                    "status_message": "Auto-queued from Watched Folder (CorelDRAW/Photoshop).",
+                    "source": "watched_folder",
+                })
+                if pdf_locked:
+                    with _pdf_mem_lock:
+                        LOCKED_JOB_IDS.add(job["id"])
+                _notify_job(job, event="new_job")
+                db.log_audit("system", "watched_folder_queued", f"Queued {clean} -> Ticket #{job['ticket_no']}")
+                if s.get("watch_auto_print", False) and not pdf_locked and prn:
+                    threading.Thread(
+                        target=_execute_print_job_bg,
+                        args=(job["id"], prn, "system", "watched_folder"),
+                        daemon=True,
+                    ).start()
+        except Exception:
+            pass
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     global _main_loop
@@ -437,6 +534,8 @@ async def lifespan(_app: FastAPI):
     stop = threading.Event()
     t = threading.Thread(target=_retention_worker, args=(stop,), daemon=True)
     t.start()
+    wt = threading.Thread(target=_watched_folder_worker, args=(stop,), daemon=True)
+    wt.start()
     yield
     stop.set()
     discovery.stop()
@@ -579,6 +678,59 @@ class SplitPrintBody(BaseModel):
 
 class BackupExportBody(BaseModel):
     password: str
+
+
+class WatchedFolderBody(BaseModel):
+    watch_folder: str = ""
+    watch_enabled: bool = False
+    watch_auto_print: bool = False
+    watch_color_mode: str = "bw"
+
+
+class PrepRotateBody(BaseModel):
+    source_type: str  # job | exchange
+    item_id: str
+    page_index: int = 0
+    degrees: int = 90
+    pdf_password: str = ""
+
+
+class PrepDeletePageBody(BaseModel):
+    source_type: str
+    item_id: str
+    page_index: int = 0
+    pdf_password: str = ""
+
+
+class PrepFilterBody(BaseModel):
+    source_type: str
+    item_id: str
+    scan_filter: str = "magic_color"  # original | magic_color | crisp_bw
+    pdf_password: str = ""
+
+
+class PrepStampBody(BaseModel):
+    source_type: str
+    item_id: str
+    page_index: int = 0
+    sig_data_url: str
+    position: str = "bottom_right"
+    width_ratio: float = 0.28
+    pdf_password: str = ""
+
+
+class PrepOcrBody(BaseModel):
+    source_type: str
+    item_id: str
+    pdf_password: str = ""
+
+
+class PrepCompressBody(BaseModel):
+    source_type: str
+    item_id: str
+    preset: str = "balanced"
+    target_kb: int | None = None
+    pdf_password: str = ""
 
 
 class ApproveBody(BaseModel):
@@ -951,6 +1103,8 @@ async def kiosk_upload(
     orientation: str = Form("auto"),
     note: str = Form(""),
     merge_as_pdf: bool = Form(False),
+    scan_filter: str = Form("original"),
+    rotations: str = Form("[]"),
 ):
     s = db.get_settings()
     if not s.get("kiosk_enabled", True):
@@ -980,7 +1134,18 @@ async def kiosk_upload(
                 raise HTTPException(status_code=400, detail=res)
             img_blobs.append(data)
         try:
-            pdf_bytes = print_engine.images_to_pdf_bytes(img_blobs)
+            import json as _json
+            rot_list = _json.loads(rotations) if rotations else []
+            if not isinstance(rot_list, list):
+                rot_list = []
+        except Exception:
+            rot_list = []
+        try:
+            pdf_bytes = file_tools.images_to_clean_pdf(
+                img_blobs,
+                scan_filter=scan_filter if scan_filter in {"original", "magic_color", "crisp_bw"} else "original",
+                rotations=rot_list,
+            )
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Could not build PDF from images: {e}")
         target = _uploads_dir() / f"scan_{uuid.uuid4().hex[:10]}.pdf"
@@ -1730,6 +1895,230 @@ async def counter_exchange_print_all(body: ExchangePrintAllBody, sess: dict = De
 
 
 # ============================================================
+# Phase 3 Unified Edit / Prep File APIs (Jobs & Exchange!)
+# Rotate, Delete Page, Magic Color / Crisp B&W Filter, Sign & Stamp,
+# Target-KB Compress, and Local Offline Text Extract / OCR
+# ============================================================
+
+def _resolve_prep_item(source_type: str, item_id: str) -> tuple[dict[str, Any], Path, str]:
+    st = (source_type or "").lower().strip()
+    if st == "job":
+        obj = db.get_job(item_id)
+        if not obj or obj["wiped"]:
+            raise HTTPException(status_code=404, detail="Order not found or already wiped.")
+        p = Path(obj["stored_path"])
+        if not p.is_file():
+            raise HTTPException(status_code=404, detail="Order file missing on disk.")
+        return obj, p, "job"
+    if st == "exchange":
+        obj = db.get_exchange_file(item_id)
+        if not obj or obj["wiped"]:
+            raise HTTPException(status_code=404, detail="Exchange file not found or already wiped.")
+        p = Path(obj["stored_path"])
+        if not p.is_file():
+            raise HTTPException(status_code=404, detail="Exchange file missing on disk.")
+        return obj, p, "exchange"
+    raise HTTPException(status_code=400, detail="source_type must be 'job' or 'exchange'.")
+
+
+def _sync_after_prep_edit(st: str, obj: dict[str, Any], p: Path, new_pages: int | None = None) -> None:
+    sz = p.stat().st_size if p.is_file() else 0
+    if st == "job":
+        updates: dict[str, Any] = {}
+        if new_pages is not None and new_pages > 0:
+            s = db.get_settings()
+            updates["billable_pages"] = new_pages
+            updates["price"] = calculate_price(s, new_pages, obj["copies"], obj["color_mode"], obj["paper_size"], obj["duplex"], obj["nup"])
+        u = db.update_job(obj["id"], **updates) if updates else db.get_job(obj["id"])
+        if u:
+            _notify_job(u)
+    else:
+        with db._lock, db._conn() as conn:
+            conn.execute("UPDATE exchange_files SET file_size = ? WHERE id = ?", (sz, obj["id"]))
+            conn.commit()
+        ref = db.get_exchange_file(obj["id"])
+        if ref:
+            _notify_exchange(ref, event="exchange_update")
+
+
+@app.get("/api/counter/exchange/{file_id}/preview")
+async def counter_exchange_preview(file_id: str, page: int = 0, _sess: dict = Depends(require_counter)):
+    item = db.get_exchange_file(file_id)
+    if not item or item["wiped"]:
+        raise HTTPException(status_code=404, detail="Exchange file not found.")
+    p = Path(item["stored_path"])
+    if not p.is_file():
+        return Response(content=print_engine._fallback_preview(p, "File missing"), media_type="image/png")
+    png = print_engine.render_preview_png(p, page_index=page, max_width=640)
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/counter/prep/info")
+async def counter_prep_info(body: PrepOcrBody, _sess: dict = Depends(require_counter)):
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    with _pdf_mem_lock:
+        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    try:
+        pages = print_engine.get_document_pages(p, pdf_password=pw)
+    except PermissionError:
+        pages = 0
+    return {
+        "ok": True,
+        "source_type": st,
+        "item_id": obj["id"],
+        "filename": obj["filename"],
+        "ext": obj["ext"].lower(),
+        "size_bytes": p.stat().st_size,
+        "pages": pages,
+        "ocr_available": file_tools._has_tesseract(),
+    }
+
+
+@app.post("/api/counter/prep/rotate")
+async def counter_prep_rotate(body: PrepRotateBody, sess: dict = Depends(require_counter)):
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    ext = obj["ext"].lower()
+    deg = int(body.degrees) % 360 or 90
+    with _pdf_mem_lock:
+        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    try:
+        if ext == ".pdf":
+            new_bytes = file_tools.rotate_pdf_page(p, body.page_index, deg, pdf_password=pw)
+            p.write_bytes(new_bytes)
+        elif ext in file_tools.IMAGE_EXTS:
+            from PIL import Image as _Im, ImageOps as _Io
+            with _Im.open(p) as im:
+                fixed = _Io.exif_transpose(im).convert("RGB").rotate(-deg, expand=True)
+                fmt = "PNG" if ext == ".png" else "JPEG"
+                fixed.save(p, format=fmt, quality=92)
+        else:
+            raise HTTPException(status_code=400, detail="Only PDFs and images can be rotated.")
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="PDF is password-protected.")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    _sync_after_prep_edit(st, obj, p)
+    db.log_audit(_actor_label(sess), "prep_rotate", f"Rotated {obj['filename']} p.{body.page_index + 1} by {deg}°")
+    return {"ok": True}
+
+
+@app.post("/api/counter/prep/delete-page")
+async def counter_prep_delete_page(body: PrepDeletePageBody, sess: dict = Depends(require_counter)):
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    if obj["ext"].lower() != ".pdf":
+        raise HTTPException(status_code=400, detail="Page deletion applies to PDFs only.")
+    with _pdf_mem_lock:
+        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    try:
+        new_bytes, remaining = file_tools.delete_pdf_page(p, body.page_index, pdf_password=pw)
+        p.write_bytes(new_bytes)
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="PDF is password-protected.")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if st == "job":
+        with db._lock, db._conn() as conn:
+            conn.execute("UPDATE jobs SET total_pages = ? WHERE id = ?", (remaining, obj["id"]))
+            conn.commit()
+    _sync_after_prep_edit(st, obj, p, new_pages=remaining)
+    db.log_audit(_actor_label(sess), "prep_delete_page", f"Deleted p.{body.page_index + 1} from {obj['filename']} ({remaining} left)")
+    return {"ok": True, "pages": remaining}
+
+
+@app.post("/api/counter/prep/filter")
+async def counter_prep_filter(body: PrepFilterBody, sess: dict = Depends(require_counter)):
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    ext = obj["ext"].lower()
+    flt = body.scan_filter if body.scan_filter in {"original", "magic_color", "crisp_bw"} else "original"
+    with _pdf_mem_lock:
+        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    try:
+        if ext == ".pdf":
+            new_bytes = file_tools.filter_pdf_pages(p, flt, pdf_password=pw)
+            p.write_bytes(new_bytes)
+        elif ext in file_tools.IMAGE_EXTS:
+            from PIL import Image as _Im
+            with _Im.open(p) as im:
+                cleaned = file_tools.apply_scan_filter(im, flt)
+                cleaned.save(p, format="PNG" if ext == ".png" else "JPEG", quality=90)
+        else:
+            raise HTTPException(status_code=400, detail="Filters support PDFs and images only.")
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="PDF is password-protected.")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    _sync_after_prep_edit(st, obj, p)
+    db.log_audit(_actor_label(sess), "prep_filter", f"Applied {flt} filter to {obj['filename']}")
+    return {"ok": True, "filter": flt}
+
+
+@app.post("/api/counter/prep/stamp")
+async def counter_prep_stamp(body: PrepStampBody, sess: dict = Depends(require_counter)):
+    import base64 as _b64
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    if obj["ext"].lower() != ".pdf":
+        raise HTTPException(status_code=400, detail="Quick Sign & Stamp applies to PDFs.")
+    raw_url = body.sig_data_url or ""
+    if "," in raw_url:
+        raw_url = raw_url.split(",", 1)[1]
+    try:
+        sig_bytes = _b64.b64decode(raw_url)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid signature image data.")
+    with _pdf_mem_lock:
+        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    try:
+        new_bytes = file_tools.stamp_signature_on_pdf(
+            p, body.page_index, sig_bytes, position=body.position, width_ratio=body.width_ratio, pdf_password=pw
+        )
+        p.write_bytes(new_bytes)
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="PDF is password-protected.")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    _sync_after_prep_edit(st, obj, p)
+    db.log_audit(_actor_label(sess), "prep_stamp", f"Stamped signature on {obj['filename']} p.{body.page_index + 1}")
+    return {"ok": True}
+
+
+@app.post("/api/counter/prep/compress")
+async def counter_prep_compress(body: PrepCompressBody, sess: dict = Depends(require_counter)):
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    ext = obj["ext"].lower()
+    raw = p.read_bytes()
+    with _pdf_mem_lock:
+        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    try:
+        if ext in file_tools.IMAGE_EXTS:
+            out_bytes, meta = file_tools.compress_image_bytes(raw, preset=body.preset, target_kb=body.target_kb)
+        elif ext == ".pdf":
+            out_bytes, meta = file_tools.compress_pdf_bytes(raw, preset=body.preset, target_kb=body.target_kb, pdf_password=pw)
+        else:
+            raise HTTPException(status_code=400, detail="Compression supports images and PDFs.")
+        p.write_bytes(out_bytes)
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="PDF is password-protected.")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    _sync_after_prep_edit(st, obj, p)
+    kb = round(len(out_bytes) / 1024, 1)
+    db.log_audit(_actor_label(sess), "prep_compress", f"Compressed {obj['filename']} -> {kb} KB")
+    return {"ok": True, "size_kb": kb, "meta": meta}
+
+
+@app.post("/api/counter/prep/ocr")
+async def counter_prep_ocr(body: PrepOcrBody, _sess: dict = Depends(require_counter)):
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    with _pdf_mem_lock:
+        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    try:
+        res = file_tools.extract_text_local(p, pdf_password=pw)
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="PDF is password-protected.")
+    return res
+
+
+# ============================================================
 # Staff & Owner Counter API
 # ============================================================
 
@@ -2255,6 +2644,11 @@ async def counter_storage_open(body: StorageOpenBody, _sess: dict = Depends(requ
         "temp": TEMP_DIR,
         "data": DATA_DIR,
     }
+    if body.folder == "watch":
+        wf = str(db.get_settings().get("watch_folder") or "").strip()
+        if not wf:
+            raise HTTPException(status_code=400, detail="Set a Watched Folder path first.")
+        mapping["watch"] = Path(wf).expanduser()
     target = mapping.get(body.folder)
     if target is None:
         raise HTTPException(status_code=400, detail="Unknown folder.")
@@ -2265,6 +2659,42 @@ async def counter_storage_open(body: StorageOpenBody, _sess: dict = Depends(requ
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Could not open Explorer: {e}")
     return {"ok": True, "path": str(target)}
+
+
+# ---------- Watched Folder Auto-Print (CorelDRAW / Photoshop / External Exports) ----------
+@app.get("/api/counter/watched-folder")
+async def counter_watch_get(_sess: dict = Depends(require_counter)):
+    s = db.get_settings()
+    return {
+        "watch_folder": str(s.get("watch_folder") or ""),
+        "watch_enabled": bool(s.get("watch_enabled", False)),
+        "watch_auto_print": bool(s.get("watch_auto_print", False)),
+        "watch_color_mode": str(s.get("watch_color_mode") or "bw"),
+    }
+
+
+@app.put("/api/counter/watched-folder")
+async def counter_watch_update(body: WatchedFolderBody, request: Request, sess: dict = Depends(require_counter)):
+    folder = body.watch_folder.strip()
+    if folder:
+        p = Path(folder).expanduser()
+        if not p.is_absolute():
+            raise HTTPException(status_code=400, detail="Enter a full folder path (e.g. D:\\CorelExports).")
+        try:
+            p.mkdir(parents=True, exist_ok=True)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Cannot access/create folder: {e}")
+        folder = str(p)
+    elif body.watch_enabled:
+        raise HTTPException(status_code=400, detail="Enter a folder path before enabling Watched Folder.")
+    db.update_settings({
+        "watch_folder": folder,
+        "watch_enabled": bool(body.watch_enabled),
+        "watch_auto_print": bool(body.watch_auto_print),
+        "watch_color_mode": "color" if body.watch_color_mode == "color" else "bw",
+    })
+    db.log_audit(_actor_label(sess), "watched_folder_updated", f"enabled={body.watch_enabled} auto_print={body.watch_auto_print} dir={folder}", request.client.host if request.client else "")
+    return await counter_watch_get(sess)
 
 
 @app.get("/api/counter/staff-qr")

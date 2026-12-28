@@ -9,7 +9,9 @@
     staffName: "",
     allowRemote: false,
     isHostPc: false,
+    lang: (localStorage.getItem("lp_lang") === "hi") ? "hi" : "en",
     loginMode: location.pathname.startsWith("/staff") || location.pathname.startsWith("/s") ? "staff" : "owner",
+    activeTab: "orders",
     filter: "",
     jobs: [],
     printers: [],
@@ -17,7 +19,99 @@
     selected: new Set(),
     pvJob: null,
     pvPage: 0,
+    prep: { sourceType: "job", itemId: "", filename: "", ext: "", pages: 1, page: 0, pdfPassword: "", stampDataUrl: "" },
   };
+
+  const DASH_I18N = {
+    en: {
+      nav: {
+        orders: "🧾 Orders & Queue",
+        printers: "🖨 Printers & Routing",
+        revenue: "📊 Revenue & Reports",
+        files: "📁 File Dropzone",
+        clip: "📋 Clipboard & Beam",
+        remote: "🖥 Remote PC Control",
+        poster: "📱 Customer & Staff QR",
+        health: "📈 PC Health & Tasks",
+        settings: "⚙ Shop, Pricing & Staff",
+        audit: "🛡 Audit Log",
+      },
+      titles: {
+        orders: "Customer Orders & Approval Queue",
+        printers: "Printers & Smart Routing",
+        poster: "Customer & Staff Quick-Connect QR",
+        revenue: "Revenue & Daily Reports",
+        remote: "Owner Remote PC Control",
+        health: "PC Health, Telemetry & Task Manager",
+        files: "Owner File Dropzone",
+        clip: "Two-Way & Cross-PC Clipboard",
+        settings: "Shop Profile, Pricing & Roles",
+        audit: "Security & Operations Audit Log",
+      },
+      filters: {
+        "": "All",
+        awaiting_approval: "Awaiting Approval",
+        printing: "Printing",
+        completed: "Completed",
+        unpaid: "Unpaid",
+        rejected: "Rejected",
+      },
+      refresh: "↻ Refresh",
+      logout: "Sign Out",
+    },
+    hi: {
+      nav: {
+        orders: "🧾 ऑर्डर और कतार",
+        printers: "🖨 प्रिंटर व रूटिंग",
+        revenue: "📊 कमाई व रिपोर्ट",
+        files: "📁 फ़ाइल ड्रॉपज़ोन",
+        clip: "📋 क्लिपबोर्ड व बीम",
+        remote: "🖥 रिमोट PC कंट्रोल",
+        poster: "📱 ग्राहक व स्टाफ़ QR",
+        health: "📈 PC हेल्थ व टास्क",
+        settings: "⚙ शॉप, रेट व स्टाफ़",
+        audit: "🛡 ऑडिट लॉग",
+      },
+      titles: {
+        orders: "ग्राहक ऑर्डर और अप्रूवल कतार",
+        printers: "प्रिंटर और स्मार्ट रूटिंग",
+        poster: "ग्राहक और स्टाफ़ QR कनेक्ट",
+        revenue: "कमाई और दैनिक रिपोर्ट",
+        remote: "ओनर रिमोट PC कंट्रोल",
+        health: "PC हेल्थ और टास्क मैनेजर",
+        files: "ओनर फ़ाइल ड्रॉपज़ोन",
+        clip: "टू-वे और क्रॉस-PC क्लिपबोर्ड",
+        settings: "शॉप प्रोफ़ाइल, रेट और स्टाफ़",
+        audit: "सिक्योरिटी ऑडिट लॉग",
+      },
+      filters: {
+        "": "सभी",
+        awaiting_approval: "प्रतीक्षारत",
+        printing: "प्रिंट हो रहा",
+        completed: "पूर्ण",
+        unpaid: "बकाया",
+        rejected: "अस्वीकृत",
+      },
+      refresh: "↻ रीफ़्रेश",
+      logout: "साइन आउट",
+    },
+  };
+
+  function applyDashLang() {
+    const dict = DASH_I18N[state.lang] || DASH_I18N.en;
+    document.documentElement.lang = state.lang;
+    if ($("#langBtn")) $("#langBtn").textContent = state.lang === "hi" ? "हिं | EN" : "EN | हिं";
+    $$(".nbtn[data-tab]").forEach((b) => {
+      if (dict.nav[b.dataset.tab]) b.textContent = dict.nav[b.dataset.tab];
+    });
+    $$(".chip[data-filter]").forEach((c) => {
+      const k = c.dataset.filter;
+      if (k in dict.filters) c.textContent = dict.filters[k];
+    });
+    if ($("#refreshBtn")) $("#refreshBtn").textContent = dict.refresh;
+    if ($("#logoutBtn")) $("#logoutBtn").textContent = dict.logout;
+    if ($("#pageTitle")) $("#pageTitle").textContent = dict.titles[state.activeTab] || "LANPulse Cafe";
+  }
 
   function esc(s) {
     const d = document.createElement("div");
@@ -107,6 +201,7 @@
     if ($("#hostSelfNotice")) $("#hostSelfNotice").classList.toggle("hidden", !state.isHostPc);
 
     connectWs();
+    applyDashLang();
     loadPrinters();
     loadJobs();
     if (state.role === "owner") {
@@ -116,21 +211,11 @@
   }
 
   function switchTab(tab) {
+    state.activeTab = tab;
     $$(".tab").forEach((t) => t.classList.toggle("active", t.id === `tab-${tab}`));
     $$(".nbtn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-    const titles = {
-      orders: "Customer Orders & Approval Queue",
-      printers: "Printers & Smart Routing",
-      poster: "Customer & Staff Quick-Connect QR",
-      revenue: "Revenue & Daily Reports",
-      remote: "Owner Remote PC Control",
-      health: "PC Health, Telemetry & Task Manager",
-      files: "Owner File Dropzone",
-      clip: "Two-Way & Cross-PC Clipboard",
-      settings: "Shop Profile, Pricing & Roles",
-      audit: "Security & Operations Audit Log",
-    };
-    $("#pageTitle").textContent = titles[tab] || "LANPulse Cafe";
+    const dict = DASH_I18N[state.lang] || DASH_I18N.en;
+    $("#pageTitle").textContent = dict.titles[tab] || "LANPulse Cafe";
     if (tab !== "remote") closeOwnerScreen();
     clearInterval(window._hpTimer);
     if (tab === "orders") loadJobs();
@@ -248,6 +333,7 @@
         </div>
         <div class="jacts">
           ${approveBtn ? `<select class="select" style="width:170px;padding:5px 7px;font-size:0.76rem" data-prn="${esc(j.id)}">${pOpts(j.printer_name)}</select>` : ""}
+          ${!j.wiped ? `<button class="btn btn-sm" data-prep-type="job" data-prep-id="${esc(j.id)}" title="Rotate, filter, sign, compress or OCR">✎ Edit</button>` : ""}
           ${!j.wiped ? `<a class="btn btn-sm" href="/api/counter/jobs/${esc(j.id)}/download" download>↓ Download</a>` : ""}
           ${!j.wiped && j.ext === ".pdf" ? `<button class="btn btn-sm" data-split="${esc(j.id)}" title="Auto-detect Color vs B&W pages and split print">🎨 Split</button>` : ""}
           <button class="btn btn-sm" data-pv="${esc(j.id)}">Preview</button>
@@ -266,6 +352,7 @@
       updateBatchBtn();
     }));
     wrap.querySelectorAll("[data-pv]").forEach((b) => b.addEventListener("click", () => openPreview(b.dataset.pv)));
+    wrap.querySelectorAll("[data-prep-type]").forEach((b) => b.addEventListener("click", () => openPrep(b.dataset.prepType, b.dataset.prepId)));
     wrap.querySelectorAll("[data-split]").forEach((b) => b.addEventListener("click", async () => {
       const jid = b.dataset.split;
       const job = state.jobs.find((x) => x.id === jid);
@@ -911,6 +998,7 @@
         </div>
         <div class="row-btns">
           ${ordBtns}
+          <button class="btn btn-sm" data-prep-type="exchange" data-prep-id="${esc(f.id)}" title="Rotate, filter, sign, compress or OCR">✎ Edit</button>
           <a class="btn btn-sm" href="/api/counter/exchange/download/${esc(f.id)}" download>↓ Download</a>
           ${printBtn}
           <button class="btn btn-danger btn-sm" data-excdel="${esc(f.id)}">Shred</button>
@@ -945,6 +1033,7 @@
         loadJobs();
       } catch (e) { toast(e.message); }
     }));
+    wrap.querySelectorAll("[data-prep-type]").forEach((b) => b.addEventListener("click", () => openPrep(b.dataset.prepType, b.dataset.prepId)));
   }
 
   async function loadExchangeCounter() {
@@ -1080,6 +1169,13 @@
         $("#pathDropzone").value = s.dropzone_custom || "";
         $("#pathDropzone").placeholder = `Default: ${s.dropzone_default}`;
       }
+    } catch (_) {}
+    try {
+      const w = await api("/api/counter/watched-folder");
+      if ($("#wfEnabled")) $("#wfEnabled").checked = Boolean(w.watch_enabled);
+      if ($("#wfFolder")) $("#wfFolder").value = w.watch_folder || "";
+      if ($("#wfAutoPrint")) $("#wfAutoPrint").checked = Boolean(w.watch_auto_print);
+      if ($("#wfColorMode")) $("#wfColorMode").value = w.watch_color_mode || "bw";
     } catch (_) {}
   }
 
@@ -1278,9 +1374,235 @@
     } catch (e) { toast(e.message); }
   });
 
+  if ($("#wfSaveBtn")) {
+    $("#wfSaveBtn").addEventListener("click", async () => {
+      try {
+        await api("/api/counter/watched-folder", {
+          method: "PUT",
+          body: JSON.stringify({
+            watch_folder: $("#wfFolder").value.trim(),
+            watch_enabled: $("#wfEnabled").checked,
+            watch_auto_print: $("#wfAutoPrint").checked,
+            watch_color_mode: $("#wfColorMode").value,
+          }),
+        });
+        toast("Watched Folder settings saved!");
+        loadStorage();
+      } catch (e) { toast(e.message); }
+    });
+  }
+
+  // ---------- Unified Edit / Prep File Drawer ----------
+  const sigCanvas = $("#prepSigCanvas");
+  let sigDrawing = false, sigHasInk = false;
+  if (sigCanvas) {
+    const ctx = sigCanvas.getContext("2d");
+    ctx.strokeStyle = "#111827";
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const pt = (e) => {
+      const r = sigCanvas.getBoundingClientRect();
+      return { x: ((e.clientX - r.left) / r.width) * sigCanvas.width, y: ((e.clientY - r.top) / r.height) * sigCanvas.height };
+    };
+    sigCanvas.addEventListener("pointerdown", (e) => {
+      sigDrawing = true; sigHasInk = true;
+      state.prep.stampDataUrl = "";
+      sigCanvas.setPointerCapture(e.pointerId);
+      const p = pt(e); ctx.beginPath(); ctx.moveTo(p.x, p.y);
+    });
+    sigCanvas.addEventListener("pointermove", (e) => {
+      if (!sigDrawing) return;
+      const p = pt(e); ctx.lineTo(p.x, p.y); ctx.stroke();
+    });
+    sigCanvas.addEventListener("pointerup", () => { sigDrawing = false; });
+    sigCanvas.addEventListener("pointercancel", () => { sigDrawing = false; });
+  }
+  if ($("#prepSigClear")) {
+    $("#prepSigClear").addEventListener("click", () => {
+      if (sigCanvas) sigCanvas.getContext("2d").clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+      sigHasInk = false;
+      state.prep.stampDataUrl = "";
+      if ($("#prepSigFile")) $("#prepSigFile").value = "";
+    });
+  }
+  if ($("#prepSigFile")) {
+    $("#prepSigFile").addEventListener("change", (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => { state.prep.stampDataUrl = String(reader.result || ""); toast("Stamp image loaded — click Stamp Page."); };
+      reader.readAsDataURL(f);
+    });
+  }
+
+  function prepPreviewUrl() {
+    const p = state.prep;
+    const base = p.sourceType === "exchange"
+      ? `/api/counter/exchange/${encodeURIComponent(p.itemId)}/preview`
+      : `/api/counter/jobs/${encodeURIComponent(p.itemId)}/preview`;
+    return `${base}?page=${p.page}&t=${Date.now()}`;
+  }
+
+  function renderPrepView() {
+    const p = state.prep;
+    const isPdf = p.ext === ".pdf";
+    $("#prepTitle").textContent = `Edit / Prep — ${p.filename}`;
+    $("#prepMeta").textContent = `${p.ext.toUpperCase().replace(".", "") || "FILE"} · ${Math.max(1, Math.round((p.sizeBytes || 0) / 1024))} KB · ${p.pages} page(s)`;
+    $("#prepImg").src = prepPreviewUrl();
+    $("#prepPageLbl").textContent = `${p.page + 1} / ${Math.max(1, p.pages)}`;
+    $("#prepPrev").disabled = p.page <= 0;
+    $("#prepNext").disabled = p.page >= p.pages - 1;
+    $("#prepDelPageBtn").classList.toggle("hidden", !isPdf || p.pages <= 1);
+    $("#prepSignDetails").classList.toggle("hidden", !isPdf);
+    $("#prepOcrNote").textContent = p.ocrAvailable
+      ? "Native PDF text + Tesseract OCR ready (100% offline)."
+      : "Extracts digital PDF text offline (install Tesseract for scanned-image OCR).";
+  }
+
+  async function refreshPrepInfo() {
+    const p = state.prep;
+    const info = await api("/api/counter/prep/info", {
+      method: "POST",
+      body: JSON.stringify({ source_type: p.sourceType, item_id: p.itemId, pdf_password: p.pdfPassword }),
+    });
+    p.filename = info.filename;
+    p.ext = info.ext;
+    p.sizeBytes = info.size_bytes;
+    p.pages = Math.max(1, info.pages || 1);
+    p.ocrAvailable = Boolean(info.ocr_available);
+    if (p.page >= p.pages) p.page = p.pages - 1;
+    $("#prepPassRow").classList.toggle("hidden", info.pages > 0 || info.ext !== ".pdf");
+    renderPrepView();
+  }
+
+  async function openPrep(sourceType, itemId) {
+    state.prep = { sourceType, itemId, filename: "...", ext: "", sizeBytes: 0, pages: 1, page: 0, pdfPassword: "", stampDataUrl: "", ocrAvailable: false };
+    $("#prepOcrOut").classList.add("hidden");
+    $("#prepOcrCopyBtn").classList.add("hidden");
+    $("#prepOcrOut").value = "";
+    $("#prepPdfPass").value = "";
+    $("#prepModal").classList.remove("hidden");
+    try { await refreshPrepInfo(); } catch (e) { toast(e.message); }
+  }
+
+  async function afterPrepEdit(msg) {
+    toast(msg);
+    await refreshPrepInfo();
+    if (state.prep.sourceType === "job") loadJobs();
+    else loadExchangeCounter();
+  }
+
+  if ($("#prepClose")) $("#prepClose").addEventListener("click", () => $("#prepModal").classList.add("hidden"));
+  if ($("#prepPrev")) $("#prepPrev").addEventListener("click", () => { if (state.prep.page > 0) { state.prep.page--; renderPrepView(); } });
+  if ($("#prepNext")) $("#prepNext").addEventListener("click", () => { if (state.prep.page < state.prep.pages - 1) { state.prep.page++; renderPrepView(); } });
+  if ($("#prepUnlockBtn")) $("#prepUnlockBtn").addEventListener("click", async () => {
+    state.prep.pdfPassword = $("#prepPdfPass").value;
+    try { await refreshPrepInfo(); toast("Unlocked in RAM for editing."); } catch (e) { toast(e.message); }
+  });
+  if ($("#prepRotBtn")) $("#prepRotBtn").addEventListener("click", async () => {
+    try {
+      await api("/api/counter/prep/rotate", {
+        method: "POST",
+        body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, page_index: state.prep.page, degrees: 90, pdf_password: state.prep.pdfPassword }),
+      });
+      await afterPrepEdit("Rotated 90°!");
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#prepDelPageBtn")) $("#prepDelPageBtn").addEventListener("click", async () => {
+    if (!confirm(`Delete page ${state.prep.page + 1} permanently?`)) return;
+    try {
+      await api("/api/counter/prep/delete-page", {
+        method: "POST",
+        body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, page_index: state.prep.page, pdf_password: state.prep.pdfPassword }),
+      });
+      await afterPrepEdit("Page deleted!");
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#prepFltColor")) $("#prepFltColor").addEventListener("click", async () => {
+    try {
+      await api("/api/counter/prep/filter", {
+        method: "POST",
+        body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, scan_filter: "magic_color", pdf_password: state.prep.pdfPassword }),
+      });
+      await afterPrepEdit("Applied Magic Color filter!");
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#prepFltBw")) $("#prepFltBw").addEventListener("click", async () => {
+    try {
+      await api("/api/counter/prep/filter", {
+        method: "POST",
+        body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, scan_filter: "crisp_bw", pdf_password: state.prep.pdfPassword }),
+      });
+      await afterPrepEdit("Applied Crisp B&W filter!");
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#prepCmpBtn")) $("#prepCmpBtn").addEventListener("click", async () => {
+    const val = $("#prepCmpSel").value;
+    let preset = "balanced", targetKb = null;
+    if (val.startsWith("preset:")) preset = val.split(":")[1];
+    else if (val === "kb:custom") {
+      const raw = prompt("Enter target max size in KB (e.g. 50, 100, 200):", "100");
+      if (!raw) return;
+      targetKb = Math.max(5, parseInt(raw, 10) || 100);
+    } else if (val.startsWith("kb:")) targetKb = parseInt(val.split(":")[1], 10);
+    try {
+      const res = await api("/api/counter/prep/compress", {
+        method: "POST",
+        body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, preset, target_kb: targetKb, pdf_password: state.prep.pdfPassword }),
+      });
+      await afterPrepEdit(`Compressed to ${res.size_kb} KB!`);
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#prepStampBtn")) $("#prepStampBtn").addEventListener("click", async () => {
+    const dataUrl = state.prep.stampDataUrl || (sigHasInk && sigCanvas ? sigCanvas.toDataURL("image/png") : "");
+    if (!dataUrl) { toast("Draw a signature or pick a PNG stamp first."); return; }
+    try {
+      await api("/api/counter/prep/stamp", {
+        method: "POST",
+        body: JSON.stringify({
+          source_type: state.prep.sourceType,
+          item_id: state.prep.itemId,
+          page_index: state.prep.page,
+          sig_data_url: dataUrl,
+          position: $("#prepSigPos").value,
+          width_ratio: 0.28,
+          pdf_password: state.prep.pdfPassword,
+        }),
+      });
+      await afterPrepEdit("Signature stamped onto page!");
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#prepOcrBtn")) $("#prepOcrBtn").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/counter/prep/ocr", {
+        method: "POST",
+        body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, pdf_password: state.prep.pdfPassword }),
+      });
+      $("#prepOcrOut").value = res.text || "";
+      $("#prepOcrOut").classList.remove("hidden");
+      $("#prepOcrCopyBtn").classList.toggle("hidden", !(res.text && res.text.trim()));
+      $("#prepOcrNote").textContent = `${res.method || "local"} · ${res.note || `${(res.text || "").length} chars extracted`}`;
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#prepOcrCopyBtn")) $("#prepOcrCopyBtn").addEventListener("click", async () => {
+    await navigator.clipboard.writeText($("#prepOcrOut").value || "");
+    toast("Extracted text copied!");
+  });
+
+  if ($("#langBtn")) {
+    $("#langBtn").addEventListener("click", () => {
+      state.lang = state.lang === "en" ? "hi" : "en";
+      localStorage.setItem("lp_lang", state.lang);
+      applyDashLang();
+    });
+  }
+
   $("#pvClose").addEventListener("click", () => $("#previewModal").classList.add("hidden"));
   $("#pvPrev").addEventListener("click", () => { if (state.pvPage > 0) { state.pvPage--; renderPvPage(); } });
   $("#pvNext").addEventListener("click", () => { if (state.pvJob && state.pvPage < state.pvJob.total_pages - 1) { state.pvPage++; renderPvPage(); } });
+
+  applyDashLang();
 
   api("/api/auth/me").then((me) => {
     if (me.authenticated) showApp(me);

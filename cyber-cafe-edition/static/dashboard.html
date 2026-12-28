@@ -59,6 +59,7 @@
       <header class="top">
         <h2 id="pageTitle">Customer Orders &amp; Approval Queue</h2>
         <div class="top-right">
+          <button id="langBtn" class="btn btn-sm" title="Switch English / Hindi">EN | हिं</button>
           <button id="shareMyScreenBtn" class="btn btn-sm hidden" title="Share your screen live with the Owner">🖥 Share My Screen</button>
           <button id="repeatLastBtn" class="btn btn-sm hidden" title="Reprint the last printed job after a paper jam">↻ Repeat Last</button>
           <button id="batchPrintBtn" class="btn btn-hot btn-sm hidden">Print Selected (0)</button>
@@ -572,6 +573,36 @@
               <button type="button" id="stSaveBtn" class="btn btn-hot">Save Folder Locations</button>
             </div>
           </div>
+
+          <div class="card mt">
+            <div class="card-h">
+              <h3>Watched Folder Auto-Print (CorelDRAW / Photoshop)</h3>
+              <label class="chk" style="margin:0"><input type="checkbox" id="wfEnabled" /> Enable Watched Folder</label>
+            </div>
+            <p class="muted" style="margin-top:-6px;margin-bottom:12px">
+              Export PDFs or images from CorelDRAW, Photoshop, or external tools into this folder. LANPulse automatically queues (or prints) them and moves originals into a <code>processed/</code> subfolder so nothing loops.
+            </p>
+            <div class="grid2" style="align-items:end">
+              <div class="field">
+                <label>Watched Folder Path (Full Windows Path)</label>
+                <div class="row-btns">
+                  <input id="wfFolder" class="input" placeholder="e.g. D:\CorelExports" style="flex:1" />
+                  <button type="button" class="btn btn-sm" data-openfolder="watch">Open</button>
+                </div>
+              </div>
+              <div class="field">
+                <label>Default Color Mode for Exports</label>
+                <select id="wfColorMode" class="select">
+                  <option value="bw">Black &amp; White (Default B&amp;W Printer)</option>
+                  <option value="color">Color (Default Color Printer)</option>
+                </select>
+              </div>
+            </div>
+            <div class="row-btns" style="justify-content:space-between;margin-top:8px">
+              <label class="chk" style="margin:0"><input type="checkbox" id="wfAutoPrint" /> Auto-print immediately (uncheck to queue for approval first)</label>
+              <button type="button" id="wfSaveBtn" class="btn btn-hot">Save Watched Folder</button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -635,6 +666,101 @@
         <button id="pvPrev" class="btn btn-sm">← Prev</button>
         <span id="pvPageLbl" class="muted">1 / 1</span>
         <button id="pvNext" class="btn btn-sm">Next →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unified Edit / Prep File Drawer Modal -->
+  <div id="prepModal" class="modal hidden">
+    <div class="modal-card prep-card">
+      <div class="modal-h">
+        <div>
+          <div class="tag" style="margin-bottom:2px">UNIFIED FILE STUDIO · NO ACROBAT NEEDED</div>
+          <strong id="prepTitle">Edit / Prep File</strong>
+          <div id="prepMeta" class="jmeta">Loading...</div>
+        </div>
+        <button id="prepClose" class="btn btn-sm">✕</button>
+      </div>
+
+      <div id="prepPassRow" class="row-btns hidden" style="margin-bottom:10px">
+        <input id="prepPdfPass" type="password" class="input" placeholder="Protected PDF — enter password in RAM to edit" style="flex:1" />
+        <button type="button" id="prepUnlockBtn" class="btn btn-hot btn-sm">Unlock</button>
+      </div>
+
+      <div class="prep-grid">
+        <div>
+          <div class="pv-box"><img id="prepImg" alt="Document page preview" /></div>
+          <div class="pv-pager">
+            <button type="button" id="prepPrev" class="btn btn-sm">← Prev</button>
+            <span id="prepPageLbl" class="muted">1 / 1</span>
+            <button type="button" id="prepNext" class="btn btn-sm">Next →</button>
+          </div>
+        </div>
+
+        <div class="prep-tools">
+          <div class="prep-group">
+            <span class="prep-lbl">PAGE &amp; CLEANUP</span>
+            <div class="row-btns">
+              <button type="button" id="prepRotBtn" class="btn btn-sm">↻ Rotate 90°</button>
+              <button type="button" id="prepDelPageBtn" class="btn btn-danger btn-sm">🗑 Delete Page</button>
+            </div>
+          </div>
+
+          <div class="prep-group">
+            <span class="prep-lbl">SMART SCAN FILTERS</span>
+            <div class="row-btns">
+              <button type="button" id="prepFltColor" class="btn btn-sm">✨ Magic Color</button>
+              <button type="button" id="prepFltBw" class="btn btn-sm">◑ Crisp B&amp;W</button>
+            </div>
+          </div>
+
+          <div class="prep-group">
+            <span class="prep-lbl">COMPRESS / CSC PORTAL TARGET</span>
+            <div class="row-btns">
+              <select id="prepCmpSel" class="select" style="flex:1;min-width:140px">
+                <option value="preset:balanced">Balanced</option>
+                <option value="preset:high">High Quality</option>
+                <option value="preset:small">Small Size</option>
+                <option value="kb:20">CSC: ≤ 20 KB (Sign)</option>
+                <option value="kb:50">CSC: ≤ 50 KB (Photo)</option>
+                <option value="kb:100">CSC: ≤ 100 KB (PDF)</option>
+                <option value="kb:200">CSC: ≤ 200 KB (PDF)</option>
+                <option value="kb:custom">Custom KB...</option>
+              </select>
+              <button type="button" id="prepCmpBtn" class="btn btn-hot btn-sm">Compress</button>
+            </div>
+          </div>
+
+          <details id="prepSignDetails" class="prep-group">
+            <summary style="cursor:pointer;font-weight:800;font-size:0.78rem">✍ Quick Sign &amp; Stamp (PDF)</summary>
+            <div style="margin-top:8px">
+              <canvas id="prepSigCanvas" width="320" height="100" class="sig-canvas"></canvas>
+              <div class="row-btns" style="margin-top:6px">
+                <button type="button" id="prepSigClear" class="btn btn-sm">Clear</button>
+                <input id="prepSigFile" type="file" accept="image/png,image/jpeg,image/webp" class="input" style="flex:1;padding:4px;font-size:0.74rem" />
+              </div>
+              <div class="row-btns" style="margin-top:6px">
+                <select id="prepSigPos" class="select" style="flex:1">
+                  <option value="bottom_right">Bottom Right</option>
+                  <option value="bottom_left">Bottom Left</option>
+                  <option value="bottom_center">Bottom Center</option>
+                  <option value="center">Center</option>
+                </select>
+                <button type="button" id="prepStampBtn" class="btn btn-hot btn-sm">Stamp Page</button>
+              </div>
+            </div>
+          </details>
+
+          <div class="prep-group">
+            <div class="row-btns" style="justify-content:space-between">
+              <span class="prep-lbl" style="margin:0">OFFLINE TEXT EXTRACT / OCR</span>
+              <button type="button" id="prepOcrBtn" class="btn btn-sm">📝 Extract Text</button>
+            </div>
+            <div id="prepOcrNote" class="jmeta" style="margin-top:4px"></div>
+            <textarea id="prepOcrOut" class="input hidden" rows="4" readonly style="margin-top:6px;font-size:0.78rem;font-family:Consolas,monospace"></textarea>
+            <button type="button" id="prepOcrCopyBtn" class="btn btn-sm hidden" style="margin-top:6px">📋 Copy Text</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
