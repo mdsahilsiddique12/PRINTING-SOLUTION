@@ -1171,28 +1171,67 @@
 
   <!-- 14-Day Trial Lead-Capture Modal (Required Name + Email + Phone before download) -->
   <div id="dlModal" class="hidden" style="position:fixed;inset:0;z-index:99;background:rgba(22,25,27,.72);display:grid;place-items:center;padding:18px">
-    <div style="width:100%;max-width:440px;background:var(--bg);border:2px solid var(--line-hard);padding:26px;position:relative">
+    <div style="width:100%;max-width:480px;background:var(--bg);border:2px solid var(--line-hard);padding:26px;position:relative">
       <button type="button" id="dlModalClose" class="mono" style="position:absolute;top:12px;right:12px;border:1px solid var(--line-hard);background:var(--surface);padding:4px 9px;cursor:pointer;font-weight:700">✕</button>
-      <span class="eyebrow mono">14-DAY FREE TRIAL // INSTANT DOWNLOAD</span>
-      <h3 class="disp" style="margin:6px 0 6px;font-size:1.75rem">UNLOCK DOWNLOAD.</h3>
-      <p style="margin:0 0 14px;font-size:13px;color:var(--muted)">Enter your name, email &amp; phone number to begin your 14-day free trial of LANPulse Cyber Café (<code>LANPulseCafe-Setup.exe</code>).</p>
-      <form id="dlLeadForm" name="cafe-trial-download" method="POST" data-netlify="true">
-        <input type="hidden" name="form-name" value="cafe-trial-download" />
-        <div style="margin-bottom:10px">
-          <label class="f-lbl mono" for="dlName">Full Name *</label>
-          <input id="dlName" name="full_name" class="f-in" required placeholder="e.g. Rajesh Verma" />
+
+      <!-- Step A: Lead Capture Form -->
+      <div id="dlStepForm">
+        <span class="eyebrow mono">14-DAY FREE TRIAL // INSTANT DOWNLOAD</span>
+        <h3 class="disp" style="margin:6px 0 6px;font-size:1.75rem">UNLOCK DOWNLOAD.</h3>
+        <p style="margin:0 0 14px;font-size:13px;color:var(--muted)">Enter your name, email &amp; phone number to begin your 14-day free trial of LANPulse Cyber Café (<code>LANPulseCafe-Setup.exe</code>).</p>
+        <form id="dlLeadForm" name="cafe-trial-download" method="POST" data-netlify="true">
+          <input type="hidden" name="form-name" value="cafe-trial-download" />
+          <div style="margin-bottom:10px">
+            <label class="f-lbl mono" for="dlName">Full Name *</label>
+            <input id="dlName" name="full_name" class="f-in" required placeholder="e.g. Rajesh Verma" />
+          </div>
+          <div style="margin-bottom:10px">
+            <label class="f-lbl mono" for="dlEmail">Email Address *</label>
+            <input id="dlEmail" name="email" type="email" class="f-in" required placeholder="you@example.com" />
+          </div>
+          <div style="margin-bottom:12px">
+            <label class="f-lbl mono" for="dlPhone">Phone / WhatsApp Number *</label>
+            <input id="dlPhone" name="phone" type="tel" class="f-in" required minlength="8" placeholder="+91 98XXXXXXXX" />
+          </div>
+          <div id="dlErr" class="mono" style="color:#b91c1c;font-size:11px;min-height:16px;margin-bottom:8px"></div>
+          <button id="dlSubmitBtn" type="submit" class="btn-h mono" style="width:100%;justify-content:center">Submit &amp; Download Installer ↓</button>
+        </form>
+      </div>
+
+      <!-- Step B: Download Started + Crisp 2-Step SmartScreen Visual Guide -->
+      <div id="dlStepGuide" class="hidden">
+        <span class="eyebrow mono" style="color:var(--ok)">✓ DOWNLOAD STARTED // LANPulseCafe-Setup.exe</span>
+        <h3 class="disp" style="margin:6px 0 8px;font-size:1.55rem">QUICK 2-STEP INSTALL.</h3>
+        <p style="margin:0 0 12px;font-size:13px;line-height:1.45;color:var(--ink)">
+          First-time v2 release: If Windows shows <strong>&ldquo;Windows protected your PC&rdquo;</strong>, click <strong>More info → Run anyway</strong> (our <code>.exe</code> is freshly compiled and not yet code-signed).
+        </p>
+
+        <!-- Crisp Vector SmartScreen Walkthrough Card (Native DPI, Zero Blur) -->
+        <div style="background:#0063B1;color:#fff;padding:14px 16px;border:1px solid #004e8c;font-family:'Segoe UI',Arial,sans-serif;margin-bottom:12px">
+          <div style="font-size:16px;font-weight:600;margin-bottom:6px">Windows protected your PC</div>
+          <div style="font-size:11.5px;line-height:1.4;opacity:.92;margin-bottom:8px">
+            Microsoft Defender SmartScreen prevented an unrecognized app from starting.<br />
+            <span style="display:inline-block;margin-top:5px;border:2px solid #ff944d;padding:1px 6px;background:rgba(255,148,77,.18);font-weight:700">1. More info</span>
+            <span style="font-size:10.5px;margin-left:6px;opacity:.9">← click underlined link</span>
+          </div>
+          <div style="font-size:10.5px;opacity:.88;margin-bottom:10px;border-top:1px solid rgba(255,255,255,.22);padding-top:7px">
+            App: <strong>LANPulseCafe-Setup.exe</strong> &nbsp;·&nbsp; Publisher: Unknown publisher
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;align-items:center">
+            <span style="border:2px solid #ff944d;padding:4px 12px;font-size:11.5px;font-weight:700;background:rgba(255,148,77,.24)">2. Run anyway</span>
+            <span style="background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.5);padding:4px 12px;font-size:11.5px">Don&rsquo;t run</span>
+          </div>
         </div>
-        <div style="margin-bottom:10px">
-          <label class="f-lbl mono" for="dlEmail">Email Address *</label>
-          <input id="dlEmail" name="email" type="email" class="f-in" required placeholder="you@example.com" />
+
+        <div class="mono" style="font-size:10px;color:var(--muted);word-break:break-all;background:var(--surface);border:1px solid var(--line);padding:7px 9px;margin-bottom:12px">
+          SHA-256: caa850860e47b17b422bf1fefef13fb0177d337bb60e3ff50e0a981deb58c8e4
         </div>
-        <div style="margin-bottom:12px">
-          <label class="f-lbl mono" for="dlPhone">Phone / WhatsApp Number *</label>
-          <input id="dlPhone" name="phone" type="tel" class="f-in" required minlength="8" placeholder="+91 98XXXXXXXX" />
+
+        <div style="display:flex;gap:8px">
+          <a id="dlRetryBtn" href="https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulseCafe-Setup.exe" download="LANPulseCafe-Setup.exe" class="btn-h btn-g mono" style="flex:1;justify-content:center;font-size:11px">Download Again ↓</a>
+          <button type="button" id="dlDoneBtn" class="btn-h mono" style="flex:1;justify-content:center;font-size:11px">Done</button>
         </div>
-        <div id="dlErr" class="mono" style="color:#b91c1c;font-size:11px;min-height:16px;margin-bottom:8px"></div>
-        <button id="dlSubmitBtn" type="submit" class="btn-h mono" style="width:100%;justify-content:center">Submit &amp; Download Installer ↓</button>
-      </form>
+      </div>
     </div>
   </div>
 
@@ -1323,15 +1362,20 @@
       // Netlify Forms 14-Day Trial Download Gate (Name + Email + Phone required!)
       const DL_URL = "https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulseCafe-Setup.exe";
       const dlModal = $("#dlModal");
+      const dlStepForm = $("#dlStepForm");
+      const dlStepGuide = $("#dlStepGuide");
       $$(".js-trial-dl").forEach((a) => {
         a.addEventListener("click", (e) => {
           e.preventDefault();
           $("#dlErr").textContent = "";
+          dlStepForm.classList.remove("hidden");
+          dlStepGuide.classList.add("hidden");
           dlModal.classList.remove("hidden");
           setTimeout(() => $("#dlName").focus(), 40);
         });
       });
       $("#dlModalClose").addEventListener("click", () => dlModal.classList.add("hidden"));
+      $("#dlDoneBtn").addEventListener("click", () => dlModal.classList.add("hidden"));
       dlModal.addEventListener("click", (e) => { if (e.target === dlModal) dlModal.classList.add("hidden"); });
       $("#dlLeadForm").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -1357,10 +1401,13 @@
           }).catch(() => {});
         } finally {
           btn.disabled = false; btn.textContent = "Submit & Download Installer ↓";
-          dlModal.classList.add("hidden");
+          // Trigger instant download with the consistent filename & URL for SmartScreen reputation
           const link = document.createElement("a");
           link.href = DL_URL; link.download = "LANPulseCafe-Setup.exe";
           document.body.appendChild(link); link.click(); link.remove();
+          // Show the crisp 2-step Windows SmartScreen guide right inside the modal!
+          dlStepForm.classList.add("hidden");
+          dlStepGuide.classList.remove("hidden");
         }
       });
     })();
