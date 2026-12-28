@@ -716,6 +716,11 @@
         <button id="prepClose" class="btn btn-sm">✕</button>
       </div>
 
+      <div id="prepBusyBar" class="prep-busy hidden">
+        <span class="prep-spin"></span>
+        <span id="prepBusyText">PROCESSING...</span>
+      </div>
+
       <div id="prepPassRow" class="row-btns hidden" style="margin-bottom:10px">
         <input id="prepPdfPass" type="password" class="input" placeholder="Protected PDF — enter password in RAM to edit" style="flex:1" />
         <button type="button" id="prepUnlockBtn" class="btn btn-hot btn-sm">Unlock</button>
@@ -743,8 +748,9 @@
           <div class="prep-group">
             <span class="prep-lbl">SMART SCAN FILTERS</span>
             <div class="row-btns">
-              <button type="button" id="prepFltColor" class="btn btn-sm">✨ Magic Color</button>
-              <button type="button" id="prepFltBw" class="btn btn-sm">◑ Crisp B&amp;W</button>
+              <button type="button" id="prepFltOrig" class="btn btn-sm hidden">↶ Original</button>
+              <button type="button" id="prepFltColor" class="btn btn-sm">Magic Color</button>
+              <button type="button" id="prepFltBw" class="btn btn-sm">Crisp B&amp;W</button>
             </div>
           </div>
 
@@ -790,11 +796,11 @@
               <span class="prep-lbl" style="margin:0">OFFLINE AI OCR &amp; SEARCHABLE PDF</span>
               <div class="row-btns">
                 <button type="button" id="prepOcrBtn" class="btn btn-sm">Extract Text</button>
-                <button type="button" id="prepSearchPdfBtn" class="btn btn-hot btn-sm">Searchable PDF ↓</button>
+                <button type="button" id="prepSearchPdfBtn" class="btn btn-hot btn-sm">Make Searchable</button>
               </div>
             </div>
             <div id="prepOcrNote" class="jmeta" style="margin-top:4px"></div>
-            <textarea id="prepOcrOut" class="input hidden" rows="4" readonly style="margin-top:6px;font-size:0.78rem;font-family:Consolas,monospace"></textarea>
+            <textarea id="prepOcrOut" class="input hidden" rows="6" readonly style="margin-top:6px;font-size:0.78rem;font-family:Consolas,monospace;line-height:1.45"></textarea>
             <button type="button" id="prepOcrCopyBtn" class="btn btn-sm hidden" style="margin-top:6px">Copy Text</button>
           </div>
 

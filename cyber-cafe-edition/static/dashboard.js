@@ -1540,6 +1540,8 @@
     $("#prepNext").disabled = p.page >= p.pages - 1;
     $("#prepDelPageBtn").classList.toggle("hidden", !isPdf || p.pages <= 1);
     $("#prepSignDetails").classList.toggle("hidden", !isPdf);
+    if ($("#prepFltOrig")) $("#prepFltOrig").classList.toggle("hidden", !p.hasOriginal);
+    if ($("#prepSearchPdfBtn")) $("#prepSearchPdfBtn").textContent = isPdf ? "Make Searchable" : "Save Searchable PDF ↓";
     if ($("#prepPdfTools")) $("#prepPdfTools").classList.toggle("hidden", !isPdf);
     if ($("#prepImgTools")) $("#prepImgTools").classList.toggle("hidden", isPdf);
     const ost = p.ocrStatus || {};
@@ -1560,6 +1562,7 @@
     p.ext = info.ext;
     p.sizeBytes = info.size_bytes;
     p.pages = Math.max(1, info.pages || 1);
+    p.hasOriginal = Boolean(info.has_original);
     p.ocrAvailable = Boolean(info.ocr_available);
     p.ocrStatus = info.ocr_status || null;
     if (p.page >= p.pages) p.page = p.pages - 1;
@@ -1610,24 +1613,48 @@
       await afterPrepEdit("Page deleted!");
     } catch (e) { toast(e.message); }
   });
-  if ($("#prepFltColor")) $("#prepFltColor").addEventListener("click", async () => {
+  async function runPrepBusy(label, btn, fn) {
+    const bar = $("#prepBusyBar");
+    const txt = $("#prepBusyText");
+    const prevTxt = btn ? btn.textContent : "";
+    if (bar) bar.classList.remove("hidden");
+    if (txt) txt.textContent = label;
+    if (btn) { btn.disabled = true; btn.textContent = "Processing..."; }
+    try {
+      return await fn();
+    } finally {
+      if (bar) bar.classList.add("hidden");
+      if (btn) { btn.disabled = false; btn.textContent = prevTxt; }
+    }
+  }
+
+  if ($("#prepFltOrig")) $("#prepFltOrig").addEventListener("click", () => runPrepBusy("RESTORING ORIGINAL FILE...", $("#prepFltOrig"), async () => {
+    try {
+      await api("/api/counter/prep/restore-original", {
+        method: "POST",
+        body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, pdf_password: state.prep.pdfPassword }),
+      });
+      await afterPrepEdit("Restored untouched original file!");
+    } catch (e) { toast(e.message); }
+  }));
+  if ($("#prepFltColor")) $("#prepFltColor").addEventListener("click", () => runPrepBusy("APPLYING MAGIC COLOR...", $("#prepFltColor"), async () => {
     try {
       await api("/api/counter/prep/filter", {
         method: "POST",
         body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, scan_filter: "magic_color", pdf_password: state.prep.pdfPassword }),
       });
-      await afterPrepEdit("Applied Magic Color filter!");
+      await afterPrepEdit("Applied Magic Color from original!");
     } catch (e) { toast(e.message); }
-  });
-  if ($("#prepFltBw")) $("#prepFltBw").addEventListener("click", async () => {
+  }));
+  if ($("#prepFltBw")) $("#prepFltBw").addEventListener("click", () => runPrepBusy("APPLYING CRISP B&W...", $("#prepFltBw"), async () => {
     try {
       await api("/api/counter/prep/filter", {
         method: "POST",
         body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, scan_filter: "crisp_bw", pdf_password: state.prep.pdfPassword }),
       });
-      await afterPrepEdit("Applied Crisp B&W filter!");
+      await afterPrepEdit("Applied print-grade B&W (Original saved for undo)!");
     } catch (e) { toast(e.message); }
-  });
+  }));
   if ($("#prepCmpBtn")) $("#prepCmpBtn").addEventListener("click", async () => {
     const val = $("#prepCmpSel").value;
     let preset = "balanced", targetKb = null;
@@ -1664,20 +1691,24 @@
       await afterPrepEdit("Signature stamped onto page!");
     } catch (e) { toast(e.message); }
   });
-  if ($("#prepOcrBtn")) $("#prepOcrBtn").addEventListener("click", async () => {
+  if ($("#prepOcrBtn")) $("#prepOcrBtn").addEventListener("click", () => runPrepBusy("RUNNING OFFLINE AI OCR (FIRST RUN LOADS MODEL)...", $("#prepOcrBtn"), async () => {
     try {
       const res = await api("/api/counter/prep/ocr", {
         method: "POST",
         body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, pdf_password: state.prep.pdfPassword }),
       });
-      $("#prepOcrOut").value = res.text || "";
-      $("#prepOcrOut").classList.remove("hidden");
-      $("#prepOcrCopyBtn").classList.toggle("hidden", !(res.text && res.text.trim()));
+      const outEl = $("#prepOcrOut");
+      const text = (res.text || "").trim();
+      outEl.value = text || (res.message || "No readable text detected on this document.");
+      outEl.classList.remove("hidden");
+      $("#prepOcrCopyBtn").classList.toggle("hidden", !text);
       const eng = res.engine || "local";
-      const detail = res.message || `${(res.text || "").length} chars extracted`;
+      const detail = res.message || `${text.length} chars extracted`;
       $("#prepOcrNote").textContent = `${eng} · ${detail}`;
+      outEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      toast(text ? `Extracted ${text.length} chars!` : "No readable text found.");
     } catch (e) { toast(e.message); }
-  });
+  }));
   async function prepDownload(url, payload, fallbackName) {
     const resp = await fetch(url, {
       method: "POST",
@@ -1703,15 +1734,23 @@
     return resp;
   }
 
-  if ($("#prepSearchPdfBtn")) $("#prepSearchPdfBtn").addEventListener("click", async () => {
-    toast("Running offline AI OCR to build searchable PDF...");
+  if ($("#prepSearchPdfBtn")) $("#prepSearchPdfBtn").addEventListener("click", () => runPrepBusy("MAKING ORIGINAL PDF SEARCHABLE (OCR)...", $("#prepSearchPdfBtn"), async () => {
     try {
-      const resp = await prepDownload("/api/counter/prep/searchable-pdf", {
-        source_type: state.prep.sourceType, item_id: state.prep.itemId, pdf_password: state.prep.pdfPassword,
-      }, "searchable.pdf");
-      toast(`Searchable PDF ready (${resp.headers.get("X-OCR-Lines") || 0} text lines)!`);
+      if (state.prep.ext === ".pdf") {
+        const res = await api("/api/counter/prep/searchable-pdf", {
+          method: "POST",
+          body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, pdf_password: state.prep.pdfPassword }),
+        });
+        $("#prepOcrNote").textContent = `${res.engine} · Original PDF is now Ctrl+F searchable (${res.lines} line(s), ${res.size_kb} KB)!`;
+        await afterPrepEdit(`Original PDF is now searchable (${res.lines} lines)!`);
+      } else {
+        const resp = await prepDownload("/api/counter/prep/searchable-pdf", {
+          source_type: state.prep.sourceType, item_id: state.prep.itemId, pdf_password: state.prep.pdfPassword,
+        }, "searchable.pdf");
+        toast(`Searchable PDF saved (${resp.headers.get("X-OCR-Lines") || 0} text lines)!`);
+      }
     } catch (e) { toast(e.message); }
-  });
+  }));
   if ($("#prepPageNumBtn")) $("#prepPageNumBtn").addEventListener("click", async () => {
     try {
       await api("/api/counter/prep/page-numbers", { method: "POST", body: JSON.stringify({ source_type: state.prep.sourceType, item_id: state.prep.itemId, position: "bottom_center", pdf_password: state.prep.pdfPassword }) });

@@ -1,9 +1,10 @@
 """
-Isolated OCR worker process for LANPulse Cyber Cafe Edition.
-Runs RapidOCR (ONNX Runtime) in a clean Python process WITHOUT PyQt5 loaded so
+Isolated persistent OCR worker for LANPulse Cyber Cafe Edition.
+Runs RapidOCR (ONNX Runtime) in a clean child Python process WITHOUT PyQt5 loaded so
 PyQt5's older bundled msvcp140.dll (14.26) can never trigger 0xC0000005 in onnxruntime.
 
-Usage:
+Modes:
+  python ocr_worker.py --daemon    (keeps RapidOCR warm in RAM; JSON lines over stdin/stdout!)
   python ocr_worker.py extract <input_path> <output_json_path> [pdf_password]
   python ocr_worker.py searchable <input_path> <output_pdf_path> <output_json_path> [pdf_password]
 """
@@ -25,26 +26,35 @@ except ImportError:
     fitz = None
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".jfif", ".bmp", ".webp", ".gif", ".tif", ".tiff"}
+_OCR_MAX_DIM = 1400  # Optimal speed/accuracy sweet spot for CPU ONNX inference
 
 
 def _run_rapidocr(engine: Any, img: Image.Image) -> list[tuple[list[list[float]], str, float]]:
-    arr = np.asarray(ImageOps.exif_transpose(img).convert("RGB"))
+    rgb = ImageOps.exif_transpose(img).convert("RGB")
+    w, h = rgb.size
+    scale = 1.0
+    if max(w, h) > _OCR_MAX_DIM:
+        scale = _OCR_MAX_DIM / float(max(w, h))
+        work = rgb.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.BILINEAR)
+    else:
+        work = rgb
+    arr = np.asarray(work)
     res, _ = engine(arr)
+    inv = 1.0 / scale
     out: list[tuple[list[list[float]], str, float]] = []
     for item in (res or []):
         try:
-            box, txt, conf = item[0], str(item[1]).strip(), float(item[2])
-            if txt:
-                out.append((box, txt, conf))
+            box_raw, txt, conf = item[0], str(item[1]).strip(), float(item[2])
+            if not txt:
+                continue
+            box = [[float(pt[0]) * inv, float(pt[1]) * inv] for pt in box_raw]
+            out.append((box, txt, conf))
         except Exception:
             continue
     return out
 
 
-def do_extract(input_path: Path, pdf_password: str | None) -> dict[str, Any]:
-    from rapidocr_onnxruntime import RapidOCR  # type: ignore
-
-    engine = RapidOCR()
+def do_extract(engine: Any, input_path: Path, pdf_password: str | None) -> dict[str, Any]:
     ext = input_path.suffix.lower()
     if ext in IMAGE_EXTS:
         with Image.open(input_path) as im:
@@ -65,7 +75,7 @@ def do_extract(input_path: Path, pdf_password: str | None) -> dict[str, Any]:
             if doc.needs_pass:
                 if not pdf_password or not doc.authenticate(pdf_password):
                     return {"ok": False, "engine": "rapidocr_ai", "error": "password_required", "message": "PDF is password-protected."}
-            mat = fitz.Matrix(180.0 / 72.0, 180.0 / 72.0)
+            mat = fitz.Matrix(150.0 / 72.0, 150.0 / 72.0)
             for i, p in enumerate(doc):
                 pix = p.get_pixmap(matrix=mat, colorspace=fitz.csRGB, alpha=False)
                 im = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
@@ -85,12 +95,9 @@ def do_extract(input_path: Path, pdf_password: str | None) -> dict[str, Any]:
     return {"ok": False, "engine": "none", "text": "", "ocr_available": True, "message": "Unsupported file type for OCR."}
 
 
-def do_searchable(input_path: Path, out_pdf_path: Path, pdf_password: str | None) -> dict[str, Any]:
-    from rapidocr_onnxruntime import RapidOCR  # type: ignore
-
+def do_searchable(engine: Any, input_path: Path, out_pdf_path: Path, pdf_password: str | None) -> dict[str, Any]:
     if fitz is None:
         raise RuntimeError("PyMuPDF is required for searchable PDF generation.")
-    engine = RapidOCR()
     ext = input_path.suffix.lower()
     out = fitz.open()
     total_lines = 0
@@ -128,7 +135,7 @@ def do_searchable(input_path: Path, out_pdf_path: Path, pdf_password: str | None
                 if src.needs_pass:
                     if not pdf_password or not src.authenticate(pdf_password):
                         return {"ok": False, "error": "password_required", "message": "PDF is password-protected."}
-                mat = fitz.Matrix(180.0 / 72.0, 180.0 / 72.0)
+                mat = fitz.Matrix(160.0 / 72.0, 160.0 / 72.0)
                 for sp in src:
                     pix = sp.get_pixmap(matrix=mat, colorspace=fitz.csRGB, alpha=False)
                     im = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
@@ -143,16 +150,57 @@ def do_searchable(input_path: Path, out_pdf_path: Path, pdf_password: str | None
         out.close()
 
 
+def _daemon_loop() -> int:
+    from rapidocr_onnxruntime import RapidOCR  # type: ignore
+
+    # Keep ONNX model warm in RAM across all OCR calls!
+    engine = RapidOCR()
+    sys.stdout.write(json.dumps({"ready": True}) + "\n")
+    sys.stdout.flush()
+    for raw in sys.stdin:
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except Exception as e:
+            sys.stdout.write(json.dumps({"ok": False, "message": f"Bad request: {e}"}) + "\n")
+            sys.stdout.flush()
+            continue
+        cmd = req.get("cmd")
+        if cmd == "quit":
+            break
+        try:
+            if cmd == "extract":
+                res = do_extract(engine, Path(req["input"]), req.get("password") or None)
+            elif cmd == "searchable":
+                res = do_searchable(engine, Path(req["input"]), Path(req["output_pdf"]), req.get("password") or None)
+            elif cmd == "ping":
+                res = {"ok": True, "pong": True}
+            else:
+                res = {"ok": False, "message": f"Unknown cmd: {cmd}"}
+        except Exception as e:
+            res = {"ok": False, "engine": "rapidocr_ai", "text": "", "message": f"OCR error: {e}"}
+        sys.stdout.write(json.dumps(res, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+    return 0
+
+
 def main() -> int:
+    if len(sys.argv) >= 2 and sys.argv[1] == "--daemon":
+        return _daemon_loop()
     if len(sys.argv) < 4:
         return 2
+    from rapidocr_onnxruntime import RapidOCR  # type: ignore
+
+    engine = RapidOCR()
     mode = sys.argv[1]
     inp = Path(sys.argv[2])
     if mode == "extract":
         out_json = Path(sys.argv[3])
         pw = sys.argv[4] if len(sys.argv) > 4 else ""
         try:
-            res = do_extract(inp, pw or None)
+            res = do_extract(engine, inp, pw or None)
         except Exception as e:
             res = {"ok": False, "engine": "rapidocr_ai", "text": "", "ocr_available": True, "message": f"OCR error: {e}"}
         out_json.write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
@@ -162,7 +210,7 @@ def main() -> int:
         out_json = Path(sys.argv[4])
         pw = sys.argv[5] if len(sys.argv) > 5 else ""
         try:
-            res = do_searchable(inp, out_pdf, pw or None)
+            res = do_searchable(engine, inp, out_pdf, pw or None)
         except Exception as e:
             res = {"ok": False, "engine": "rapidocr_ai", "message": f"Searchable PDF error: {e}"}
         out_json.write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")

@@ -773,6 +773,32 @@ body {
   cursor: crosshair;
   display: block;
 }
+.prep-busy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border: 1px solid var(--accent);
+  border-left: 4px solid var(--accent);
+  background: var(--surface-recess);
+  color: var(--ink);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+.prep-spin {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  display: inline-block;
+  animation: lpSpin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes lpSpin { to { transform: rotate(360deg); } }
 .pv-box {
   background: var(--surface-recess);
   border: 1px solid var(--line);

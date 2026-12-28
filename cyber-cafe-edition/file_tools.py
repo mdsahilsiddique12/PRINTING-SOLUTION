@@ -420,12 +420,55 @@ def decrypt_encrypted_backup(raw_bytes: bytes, password: str) -> dict[str, Any]:
 #    + Acrobat-Lite (Rotate, Delete Page, Sign & Stamp, Local Text Extract)
 # ============================================================
 
+def orig_backup_path(file_path: Path) -> Path:
+    return file_path.parent / f"{file_path.name}.orig"
+
+
+def ensure_orig_backup(file_path: Path) -> Path:
+    """Save one untouched original copy inside the SAME cafe folder before destructive edits."""
+    bak = orig_backup_path(file_path)
+    if not bak.exists() and file_path.is_file():
+        bak.write_bytes(file_path.read_bytes())
+    return bak if bak.exists() else file_path
+
+
+def get_source_for_filter(file_path: Path) -> Path:
+    bak = orig_backup_path(file_path)
+    return bak if bak.is_file() else file_path
+
+
+def restore_orig_backup(file_path: Path) -> bool:
+    bak = orig_backup_path(file_path)
+    if not bak.is_file():
+        return False
+    file_path.write_bytes(bak.read_bytes())
+    return True
+
+
+def wipe_orig_backup(file_path: Path) -> None:
+    bak = orig_backup_path(file_path)
+    if bak.exists():
+        try:
+            sz = bak.stat().st_size
+            with open(bak, "r+b") as f:
+                if sz > 0:
+                    f.write(b"\x00" * min(sz, 4 * 1024 * 1024))
+                f.flush()
+            bak.unlink(missing_ok=True)
+        except Exception:
+            try:
+                bak.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+
 def apply_scan_filter(img: Image.Image, mode: str = "original") -> Image.Image:
     """
-    CamScanner / Acrobat-style document cleanup using ONLY Pillow + numpy (zero OpenCV bloat):
-    - 'original': EXIF-fixed clean RGB
-    - 'magic_color': whitens uneven paper shadows & boosts faded ink saturation/contrast
-    - 'crisp_bw': local adaptive background normalization -> pure white page, sharp black text
+    Print-grade smart document cleanup filters (NO dark-banner hollow halos!):
+    - 'original'    : untouched EXIF-corrected RGB
+    - 'magic_color' : gentle shadow brightening (only if photo is uneven) + rich true-color vibrancy
+    - 'crisp_bw'    : true print-ready grayscale! Clean digital PDFs use pure luminance grayscale
+                      so solid dark headers stay SOLID black (never hollow glowing outlines).
     """
     rgb = ImageOps.exif_transpose(img).convert("RGB")
     mode = (mode or "original").lower().strip()
@@ -434,38 +477,48 @@ def apply_scan_filter(img: Image.Image, mode: str = "original") -> Image.Image:
 
     arr = np.asarray(rgb, dtype=np.float32)
 
+    # Measure whether this looks like an uneven shadowed camera photo vs. a clean digital PDF/brochure
+    gray_small = np.asarray(rgb.convert("L").resize((48, 48), Image.Resampling.BILINEAR), dtype=np.float32)
+    bright_mask = gray_small > np.percentile(gray_small, 60)
+    bg_samples = gray_small[bright_mask] if bright_mask.any() else gray_small
+    bg_median = float(np.median(bg_samples))
+    bg_std = float(np.std(bg_samples))
+    is_shadowed_photo = (bg_median < 232.0 and bg_std > 14.0)
+
     if mode == "magic_color":
-        # Estimate smooth paper background via large downscale/upscale
-        small_w = max(8, rgb.width // 32)
-        small_h = max(8, rgb.height // 32)
-        bg_est = np.asarray(
-            rgb.resize((small_w, small_h), Image.Resampling.BILINEAR).resize((rgb.width, rgb.height), Image.Resampling.BILINEAR),
-            dtype=np.float32,
-        )
-        # Flatten shadows by dividing against local paper luminance (with gentle clamp)
-        bg_safe = np.maximum(bg_est, 95.0)
-        norm = np.clip((arr / bg_safe) * 248.0, 0, 255)
-        # Stretch contrast slightly and boost ink vibrancy
-        norm = np.clip((norm - 18.0) * 1.12, 0, 255)
+        if is_shadowed_photo:
+            small_w = max(6, rgb.width // 64)
+            small_h = max(6, rgb.height // 64)
+            bg_est = np.asarray(
+                rgb.resize((small_w, small_h), Image.Resampling.BILINEAR).resize((rgb.width, rgb.height), Image.Resampling.BILINEAR),
+                dtype=np.float32,
+            )
+            bg_safe = np.maximum(bg_est, 135.0)
+            norm = np.clip((arr / bg_safe) * 246.0, 0, 255)
+        else:
+            norm = arr.copy()
+        norm = np.clip((norm - 8.0) * 1.07, 0, 255)
         mean = norm.mean(axis=2, keepdims=True)
-        norm = np.clip(mean + (norm - mean) * 1.32, 0, 255)
+        norm = np.clip(mean + (norm - mean) * 1.28, 0, 255)
         return Image.fromarray(norm.astype(np.uint8), mode="RGB")
 
     if mode == "crisp_bw":
-        gray = rgb.convert("L")
-        g_arr = np.asarray(gray, dtype=np.float32)
-        small_w = max(8, rgb.width // 28)
-        small_h = max(8, rgb.height // 28)
-        bg_est = np.asarray(
-            gray.resize((small_w, small_h), Image.Resampling.BILINEAR).resize((rgb.width, rgb.height), Image.Resampling.BILINEAR),
-            dtype=np.float32,
-        )
-        # Adaptive shadow-normalized grayscale
-        norm = np.clip((g_arr / np.maximum(bg_est, 65.0)) * 255.0, 0, 255)
-        # Soft S-curve threshold: pure white paper, crisp dark ink (keeps smooth edges for print!)
-        crisp = np.where(norm > 205, 255.0, np.where(norm < 125, norm * 0.25, (norm - 125.0) * 3.18))
-        crisp_u8 = np.clip(crisp, 0, 255).astype(np.uint8)
-        return Image.fromarray(crisp_u8, mode="L").convert("RGB")
+        # Pure perceptual luminance grayscale — preserves solid headers, photos, icons & fine text cleanly!
+        lum = (0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2])
+        if is_shadowed_photo:
+            g_pil = Image.fromarray(lum.astype(np.uint8), mode="L")
+            sw = max(6, rgb.width // 72)
+            sh = max(6, rgb.height // 72)
+            bg_est = np.asarray(
+                g_pil.resize((sw, sh), Image.Resampling.BILINEAR).resize((rgb.width, rgb.height), Image.Resampling.BILINEAR),
+                dtype=np.float32,
+            )
+            # Blend 55% leveled + 45% original so solid dark banners NEVER wash out into white!
+            leveled = np.clip((lum / np.maximum(bg_est, 155.0)) * 250.0, 0, 255)
+            lum = 0.55 * leveled + 0.45 * lum
+        out_l = np.clip((lum - 14.0) * 1.12, 0, 255)
+        out_l = np.where(out_l >= 242.0, 255.0, out_l)
+        return Image.fromarray(out_l.astype(np.uint8), mode="L").convert("RGB")
 
     return rgb
 
@@ -676,8 +729,80 @@ def stamp_signature_on_pdf(
         return doc.tobytes(garbage=3, deflate=True)
 
 
+_ocr_daemon_lock = threading.Lock()
+_ocr_daemon_proc: subprocess.Popen[str] | None = None
+
+
+def _ensure_ocr_daemon() -> subprocess.Popen[str] | None:
+    """Keep a single warm RapidOCR child process alive (NO PyQt5 DLLs!) for ~5x faster OCR."""
+    global _ocr_daemon_proc
+    if _ocr_daemon_proc is not None and _ocr_daemon_proc.poll() is None:
+        return _ocr_daemon_proc
+    cmd = [sys.executable, str(_ocr_worker_script), "--daemon"]
+    kw: dict[str, Any] = {
+        "stdin": subprocess.PIPE,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.DEVNULL,
+        "text": True,
+        "encoding": "utf-8",
+        "bufsize": 1,
+    }
+    if os.name == "nt":
+        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    try:
+        proc = subprocess.Popen(cmd, **kw)
+        assert proc.stdout is not None
+        ready_line = proc.stdout.readline()
+        if ready_line and json.loads(ready_line).get("ready"):
+            _ocr_daemon_proc = proc
+            return proc
+        try:
+            proc.kill()
+        except Exception:
+            pass
+    except Exception:
+        pass
+    return None
+
+
+def _call_ocr_daemon(payload: dict[str, Any]) -> dict[str, Any] | None:
+    global _ocr_daemon_proc
+    with _ocr_daemon_lock:
+        for _attempt in range(2):
+            proc = _ensure_ocr_daemon()
+            if proc is None or proc.stdin is None or proc.stdout is None:
+                return None
+            try:
+                proc.stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")
+                proc.stdin.flush()
+                line = proc.stdout.readline()
+                if line:
+                    return json.loads(line)
+            except Exception:
+                pass
+            try:
+                proc.kill()
+            except Exception:
+                pass
+            _ocr_daemon_proc = None
+        return None
+
+
+def shutdown_ocr_daemon() -> None:
+    global _ocr_daemon_proc
+    with _ocr_daemon_lock:
+        if _ocr_daemon_proc is not None:
+            try:
+                if _ocr_daemon_proc.stdin:
+                    _ocr_daemon_proc.stdin.write(json.dumps({"cmd": "quit"}) + "\n")
+                    _ocr_daemon_proc.stdin.flush()
+                _ocr_daemon_proc.terminate()
+            except Exception:
+                pass
+            _ocr_daemon_proc = None
+
+
 def _run_ocr_subprocess(args: list[str], timeout: int = 120) -> int:
-    """Run ocr_worker.py in a clean Python process without PyQt5 loaded (avoids msvcp140.dll 0xC0000005)."""
     cmd = [sys.executable, str(_ocr_worker_script), *args]
     kw: dict[str, Any] = {"timeout": timeout, "capture_output": True}
     if os.name == "nt":
@@ -688,9 +813,9 @@ def _run_ocr_subprocess(args: list[str], timeout: int = 120) -> int:
 
 def extract_text_local(file_path: Path, pdf_password: str | None = None) -> dict[str, Any]:
     """
-    Offline zero-cloud Adobe-grade text extraction:
+    Fast offline zero-cloud Adobe-grade text extraction:
     1. Digital PDFs: instant native text via PyMuPDF.
-    2. Scanned PDFs / images: isolated RapidOCR neural subprocess (safe inside PyQt5 pythonw.exe!).
+    2. Scanned PDFs / images: warm persistent RapidOCR daemon (safe inside PyQt5 pythonw.exe!).
     3. Optional fallback: local Tesseract OCR (supports eng+hin if traineddata installed).
     """
     ext = file_path.suffix.lower()
@@ -716,8 +841,12 @@ def extract_text_local(file_path: Path, pdf_password: str | None = None) -> dict
                 "message": f"Extracted {len(joined)} chars of embedded text offline.",
             }
 
-    # Path 2: Isolated RapidOCR subprocess (zero PyQt5/msvcp140.dll collision!)
     if st["rapidocr"] and _ocr_worker_script.is_file():
+        dres = _call_ocr_daemon({"cmd": "extract", "input": str(file_path), "password": pdf_password or ""})
+        if dres is not None:
+            if dres.get("error") == "password_required":
+                raise PermissionError("PDF is password-protected.")
+            return dres
         fd, out_json_s = tempfile.mkstemp(prefix="lp_ocr_", suffix=".json")
         os.close(fd)
         out_json = Path(out_json_s)
@@ -731,13 +860,7 @@ def extract_text_local(file_path: Path, pdf_password: str | None = None) -> dict
                 if res.get("error") == "password_required":
                     raise PermissionError("PDF is password-protected.")
                 return res
-            return {
-                "ok": False,
-                "engine": "rapidocr_ai",
-                "text": "",
-                "ocr_available": True,
-                "message": f"OCR worker failed (exit {rc}).",
-            }
+            return {"ok": False, "engine": "rapidocr_ai", "text": "", "ocr_available": True, "message": f"OCR worker failed (exit {rc})."}
         finally:
             try:
                 out_json.unlink(missing_ok=True)
@@ -788,27 +911,39 @@ def make_searchable_pdf(file_path: Path, pdf_password: str | None = None, dpi: i
     if st["rapidocr"] and _ocr_worker_script.is_file():
         fd1, out_pdf_s = tempfile.mkstemp(prefix="lp_spdf_", suffix=".pdf")
         os.close(fd1)
-        fd2, out_json_s = tempfile.mkstemp(prefix="lp_smeta_", suffix=".json")
-        os.close(fd2)
         out_pdf = Path(out_pdf_s)
-        out_json = Path(out_json_s)
         try:
-            args = ["searchable", str(file_path), str(out_pdf), str(out_json)]
-            if pdf_password:
-                args.append(pdf_password)
-            rc = _run_ocr_subprocess(args, timeout=180)
-            meta = json.loads(out_json.read_text(encoding="utf-8")) if out_json.is_file() and out_json.stat().st_size > 0 else {}
-            if meta.get("error") == "password_required":
-                raise PermissionError("PDF is password-protected.")
-            if rc == 0 and meta.get("ok") and out_pdf.is_file() and out_pdf.stat().st_size > 0:
-                return out_pdf.read_bytes(), meta
-            raise RuntimeError(meta.get("message") or f"Searchable PDF worker failed (exit {rc}).")
-        finally:
-            for tp in (out_pdf, out_json):
+            dres = _call_ocr_daemon({"cmd": "searchable", "input": str(file_path), "output_pdf": str(out_pdf), "password": pdf_password or ""})
+            if dres is not None:
+                if dres.get("error") == "password_required":
+                    raise PermissionError("PDF is password-protected.")
+                if dres.get("ok") and out_pdf.is_file() and out_pdf.stat().st_size > 0:
+                    return out_pdf.read_bytes(), dres
+                raise RuntimeError(dres.get("message") or "Searchable PDF failed.")
+            fd2, out_json_s = tempfile.mkstemp(prefix="lp_smeta_", suffix=".json")
+            os.close(fd2)
+            out_json = Path(out_json_s)
+            try:
+                args = ["searchable", str(file_path), str(out_pdf), str(out_json)]
+                if pdf_password:
+                    args.append(pdf_password)
+                rc = _run_ocr_subprocess(args, timeout=180)
+                meta = json.loads(out_json.read_text(encoding="utf-8")) if out_json.is_file() and out_json.stat().st_size > 0 else {}
+                if meta.get("error") == "password_required":
+                    raise PermissionError("PDF is password-protected.")
+                if rc == 0 and meta.get("ok") and out_pdf.is_file() and out_pdf.stat().st_size > 0:
+                    return out_pdf.read_bytes(), meta
+                raise RuntimeError(meta.get("message") or f"Searchable PDF worker failed (exit {rc}).")
+            finally:
                 try:
-                    tp.unlink(missing_ok=True)
+                    out_json.unlink(missing_ok=True)
                 except Exception:
                     pass
+        finally:
+            try:
+                out_pdf.unlink(missing_ok=True)
+            except Exception:
+                pass
 
     # Fallback: Tesseract native PDF generator
     if st["tesseract"]:

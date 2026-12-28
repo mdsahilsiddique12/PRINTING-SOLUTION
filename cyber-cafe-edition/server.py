@@ -396,6 +396,7 @@ def _safe_delete_in_dir(path: Path, allowed_dir: Path, extra_default: Path | Non
         return False, False
     if not any(base in target.parents for base in allowed_bases):
         return False, False
+    file_tools.wipe_orig_backup(target)
     if not target.is_file():
         return True, False
     return True, secure_delete(target)
@@ -538,6 +539,7 @@ async def lifespan(_app: FastAPI):
     wt.start()
     yield
     stop.set()
+    file_tools.shutdown_ocr_daemon()
     discovery.stop()
 
 
@@ -2010,6 +2012,7 @@ async def counter_prep_info(body: PrepOcrBody, _sess: dict = Depends(require_cou
         "ext": obj["ext"].lower(),
         "size_bytes": p.stat().st_size,
         "pages": pages,
+        "has_original": file_tools.orig_backup_path(p).is_file(),
         "ocr_available": ocr_st["ocr_ready"],
         "ocr_status": ocr_st,
     }
@@ -2074,14 +2077,18 @@ async def counter_prep_filter(body: PrepFilterBody, sess: dict = Depends(require
     with _pdf_mem_lock:
         pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
     try:
-        if ext == ".pdf":
-            new_bytes = file_tools.filter_pdf_pages(p, flt, pdf_password=pw)
+        file_tools.ensure_orig_backup(p)
+        src_p = file_tools.get_source_for_filter(p)
+        if flt == "original":
+            file_tools.restore_orig_backup(p)
+        elif ext == ".pdf":
+            new_bytes = await asyncio.to_thread(file_tools.filter_pdf_pages, src_p, flt, pw)
             p.write_bytes(new_bytes)
         elif ext in file_tools.IMAGE_EXTS:
             from PIL import Image as _Im
-            with _Im.open(p) as im:
+            with _Im.open(src_p) as im:
                 cleaned = file_tools.apply_scan_filter(im, flt)
-                cleaned.save(p, format="PNG" if ext == ".png" else "JPEG", quality=90)
+                cleaned.save(p, format="PNG" if ext == ".png" else "JPEG", quality=92)
         else:
             raise HTTPException(status_code=400, detail="Filters support PDFs and images only.")
     except PermissionError:
@@ -2090,7 +2097,17 @@ async def counter_prep_filter(body: PrepFilterBody, sess: dict = Depends(require
         raise HTTPException(status_code=400, detail=str(e))
     _sync_after_prep_edit(st, obj, p)
     db.log_audit(_actor_label(sess), "prep_filter", f"Applied {flt} filter to {obj['filename']}")
-    return {"ok": True, "filter": flt}
+    return {"ok": True, "filter": flt, "has_original": file_tools.orig_backup_path(p).is_file()}
+
+
+@app.post("/api/counter/prep/restore-original")
+async def counter_prep_restore_original(body: PrepOcrBody, sess: dict = Depends(require_counter)):
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    if not file_tools.restore_orig_backup(p):
+        raise HTTPException(status_code=404, detail="No earlier edits to undo — this is already the original file.")
+    _sync_after_prep_edit(st, obj, p)
+    db.log_audit(_actor_label(sess), "prep_restore_original", f"Restored original {obj['filename']}")
+    return {"ok": True}
 
 
 @app.post("/api/counter/prep/stamp")
@@ -2130,6 +2147,7 @@ async def counter_prep_compress(body: PrepCompressBody, sess: dict = Depends(req
     with _pdf_mem_lock:
         pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
     try:
+        file_tools.ensure_orig_backup(p)
         if ext in file_tools.IMAGE_EXTS:
             out_bytes, meta = file_tools.compress_image_bytes(raw, preset=body.preset, target_kb=body.target_kb)
         elif ext == ".pdf":
@@ -2161,8 +2179,9 @@ async def counter_prep_ocr(body: PrepOcrBody, _sess: dict = Depends(require_coun
 
 @app.post("/api/counter/prep/searchable-pdf")
 async def counter_prep_searchable_pdf(body: PrepOcrBody, sess: dict = Depends(require_counter)):
-    """Adobe-style OCR: embeds invisible Ctrl+F searchable text layer into scanned PDF or image."""
+    """Adobe-style OCR: embeds invisible Ctrl+F searchable text layer directly into the ORIGINAL PDF."""
     obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    ext = obj["ext"].lower()
     with _pdf_mem_lock:
         pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
     try:
@@ -2171,9 +2190,22 @@ async def counter_prep_searchable_pdf(body: PrepOcrBody, sess: dict = Depends(re
         raise HTTPException(status_code=423, detail="PDF is password-protected.")
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+    if ext == ".pdf":
+        file_tools.ensure_orig_backup(p)
+        p.write_bytes(pdf_bytes)
+        _sync_after_prep_edit(st, obj, p)
+        db.log_audit(_actor_label(sess), "prep_searchable_pdf", f"Made original PDF searchable: {obj['filename']} ({meta.get('engine')}, {meta.get('lines')} lines)")
+        return {
+            "ok": True,
+            "in_place": True,
+            "engine": str(meta.get("engine", "rapidocr_ai")),
+            "lines": int(meta.get("lines", 0)),
+            "pages": int(meta.get("pages", 1)),
+            "size_kb": round(len(pdf_bytes) / 1024, 1),
+        }
     stem = Path(obj["filename"]).stem
     dl_name = f"{stem}_searchable.pdf"
-    db.log_audit(_actor_label(sess), "prep_searchable_pdf", f"OCR searchable PDF created for {obj['filename']} ({meta.get('engine')}, {meta.get('lines')} lines)")
+    db.log_audit(_actor_label(sess), "prep_searchable_pdf", f"Searchable PDF created from image {obj['filename']} ({meta.get('lines')} lines)")
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
