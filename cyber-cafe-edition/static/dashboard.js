@@ -10,6 +10,7 @@
     allowRemote: false,
     isHostPc: false,
     lang: (localStorage.getItem("lp_lang") === "hi") ? "hi" : "en",
+    theme: (localStorage.getItem("lp_theme") === "light") ? "light" : "dark",
     loginMode: location.pathname.startsWith("/staff") || location.pathname.startsWith("/s") ? "staff" : "owner",
     activeTab: "orders",
     filter: "",
@@ -25,77 +26,130 @@
   const DASH_I18N = {
     en: {
       nav: {
-        orders: "🧾 Orders & Queue",
-        printers: "🖨 Printers & Routing",
-        revenue: "📊 Revenue & Reports",
-        files: "📁 File Dropzone",
-        clip: "📋 Clipboard & Beam",
-        remote: "🖥 Remote PC Control",
-        poster: "📱 Customer & Staff QR",
-        health: "📈 PC Health & Tasks",
-        settings: "⚙ Shop, Pricing & Staff",
-        audit: "🛡 Audit Log",
+        orders: "01 ORDERS & QUEUE",
+        printers: "02 PRINTERS & ROUTE",
+        revenue: "03 REVENUE / LEDGER",
+        files: "04 FILE DROPZONE",
+        clip: "05 CLIPBOARD BEAM",
+        remote: "06 REMOTE PC CTRL",
+        poster: "07 QR ACCESS LINKS",
+        health: "08 SYSTEM TELEMETRY",
+        settings: "09 PRICING & STAFF",
+        audit: "10 SECURITY AUDIT",
       },
       titles: {
-        orders: "Customer Orders & Approval Queue",
-        printers: "Printers & Smart Routing",
-        poster: "Customer & Staff Quick-Connect QR",
-        revenue: "Revenue & Daily Reports",
-        remote: "Owner Remote PC Control",
-        health: "PC Health, Telemetry & Task Manager",
-        files: "Owner File Dropzone",
-        clip: "Two-Way & Cross-PC Clipboard",
-        settings: "Shop Profile, Pricing & Roles",
-        audit: "Security & Operations Audit Log",
+        orders: "ORDERS & QUEUE",
+        printers: "PRINTERS & ROUTING",
+        poster: "QR ACCESS LINKS",
+        revenue: "REVENUE & LEDGER",
+        remote: "REMOTE PC CONTROL",
+        health: "SYSTEM TELEMETRY",
+        files: "FILE DROPZONE",
+        clip: "CLIPBOARD & BEAM",
+        settings: "PRICING & STAFF",
+        audit: "SECURITY AUDIT",
       },
       filters: {
         "": "All",
-        awaiting_approval: "Awaiting Approval",
+        awaiting_approval: "Awaiting",
         printing: "Printing",
-        completed: "Completed",
+        completed: "Printed",
         unpaid: "Unpaid",
         rejected: "Rejected",
       },
-      refresh: "↻ Refresh",
-      logout: "Sign Out",
+      refresh: "↻ SYNC",
+      logout: "[ SIGN OUT ]",
     },
     hi: {
       nav: {
-        orders: "🧾 ऑर्डर और कतार",
-        printers: "🖨 प्रिंटर व रूटिंग",
-        revenue: "📊 कमाई व रिपोर्ट",
-        files: "📁 फ़ाइल ड्रॉपज़ोन",
-        clip: "📋 क्लिपबोर्ड व बीम",
-        remote: "🖥 रिमोट PC कंट्रोल",
-        poster: "📱 ग्राहक व स्टाफ़ QR",
-        health: "📈 PC हेल्थ व टास्क",
-        settings: "⚙ शॉप, रेट व स्टाफ़",
-        audit: "🛡 ऑडिट लॉग",
+        orders: "01 ऑर्डर व कतार",
+        printers: "02 प्रिंटर व रूटिंग",
+        revenue: "03 कमाई व रिपोर्ट",
+        files: "04 फ़ाइल ड्रॉपज़ोन",
+        clip: "05 क्लिपबोर्ड बीम",
+        remote: "06 रिमोट PC कंट्रोल",
+        poster: "07 ग्राहक व स्टाफ़ QR",
+        health: "08 सिस्टम टेलीमेट्री",
+        settings: "09 रेट व स्टाफ़",
+        audit: "10 ऑडिट लॉग",
       },
       titles: {
-        orders: "ग्राहक ऑर्डर और अप्रूवल कतार",
-        printers: "प्रिंटर और स्मार्ट रूटिंग",
-        poster: "ग्राहक और स्टाफ़ QR कनेक्ट",
-        revenue: "कमाई और दैनिक रिपोर्ट",
-        remote: "ओनर रिमोट PC कंट्रोल",
-        health: "PC हेल्थ और टास्क मैनेजर",
-        files: "ओनर फ़ाइल ड्रॉपज़ोन",
-        clip: "टू-वे और क्रॉस-PC क्लिपबोर्ड",
-        settings: "शॉप प्रोफ़ाइल, रेट और स्टाफ़",
-        audit: "सिक्योरिटी ऑडिट लॉग",
+        orders: "ऑर्डर और कतार",
+        printers: "प्रिंटर व रूटिंग",
+        poster: "QR कनेक्ट लिंक",
+        revenue: "कमाई और रिपोर्ट",
+        remote: "रिमोट PC कंट्रोल",
+        health: "सिस्टम टेलीमेट्री",
+        files: "फ़ाइल ड्रॉपज़ोन",
+        clip: "क्लिपबोर्ड बीम",
+        settings: "रेट और स्टाफ़",
+        audit: "सिक्योरिटी ऑडिट",
       },
       filters: {
         "": "सभी",
         awaiting_approval: "प्रतीक्षारत",
-        printing: "प्रिंट हो रहा",
-        completed: "पूर्ण",
+        printing: "प्रिंटिंग",
+        completed: "प्रिंटेड",
         unpaid: "बकाया",
         rejected: "अस्वीकृत",
       },
       refresh: "↻ रीफ़्रेश",
-      logout: "साइन आउट",
+      logout: "[ साइन आउट ]",
     },
   };
+
+  function applyTheme() {
+    document.documentElement.setAttribute("data-theme", state.theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", state.theme === "light" ? "#E7E5DF" : "#252932");
+    if ($("#themeBtn")) {
+      $("#themeBtn").textContent = state.theme === "light" ? "LIGHT ● | DARK" : "LIGHT | ● DARK";
+    }
+  }
+
+  function toggleTheme() {
+    state.theme = state.theme === "light" ? "dark" : "light";
+    localStorage.setItem("lp_theme", state.theme);
+    applyTheme();
+  }
+
+  function updateTelemetryStrip() {
+    const active = state.jobs.filter((j) => j.status === "awaiting_approval" || j.status === "printing").length;
+    if ($("#telQueue")) $("#telQueue").textContent = `${String(active).padStart(2, "0")} ACTIVE`;
+    // Update live filter badge counts
+    const dict = DASH_I18N[state.lang] || DASH_I18N.en;
+    const counts = {
+      "": state.jobs.length,
+      awaiting_approval: state.jobs.filter((j) => j.status === "awaiting_approval").length,
+      printing: state.jobs.filter((j) => j.status === "printing").length,
+      completed: state.jobs.filter((j) => j.status === "completed").length,
+      unpaid: state.jobs.filter((j) => !j.paid && j.status !== "rejected" && j.status !== "cancelled").length,
+      rejected: state.jobs.filter((j) => j.status === "rejected").length,
+    };
+    $$(".chip[data-filter]").forEach((c) => {
+      const k = c.dataset.filter;
+      if (k in dict.filters) {
+        c.textContent = `${dict.filters[k]} [${String(counts[k] ?? 0).padStart(2, "0")}]`;
+      }
+    });
+  }
+
+  async function refreshStripSummary() {
+    try {
+      const w = await api("/api/counter/watched-folder");
+      if ($("#telWatch")) {
+        $("#telWatch").textContent = w.watch_enabled ? "ACTIVE" : "OFF";
+        $("#telWatch").classList.toggle("tele-ok", Boolean(w.watch_enabled));
+      }
+    } catch (_) {}
+    if (state.role === "owner") {
+      try {
+        const { currency: cur, stats } = await api("/api/admin/stats");
+        if ($("#telToday")) $("#telToday").textContent = `${cur}${stats.today.total_revenue.toFixed(2)}`;
+        if ($("#telSheets")) $("#telSheets").textContent = `${stats.month.bw_sheets} BW / ${stats.month.color_sheets} CLR`;
+      } catch (_) {}
+    }
+  }
 
   function applyDashLang() {
     const dict = DASH_I18N[state.lang] || DASH_I18N.en;
@@ -201,9 +255,11 @@
     if ($("#hostSelfNotice")) $("#hostSelfNotice").classList.toggle("hidden", !state.isHostPc);
 
     connectWs();
+    applyTheme();
     applyDashLang();
     loadPrinters();
     loadJobs();
+    refreshStripSummary();
     if (state.role === "owner") {
       loadPoster();
       loadStaffScreens();
@@ -284,6 +340,8 @@
       }
     }
     renderJobs();
+    updateTelemetryStrip();
+    refreshStripSummary();
   }
 
   function renderJobs() {
@@ -293,7 +351,7 @@
     else if (state.filter) list = list.filter((j) => j.status === state.filter);
 
     if (!list.length) {
-      wrap.innerHTML = `<div class="empty">No matching orders found.</div>`;
+      wrap.innerHTML = `<div class="empty">NO MATCHING ORDERS IN DISPATCH QUEUE.</div>`;
       return;
     }
 
@@ -307,39 +365,44 @@
         ? `<input type="checkbox" class="jchk" data-id="${esc(j.id)}" ${state.selected.has(j.id) ? "checked" : ""} />`
         : `<span></span>`;
       const approveBtn = (j.status === "awaiting_approval" || j.status === "failed") && !j.wiped
-        ? `<button class="btn btn-hot btn-sm" data-approve="${esc(j.id)}">✓ Approve &amp; Print</button>` : "";
+        ? `<button class="btn btn-hot btn-sm" data-approve="${esc(j.id)}">APPROVE →</button>` : "";
       const rejectBtn = j.status === "awaiting_approval"
-        ? `<button class="btn btn-danger btn-sm" data-reject="${esc(j.id)}">✕ Reject</button>` : "";
-      const paidBtn = `<button class="btn ${j.paid ? "btn-ok" : ""} btn-sm" data-paid="${esc(j.id)}" data-next="${j.paid ? 0 : 1}">${j.paid ? "✓ Paid" : "Mark Paid"}</button>`;
+        ? `<button class="btn btn-danger btn-sm" data-reject="${esc(j.id)}">REJ</button>` : "";
+      const paidBtn = `<button class="btn ${j.paid ? "btn-ok" : ""} btn-sm" data-paid="${esc(j.id)}" data-next="${j.paid ? 0 : 1}">${j.paid ? "PAID ✓" : "PAY"}</button>`;
       const wipeBtn = !j.wiped
-        ? `<button class="btn btn-danger btn-sm" data-wipe="${esc(j.id)}">Shred</button>` : `<span class="badge">Wiped</span>`;
+        ? `<button class="btn btn-danger btn-sm" data-wipe="${esc(j.id)}">SHRED</button>` : `<span class="badge">WIPED</span>`;
+      const statusBadgeCls = j.status === "completed" ? "b-paid" : (j.status === "awaiting_approval" || j.status === "printing" ? "b-unpaid" : "");
       return `
       <div class="job-card st-${esc(j.status)}">
         ${chk}
-        <div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <span class="tk">#${j.ticket_no}</span>
-            <span class="jname">${esc(j.customer_name)} — ${esc(j.filename)}</span>
-            ${j.pdf_locked ? `<span class="badge b-unpaid">🔒 LOCKED PDF</span>` : ""}
-            <span class="badge">${esc(j.status.replace("_", " "))}</span>
-            <span class="badge ${j.paid ? "b-paid" : "b-unpaid"}">${j.paid ? "PAID" : "UNPAID"}</span>
+        <span class="tk">#${j.ticket_no}</span>
+        <div style="min-width:0">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <span class="jname">${esc(j.customer_name)}</span>
+            <span class="jmeta">/</span>
+            <span class="jname" style="font-weight:500">${esc(j.filename)}</span>
+            ${j.pdf_locked ? `<span class="badge b-unpaid">LOCKED</span>` : ""}
           </div>
-          <div class="jmeta">
-            ${j.billable_pages > 0 ? `${j.billable_pages} pg × ${j.copies}` : `Locked PDF × ${j.copies}`} · ${j.color_mode.toUpperCase()} · ${esc(j.paper_size)} · ${j.duplex ? "2-Sided" : "Single"} · ${j.nup}-up ·
-            <strong>${j.price > 0 ? `${esc(j.currency)}${Number(j.price).toFixed(2)}` : "Enter password / download"}</strong>
-            ${j.note ? ` · Note: "${esc(j.note)}"` : ""}
-          </div>
-          <div class="jmeta">${esc(j.status_message || "")}</div>
+          <div class="jmeta">${esc(j.status_message || "")}${j.note ? ` · "${esc(j.note)}"` : ""}</div>
+        </div>
+        <div class="jmeta" style="margin-top:0">
+          <div>${j.billable_pages > 0 ? `${j.billable_pages}P × ${j.copies}C` : `LOCKED × ${j.copies}`} · ${j.color_mode.toUpperCase()} · ${esc(j.paper_size)}</div>
+          <div>${j.duplex ? "2-SIDED" : "1-SIDED"} · ${j.nup}-UP</div>
+          ${approveBtn ? `<select class="select" style="margin-top:5px;padding:3px 6px;min-height:28px;font-size:0.7rem" data-prn="${esc(j.id)}">${pOpts(j.printer_name)}</select>` : ""}
+        </div>
+        <div class="jprice">${j.price > 0 ? `${esc(j.currency)}${Number(j.price).toFixed(2)}` : "—"}</div>
+        <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">
+          <span class="badge ${statusBadgeCls}">${esc(j.status.replace("_", " "))}</span>
+          <span class="badge ${j.paid ? "b-paid" : "b-unpaid"}">${j.paid ? "PAID" : "UNPAID"}</span>
         </div>
         <div class="jacts">
-          ${approveBtn ? `<select class="select" style="width:170px;padding:5px 7px;font-size:0.76rem" data-prn="${esc(j.id)}">${pOpts(j.printer_name)}</select>` : ""}
-          ${!j.wiped ? `<button class="btn btn-sm" data-prep-type="job" data-prep-id="${esc(j.id)}" title="Rotate, filter, sign, compress or OCR">✎ Edit</button>` : ""}
-          ${!j.wiped ? `<a class="btn btn-sm" href="/api/counter/jobs/${esc(j.id)}/download" download>↓ Download</a>` : ""}
-          ${!j.wiped && j.ext === ".pdf" ? `<button class="btn btn-sm" data-split="${esc(j.id)}" title="Auto-detect Color vs B&W pages and split print">🎨 Split</button>` : ""}
-          <button class="btn btn-sm" data-pv="${esc(j.id)}">Preview</button>
-          <a class="btn btn-sm" href="/api/counter/receipt/${esc(j.id)}" target="_blank">Receipt</a>
-          ${paidBtn}
           ${approveBtn}
+          ${!j.wiped ? `<button class="btn btn-sm" data-prep-type="job" data-prep-id="${esc(j.id)}" title="Rotate, filter, sign, compress or OCR">EDIT</button>` : ""}
+          ${!j.wiped && j.ext === ".pdf" ? `<button class="btn btn-sm" data-split="${esc(j.id)}" title="Auto-detect Color vs B&W pages and split print">SPLIT</button>` : ""}
+          <button class="btn btn-sm" data-pv="${esc(j.id)}">VIEW</button>
+          ${!j.wiped ? `<a class="btn btn-sm" href="/api/counter/jobs/${esc(j.id)}/download" download>DL</a>` : ""}
+          <a class="btn btn-sm" href="/api/counter/receipt/${esc(j.id)}" target="_blank">RCPT</a>
+          ${paidBtn}
           ${rejectBtn}
           ${wipeBtn}
         </div>
@@ -1590,18 +1653,35 @@
     toast("Extracted text copied!");
   });
 
+  if ($("#themeBtn")) {
+    $("#themeBtn").addEventListener("click", toggleTheme);
+  }
   if ($("#langBtn")) {
     $("#langBtn").addEventListener("click", () => {
       state.lang = state.lang === "en" ? "hi" : "en";
       localStorage.setItem("lp_lang", state.lang);
       applyDashLang();
+      updateTelemetryStrip();
     });
   }
+  window.addEventListener("keydown", (e) => {
+    const tag = (e.target?.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "d" || e.key === "D") toggleTheme();
+    else if ((e.key === "r" || e.key === "R") && $("#repeatLastBtn") && !$("#repeatLastBtn").classList.contains("hidden")) {
+      $("#repeatLastBtn").click();
+    } else if ((e.key === "a" || e.key === "A") && state.activeTab === "orders") {
+      const first = document.querySelector("[data-approve]");
+      if (first) first.click();
+    }
+  });
 
   $("#pvClose").addEventListener("click", () => $("#previewModal").classList.add("hidden"));
   $("#pvPrev").addEventListener("click", () => { if (state.pvPage > 0) { state.pvPage--; renderPvPage(); } });
   $("#pvNext").addEventListener("click", () => { if (state.pvJob && state.pvPage < state.pvJob.total_pages - 1) { state.pvPage++; renderPvPage(); } });
 
+  applyTheme();
   applyDashLang();
 
   api("/api/auth/me").then((me) => {

@@ -1,10 +1,13 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#DFE5EE" />
-  <title>LANPulse Cyber Cafe — Counter Control</title>
+  <meta name="theme-color" content="#262B34" />
+  <title>LANPulse // Counter Control</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/dashboard.css" />
 </head>
 <body>
@@ -30,40 +33,54 @@
     <aside class="side">
       <div class="brand">
         <span class="brand-dot"></span>
-        <div>
-          <strong>LANPulse Cafe</strong>
+        <div style="min-width:0">
+          <strong>LANPULSE.CAFE</strong>
           <small id="roleBadge">OWNER</small>
         </div>
       </div>
 
       <nav class="nav">
-        <button class="nbtn active" data-tab="orders">🧾 Orders &amp; Queue</button>
-        <button class="nbtn" data-tab="printers">🖨 Printers &amp; Routing</button>
-        <button class="nbtn" data-tab="revenue">📊 Revenue &amp; Reports</button>
-        <button class="nbtn" data-tab="files">📁 File Dropzone</button>
-        <button class="nbtn" data-tab="clip">📋 Clipboard &amp; Beam</button>
-        <button class="nbtn remote-perm" data-tab="remote">🖥 Remote PC Control</button>
-        <button class="nbtn owner-only" data-tab="poster">📱 Customer &amp; Staff QR</button>
-        <button class="nbtn owner-only" data-tab="health">📈 PC Health &amp; Tasks</button>
-        <button class="nbtn owner-only" data-tab="settings">⚙ Shop, Pricing &amp; Staff</button>
-        <button class="nbtn owner-only" data-tab="audit">🛡 Audit Log</button>
+        <button class="nbtn active" data-tab="orders">01 ORDERS &amp; QUEUE</button>
+        <button class="nbtn" data-tab="printers">02 PRINTERS &amp; ROUTE</button>
+        <button class="nbtn" data-tab="revenue">03 REVENUE / LEDGER</button>
+        <button class="nbtn" data-tab="files">04 FILE DROPZONE</button>
+        <button class="nbtn" data-tab="clip">05 CLIPBOARD BEAM</button>
+        <button class="nbtn remote-perm" data-tab="remote">06 REMOTE PC CTRL</button>
+        <button class="nbtn owner-only" data-tab="poster">07 QR ACCESS LINKS</button>
+        <button class="nbtn owner-only" data-tab="health">08 SYSTEM TELEMETRY</button>
+        <button class="nbtn owner-only" data-tab="settings">09 PRICING &amp; STAFF</button>
+        <button class="nbtn owner-only" data-tab="audit">10 SECURITY AUDIT</button>
       </nav>
 
       <div class="side-foot">
-        <div class="live-pill" id="wsStatus">● Counter Live</div>
-        <button id="logoutBtn" class="btn btn-sm btn-block">Sign Out</button>
+        <div class="live-pill" id="wsStatus">● COUNTER LIVE</div>
+        <button id="logoutBtn" class="btn btn-sm btn-block">[ SIGN OUT ]</button>
       </div>
     </aside>
 
     <main class="main">
-      <header class="top">
-        <h2 id="pageTitle">Customer Orders &amp; Approval Queue</h2>
+      <!-- Top Telemetry Command Strip -->
+      <div class="tele-strip">
+        <div class="tele-cells">
+          <div class="tele-cell"><span class="tele-k">QUEUE</span><strong id="telQueue">00 ACTIVE</strong></div>
+          <div class="tele-cell"><span class="tele-k">REV_TODAY</span><strong id="telToday">—</strong></div>
+          <div class="tele-cell tele-hide-sm"><span class="tele-k">SHEETS_MO</span><strong id="telSheets">—</strong></div>
+          <div class="tele-cell tele-hide-md"><span class="tele-k">WATCHED_DIR</span><strong id="telWatch">OFF</strong></div>
+        </div>
         <div class="top-right">
+          <button id="themeBtn" class="btn btn-sm" title="Switch Light / Graphite Dark theme (D)">LIGHT | DARK</button>
           <button id="langBtn" class="btn btn-sm" title="Switch English / Hindi">EN | हिं</button>
-          <button id="shareMyScreenBtn" class="btn btn-sm hidden" title="Share your screen live with the Owner">🖥 Share My Screen</button>
-          <button id="repeatLastBtn" class="btn btn-sm hidden" title="Reprint the last printed job after a paper jam">↻ Repeat Last</button>
-          <button id="batchPrintBtn" class="btn btn-hot btn-sm hidden">Print Selected (0)</button>
-          <button id="refreshBtn" class="btn btn-sm">↻ Refresh</button>
+          <button id="shareMyScreenBtn" class="btn btn-sm hidden" title="Share your screen live with the Owner">SHARE SCREEN</button>
+          <button id="repeatLastBtn" class="btn btn-sm hidden" title="Reprint the last printed job after a paper jam (R)">↻ REPEAT</button>
+          <button id="batchPrintBtn" class="btn btn-hot btn-sm hidden">PRINT (0)</button>
+          <button id="refreshBtn" class="btn btn-sm">↻ SYNC</button>
+        </div>
+      </div>
+
+      <header class="top">
+        <div>
+          <div class="tag" id="moduleTag">DISPATCH // REAL-TIME CONTROL LEDGER</div>
+          <h2 id="pageTitle">ORDERS &amp; QUEUE</h2>
         </div>
       </header>
 
@@ -71,14 +88,31 @@
       <section id="tab-orders" class="tab active">
         <div class="filters">
           <button class="chip active" data-filter="">All</button>
-          <button class="chip" data-filter="awaiting_approval">Awaiting Approval</button>
+          <button class="chip" data-filter="awaiting_approval">Awaiting</button>
           <button class="chip" data-filter="printing">Printing</button>
-          <button class="chip" data-filter="completed">Completed</button>
+          <button class="chip" data-filter="completed">Printed</button>
           <button class="chip" data-filter="unpaid">Unpaid</button>
           <button class="chip" data-filter="rejected">Rejected</button>
         </div>
-        <div id="jobsList" class="jobs-list">
-          <div class="empty">No customer print orders yet. Share the Counter QR Poster to start receiving jobs!</div>
+        <div class="ledger-wrap">
+          <div class="ledger-head">
+            <span></span>
+            <span>TICKET</span>
+            <span>CUSTOMER // PAYLOAD</span>
+            <span>SPEC</span>
+            <span style="text-align:right">CHARGE</span>
+            <span>STATUS</span>
+            <span>DISPATCH OPS</span>
+          </div>
+          <div id="jobsList" class="jobs-list">
+            <div class="empty">No customer print orders yet. Share the Counter QR Poster to start receiving jobs.</div>
+          </div>
+        </div>
+        <div class="ops-bar">
+          <span><strong>[R]</strong> REPEAT LAST</span>
+          <span><strong>[D]</strong> LIGHT / DARK</span>
+          <span><strong>[A]</strong> FIRST AWAITING</span>
+          <span class="ops-right">HYBRID BRUTALIST // NEUMORPHIC</span>
         </div>
       </section>
 
