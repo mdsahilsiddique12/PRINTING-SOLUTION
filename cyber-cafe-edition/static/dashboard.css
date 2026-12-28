@@ -236,6 +236,29 @@ body {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+.brand-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  display: block;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(255, 74, 28, 0.35);
+}
+.login-logo {
+  width: 52px;
+  height: 52px;
+  border-radius: 11px;
+  display: block;
+  margin: 0 auto 10px;
+  box-shadow: 0 6px 18px rgba(255, 74, 28, 0.36);
+}
+.modal-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  display: block;
+  flex-shrink: 0;
+}
 .brand-dot {
   width: 12px;
   height: 12px;
@@ -410,7 +433,60 @@ body {
 }
 .subtabs4 { grid-template-columns: repeat(4, 1fr); }
 .subtabs5 { grid-template-columns: repeat(5, 1fr); }
+.subtabs6 { grid-template-columns: repeat(6, 1fr); }
 .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+
+/* ---------- License, Trial Banner & Plan Comparison Grid ---------- */
+.lic-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 10px 0 0;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--amber);
+  border-left: 4px solid var(--amber);
+  border-radius: 3px;
+  box-shadow: var(--nm-sm);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 0.74rem;
+}
+.lic-banner.lic-locked {
+  border-color: var(--red);
+  border-left-color: var(--red);
+  background: rgba(255, 92, 114, 0.12);
+}
+.plans-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  background: var(--surface-recess);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--line);
+  border-radius: 3px;
+  box-shadow: var(--nm-sm);
+}
+.plan-card.plan-pop { border-top-color: var(--accent); }
+.plan-card.plan-cur { border-color: var(--green); border-top-color: var(--green); }
+.plan-price {
+  font-family: "Space Grotesk", "JetBrains Mono", monospace;
+  font-size: 1.7rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.1;
+}
+.plan-price small { font-size: 0.72rem; color: var(--muted); font-family: "JetBrains Mono", monospace; font-weight: 600; }
+.plan-feats { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 0.78rem; color: var(--ink-soft); flex: 1; }
+.plan-feats li::before { content: "✓ "; color: var(--green); font-weight: 800; }
+@media (max-width: 960px) { .plans-grid, .subtabs6 { grid-template-columns: 1fr; } }
 
 .folder-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .folder-card {

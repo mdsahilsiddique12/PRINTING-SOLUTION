@@ -1,8 +1,8 @@
 {
-  "version": "2.3.1",
-  "notice_id": "2.3.1-r1",
+  "version": "2.4.0",
+  "notice_id": "2.4.0-r1",
   "released_at": "2026-12-28",
-  "notes": "Restored all-in-one Host PC Control Launcher (Start/Stop Café, 5G/Wi-Fi/Staff QRs, Copy Links, Firewall Setup, and Forgot-PIN Reset / Setup with Show PINs toggle).",
+  "notes": "Commercial licensing engine with tamper-resistant 14-day free trial, Ed25519 1-year keys (1-PC / 3-PC / 5-PC plans), Plan Comparison modal, one-click upgrade email, and live plan prices.",
   "download_url": "https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulseCafe-Setup.exe",
   "web_base_url": "https://raw.githubusercontent.com/mdsahilsiddique12/PRINTING-SOLUTION/main/cyber-cafe-edition/static",
   "web_files": [
@@ -13,6 +13,23 @@
     "kiosk.css",
     "kiosk.js"
   ],
+  "plans": {
+    "SOLO_1PC": {
+      "name": "1-PC Solo Counter",
+      "price_inr": 999,
+      "billing": "per year"
+    },
+    "CAFE_3PC": {
+      "name": "3-PC Cyber Café",
+      "price_inr": 1999,
+      "billing": "per year"
+    },
+    "CAFE_5PC": {
+      "name": "5-PC Pro Centre",
+      "price_inr": 2999,
+      "billing": "per year"
+    }
+  },
   "support": {
     "phone": "+91 8581868466",
     "email": "mdsahilsiddique12@gmail.com",

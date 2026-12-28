@@ -16,6 +16,7 @@
   <!-- Login Gate -->
   <div id="loginView" class="login-wrap hidden">
     <div class="login-card">
+      <img src="/static/kiosk-icon-192.png" alt="LANPulse" class="login-logo" />
       <div class="tag" id="loginPortalTag">CYBER CAFE &amp; PRINT SHOP EDITION</div>
       <h1 id="loginHeading">LANPulse Counter</h1>
       <div class="filters" style="justify-content:center;margin:14px 0 12px">
@@ -27,15 +28,15 @@
       <input id="pinInput" class="input pin-box" type="password" inputmode="numeric" maxlength="8" placeholder="••••••" />
       <div id="loginErr" class="err-text"></div>
       <button id="loginBtn" class="btn btn-hot btn-block">Sign In to Counter</button>
-      <a id="hostLauncherLink" href="/launcher" class="btn btn-block hidden" style="margin-top:10px">Start/Stop Café &amp; Reset PINs (Host PC)</a>
+      <button type="button" id="hostLauncherBtn" class="btn btn-block hidden" style="margin-top:10px">Open QR / Launcher &amp; Reset PINs</button>
     </div>
   </div>
 
   <!-- Main Control Center -->
   <div id="appView" class="shell hidden">
     <aside class="side">
-      <button type="button" id="profileOpenBtn" class="brand" title="View profile details &amp; updates">
-        <span class="brand-dot"></span>
+      <button type="button" id="profileOpenBtn" class="brand" title="View profile details, QR launcher &amp; updates">
+        <img src="/static/kiosk-icon-192.png" alt="LANPulse" class="brand-logo" />
         <div style="min-width:0;flex:1">
           <strong>LANPULSE.CAFE</strong>
           <small id="roleBadge">OWNER</small>
@@ -71,13 +72,22 @@
           <div class="tele-cell tele-hide-md"><span class="tele-k">WATCHED_DIR</span><strong id="telWatch">OFF</strong></div>
         </div>
         <div class="top-right">
-          <a id="launcherNavBtn" href="/launcher" class="btn btn-sm hidden" title="Start/Stop Café, QR Codes &amp; Reset PINs (Host PC only)">⌂ LAUNCHER</a>
+          <button type="button" id="launcherNavBtn" class="btn btn-sm hidden" title="Open Server &amp; QR Window (Host PC only)">⌂ QR / LAUNCHER</button>
           <button id="themeBtn" class="btn btn-sm" title="Switch Light / Graphite Dark theme (D)">LIGHT | DARK</button>
           <button id="langBtn" class="btn btn-sm" title="Switch English / Hindi">EN | हिं</button>
           <button id="shareMyScreenBtn" class="btn btn-sm hidden" title="Share your screen live with the Owner">SHARE SCREEN</button>
           <button id="repeatLastBtn" class="btn btn-sm hidden" title="Reprint the last printed job after a paper jam (R)">↻ REPEAT</button>
           <button id="batchPrintBtn" class="btn btn-hot btn-sm hidden">PRINT (0)</button>
           <button id="refreshBtn" class="btn btn-sm">↻ SYNC</button>
+        </div>
+      </div>
+
+      <!-- License / Trial Soft-Lock Status Banner -->
+      <div id="licenseBanner" class="lic-banner hidden">
+        <span id="licBannerText">Trial active</span>
+        <div class="row-btns">
+          <button type="button" id="licBannerCompareBtn" class="btn btn-sm">Compare Plans</button>
+          <button type="button" id="licBannerActBtn" class="btn btn-hot btn-sm">Activate / Upgrade</button>
         </div>
       </div>
 
@@ -244,12 +254,13 @@
 
       <!-- TAB: SETTINGS & PRICING (OWNER ONLY — HORIZONTAL BARS!) -->
       <section id="tab-settings" class="tab">
-        <div class="subtabs subtabs5" role="tablist" aria-label="Shop settings sections">
-          <button type="button" class="subtab active" data-settab="shop">🏪 Shop &amp; Pricing</button>
-          <button type="button" class="subtab" data-settab="pins">🔐 Role PINs</button>
-          <button type="button" class="subtab" data-settab="staff">👥 Staff IDs &amp; Remote</button>
-          <button type="button" class="subtab" data-settab="privacy">🛡 File Privacy</button>
-          <button type="button" class="subtab" data-settab="backup">💾 Backup</button>
+        <div class="subtabs subtabs6" role="tablist" aria-label="Shop settings sections">
+          <button type="button" class="subtab active" data-settab="shop">Shop &amp; Pricing</button>
+          <button type="button" class="subtab" data-settab="pins">Role PINs</button>
+          <button type="button" class="subtab staff-plan-only" data-settab="staff">Staff IDs &amp; Remote</button>
+          <button type="button" class="subtab" data-settab="privacy">File Privacy</button>
+          <button type="button" class="subtab" data-settab="backup">Backup</button>
+          <button type="button" class="subtab" data-settab="license">License &amp; Plans</button>
         </div>
 
         <!-- Pane 1: Shop Profile & Pricing (Horizontal Grid — Fits Without Scrolling!) -->
@@ -376,9 +387,58 @@
             </div>
           </div>
         </div>
-      </section>
+        <!-- Pane 6: License, 14-Day Trial, Key Activation & Plan Upgrade -->
+        <div id="setpane-license" class="setpane hidden">
+          <div class="card">
+            <div class="card-h">
+              <div>
+                <h3 style="margin:0">License &amp; Plan Status</h3>
+                <div class="jmeta" id="licSummarySub">Checking license...</div>
+              </div>
+              <div class="row-btns">
+                <span id="licStatusBadge" class="badge b-unpaid">TRIAL</span>
+                <button type="button" id="licCompareBtn" class="btn btn-hot btn-sm">Compare All Plans</button>
+              </div>
+            </div>
+            <div class="grid4">
+              <div class="profile-cell"><span>Current Plan</span><strong id="licPlanVal">—</strong></div>
+              <div class="profile-cell"><span>Days Remaining</span><strong id="licDaysVal">—</strong></div>
+              <div class="profile-cell"><span>Organisation ID</span><strong id="licOrgVal" style="user-select:all">—</strong></div>
+              <div class="profile-cell"><span>Machine ID</span><strong id="licHwVal" style="user-select:all">—</strong></div>
+            </div>
+            <p class="muted" id="licMsgText" style="margin:10px 0 0"></p>
+          </div>
 
-      <!-- TAB: AUDIT LOG (OWNER ONLY) -->
+          <div class="grid2 mt">
+            <div class="card">
+              <div class="card-h"><h3>Activate 1-Year License Key</h3></div>
+              <p class="muted" style="margin-top:-6px">Paste the digitally signed <code>LPC1...</code> key issued for your Organisation ID. Verification works 100% offline.</p>
+              <textarea id="licKeyInput" class="input" rows="4" placeholder="LPC1.eyJ..."></textarea>
+              <div class="row-btns mt" style="justify-content:space-between">
+                <span id="licActMsg" class="jmeta"></span>
+                <button type="button" id="licActivateBtn" class="btn btn-hot">Activate License Key</button>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-h"><h3>Upgrade / Request Key (1-Click Email)</h3></div>
+              <p class="muted" style="margin-top:-6px">Opens a pre-filled email with your Shop Name, Org ID, Machine ID &amp; custom notes straight to <strong>mdsahilsiddique12@gmail.com</strong>.</p>
+              <div class="field">
+                <label>Requested Plan</label>
+                <select id="licReqPlan" class="select">
+                  <option value="SOLO_1PC">1-PC Solo Counter (No Staff Portal)</option>
+                  <option value="CAFE_3PC" selected>3-PC Cyber Café (Host + 2 Staff PCs)</option>
+                  <option value="CAFE_5PC">5-PC Pro Centre (Host + 4 Staff PCs)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Your Notes (e.g. number of PCs, phone/WhatsApp)</label>
+                <textarea id="licReqNotes" class="input" rows="2" placeholder="Optional notes for faster activation..."></textarea>
+              </div>
+              <button type="button" id="licEmailBtn" class="btn btn-hot btn-block">Send Upgrade Request Email →</button>
+            </div>
+          </div>
+        </div>
+      </section>
       <section id="tab-audit" class="tab">
         <div class="card">
           <div class="card-h"><h3>Audit Log</h3></div>
@@ -387,11 +447,15 @@
 
         <div class="card mt" id="updatesCard">
           <div class="card-h">
-            <div>
-              <h3 style="margin:0">Software &amp; Website Updates</h3>
-              <div class="jmeta" id="updSubMeta">Installed: v2.3.1</div>
+            <div style="display:flex;align-items:center;gap:10px">
+              <img src="/static/kiosk-icon-192.png" alt="LANPulse" class="modal-logo" />
+              <div>
+                <h3 style="margin:0">Software &amp; Website Updates</h3>
+                <div class="jmeta" id="updSubMeta">Installed: v2.4.0</div>
+              </div>
             </div>
             <div class="row-btns">
+              <button type="button" id="updOpenLauncherBtn" class="btn btn-sm hidden">Open QR / Launcher</button>
               <button type="button" id="updCheckBtn" class="btn btn-sm">↻ Check for Updates</button>
             </div>
           </div>
@@ -903,9 +967,12 @@
   <div id="profileModal" class="modal hidden">
     <div class="modal-card">
       <div class="modal-h">
-        <div>
-          <div class="tag" style="margin-bottom:2px">ACCOUNT // SESSION PROFILE</div>
-          <strong id="profHeading" style="font-size:1.1rem">Profile Details</strong>
+        <div style="display:flex;align-items:center;gap:10px">
+          <img src="/static/kiosk-icon-192.png" alt="LANPulse" class="modal-logo" />
+          <div>
+            <div class="tag" style="margin-bottom:2px">ACCOUNT // SESSION PROFILE</div>
+            <strong id="profHeading" style="font-size:1.1rem">Profile Details</strong>
+          </div>
         </div>
         <button type="button" id="profileCloseBtn" class="btn btn-sm">✕</button>
       </div>
@@ -918,10 +985,13 @@
         <div class="profile-cell"><span>Host PC Status</span><strong id="profHost">—</strong></div>
         <div class="profile-cell"><span>App Version</span><strong id="profVersion">—</strong></div>
         <div class="profile-cell"><span>Active Server URL</span><strong id="profServerUrl">—</strong></div>
+        <div class="profile-cell" style="grid-column:span 2"><span>License / Plan</span><strong id="profLicense">—</strong></div>
       </div>
       <div id="profUpdateRow" class="row-btns owner-only" style="justify-content:space-between;align-items:center;border-top:1px solid var(--line-soft);padding-top:12px">
         <span id="profUpdateStatus" class="jmeta">Version checked under Audit Log</span>
         <div class="row-btns">
+          <button type="button" id="profLicenseBtn" class="btn btn-sm">License &amp; Plans</button>
+          <button type="button" id="profOpenLauncherBtn" class="btn btn-sm hidden">QR / Launcher</button>
           <button type="button" id="profCheckUpdBtn" class="btn btn-sm">Check Updates</button>
           <button type="button" id="profOpenUpdBtn" class="btn btn-hot btn-sm">Open Updates</button>
         </div>
@@ -935,6 +1005,24 @@
           <a class="support-link" href="https://lanpulse.netlify.app" target="_blank" rel="noopener">lanpulse.netlify.app ↗</a>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Plan Comparison Modal (1-PC / 3-PC / 5-PC with live pricing!) -->
+  <div id="plansModal" class="modal hidden">
+    <div class="modal-card" style="max-width:920px;max-height:90vh;overflow-y:auto">
+      <div class="modal-h">
+        <div style="display:flex;align-items:center;gap:10px">
+          <img src="/static/kiosk-icon-192.png" alt="LANPulse" class="modal-logo" />
+          <div>
+            <div class="tag" style="margin-bottom:2px">1-YEAR COMMERCIAL PLANS // COMPARE FEATURES</div>
+            <strong style="font-size:1.15rem">Choose Your LANPulse Plan</strong>
+          </div>
+        </div>
+        <button type="button" id="plansCloseBtn" class="btn btn-sm">✕</button>
+      </div>
+      <div id="plansGrid" class="plans-grid"></div>
+      <p class="jmeta" style="margin:12px 0 0;text-align:center">All prices are fetched from your latest LANPulse update feed · Direct support: +91 8581868466 · mdsahilsiddique12@gmail.com</p>
     </div>
   </div>
 

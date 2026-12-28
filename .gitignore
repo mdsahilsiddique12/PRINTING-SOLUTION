@@ -5,9 +5,13 @@ certs/
 *.crt
 *.pem
 cyber-cafe-edition/auth.json
+cyber-cafe-edition/license.dat
 cyber-cafe-edition/certs/
 cyber-cafe-edition/data/
 cyber-cafe-edition/bin/
+vendor-tools/private_key.pem
+vendor-tools/vendor_data.db
+vendor-tools/*.key
 
 # Ephemeral uploads & print queue data
 data/dropzone/*

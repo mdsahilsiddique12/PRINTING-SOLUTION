@@ -7,7 +7,7 @@
 
 #define MyAppName "LANPulse Cyber Cafe"
 #define MyAppDisplayName "LANPulse Cyber Café"
-#define MyAppVersion "2.3.1"
+#define MyAppVersion "2.4.0"
 #define MyAppPublisher "LANPulse"
 #define MyAppURL "https://lanpulse.in"
 #define MyAppSupportURL "https://lanpulse.netlify.app"
@@ -41,7 +41,7 @@ WizardStyle=modern
 CloseApplications=force
 RestartApplications=no
 ArchitecturesInstallIn64BitMode=x64compatible
-VersionInfoVersion=2.3.1.0
+VersionInfoVersion=2.4.0.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppDisplayName} Installer
 VersionInfoProductName={#MyAppDisplayName}

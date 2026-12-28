@@ -46,6 +46,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import file_tools
+import licensing
 import peer_discovery
 import print_engine
 import remote_control
@@ -88,6 +89,17 @@ if getattr(sys, "frozen", False):
 
 db = CafeDatabase(DATA_DIR / "cafe.db")
 auth = RoleAuthManager()
+lic = licensing.LicenseManager(BASE_DIR, db.get_org_id)
+
+
+def _require_active_license() -> dict[str, Any]:
+    st = lic.get_status()
+    if st.get("soft_locked"):
+        raise HTTPException(
+            status_code=402,
+            detail=st.get("message") or "Trial or license expired. Activate a 1-year key to resume.",
+        )
+    return st
 
 
 def _resolve_configured_dir(setting_key: str, default_dir: Path) -> Path:
@@ -118,7 +130,7 @@ def _dropzone_dir() -> Path:
 
 ADMIN_COOKIE = "lanpulse_cafe_session"
 CUSTOMER_COOKIE = "lanpulse_cafe_customer"
-APP_VERSION = "2.3.1"
+APP_VERSION = "2.4.0"
 DEFAULT_UPDATE_FEED_URL = (
     "https://raw.githubusercontent.com/mdsahilsiddique12/"
     "PRINTING-SOLUTION/main/cyber-cafe-edition/update.json"
@@ -140,6 +152,12 @@ _active_kiosk_port = 8445
 _active_tunnel_url = ""
 _tunnel_mgr_ref: Any = None
 _tunnel_status_text = ""
+_show_launcher_cb: Any = None
+
+
+def set_show_launcher_callback(cb: Any) -> None:
+    global _show_launcher_cb
+    _show_launcher_cb = cb
 
 
 def set_tunnel_manager(mgr: Any) -> None:
@@ -1031,7 +1049,36 @@ async def auth_me(request: Request):
         "org_id": db.get_org_id(),
         "app_version": APP_VERSION,
         "server_url": str(request.base_url).rstrip("/"),
+        "license": lic.get_status(),
     }
+
+
+@app.get("/api/license/status")
+async def api_license_status(request: Request):
+    """Readable by signed-in counter users OR loopback host PC (for Launcher/activation)."""
+    ip = request.client.host if request.client else ""
+    sess = _get_session(request)
+    if ip not in {"127.0.0.1", "::1", "localhost"} and (not sess or sess["role"] not in {"owner", "staff"}):
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    return lic.get_status()
+
+
+class LicenseActivateBody(BaseModel):
+    license_key: str
+
+
+@app.post("/api/admin/license/activate")
+async def api_license_activate(body: LicenseActivateBody, request: Request):
+    """Activate an Ed25519-signed 1-year license key (Owner or host PC loopback)."""
+    ip = request.client.host if request.client else ""
+    sess = _get_session(request)
+    if ip not in {"127.0.0.1", "::1", "localhost"} and (not sess or sess["role"] != "owner"):
+        raise HTTPException(status_code=403, detail="Owner permission required to activate license.")
+    ok, msg, st = lic.activate_key(body.license_key)
+    if not ok:
+        raise HTTPException(status_code=400, detail=msg)
+    db.log_audit("owner", "license_activated", f"Activated {st.get('plan')} license (expires {datetime.datetime.fromtimestamp(st.get('expires_at', 0)).strftime('%Y-%m-%d')})", ip)
+    return {"ok": True, "message": msg, "license": st}
 
 
 @app.post("/api/auth/login")
@@ -1049,6 +1096,9 @@ async def auth_login(body: LoginBody, request: Request, response: Response):
 
     # Named Staff ID login (e.g. S101 / RAHUL)
     if body.staff_id.strip():
+        lst = lic.get_status()
+        if not lst.get("allow_staff"):
+            raise HTTPException(status_code=403, detail="Staff accounts require a 3-PC or 5-PC license plan. Upgrade in License & Plans.")
         acc = db.get_staff(body.staff_id)
         if not acc or not acc["active"]:
             auth.failed_attempts.setdefault(ip, []).append(time.time())
@@ -1067,6 +1117,8 @@ async def auth_login(body: LoginBody, request: Request, response: Response):
         allow_remote = acc["allow_remote"]
     else:
         token, role = auth.login_with_pin(body.pin, ip, request.headers.get("User-Agent", ""), mode=body.mode)
+    if role == "staff" and not lic.get_status().get("allow_staff"):
+        raise HTTPException(status_code=403, detail="Staff portal is disabled on the 1-PC Solo plan. Upgrade to 3-PC or 5-PC.")
         if not token or not role:
             db.log_audit("anonymous", "login_failed", "Wrong PIN attempt", ip)
             raise HTTPException(status_code=401, detail="Invalid PIN. Check Owner or Staff mode.")
@@ -1391,6 +1443,19 @@ async def launcher_firewall(request: Request):
         return {"ok": ok, "message": msg}
     except Exception as exc:
         return {"ok": False, "message": str(exc)}
+
+
+@app.post("/api/launcher/show-window")
+async def launcher_show_window(request: Request):
+    """Bring the desktop EXE's QR/Server Launcher window back to front (loopback only)."""
+    _require_loopback(request)
+    if callable(_show_launcher_cb):
+        try:
+            _show_launcher_cb()
+            return {"ok": True, "mode": "desktop"}
+        except Exception:
+            pass
+    return {"ok": True, "mode": "browser", "url": "/launcher"}
 
 
 @app.get("/launcher/enter", include_in_schema=False)
@@ -1759,6 +1824,8 @@ async def kiosk_upload(
     rotations: str = Form("[]"),
 ):
     s = db.get_settings()
+    if lic.get_status().get("soft_locked"):
+        raise HTTPException(status_code=402, detail="This café's trial/license has expired. Please notify the counter staff.")
     if not s.get("kiosk_enabled", True):
         raise HTTPException(status_code=503, detail="Print counter uploads are currently paused.")
     if not files:
@@ -2130,6 +2197,8 @@ async def kiosk_exchange_upload(
     note: str = Form(""),
 ):
     s = db.get_settings()
+    if lic.get_status().get("soft_locked"):
+        raise HTTPException(status_code=402, detail="This café's trial/license has expired. Please notify the counter staff.")
     if not s.get("kiosk_enabled", True):
         raise HTTPException(status_code=503, detail="Counter file exchange is currently paused.")
     ctok = _ensure_customer_token(request, response)
@@ -3258,6 +3327,7 @@ async def counter_preview(job_id: str, page: int = 0, _sess: dict = Depends(requ
 
 @app.post("/api/counter/jobs/{job_id}/approve")
 async def counter_approve(job_id: str, body: ApproveBody, request: Request, sess: dict = Depends(require_counter)):
+    _require_active_license()
     job = db.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found.")
@@ -3299,6 +3369,7 @@ async def counter_approve(job_id: str, body: ApproveBody, request: Request, sess
 
 @app.post("/api/counter/batch-print")
 async def counter_batch_print(body: BatchPrintBody, request: Request, sess: dict = Depends(require_counter)):
+    _require_active_license()
     ip = request.client.host if request.client else ""
     started = 0
     for jid in body.job_ids[:25]:
@@ -3706,7 +3777,17 @@ async def admin_list_staff(_sess: dict = Depends(require_owner)):
 
 @app.post("/api/admin/staff")
 async def admin_create_staff(body: StaffCreateBody, request: Request, sess: dict = Depends(require_owner)):
+    lst = _require_active_license()
+    if not lst.get("allow_staff"):
+        raise HTTPException(status_code=403, detail="Staff IDs are not included in the 1-PC Solo plan. Upgrade to 3-PC or 5-PC.")
     sid = body.staff_id.strip().upper()
+    existing_staff = db.list_staff()
+    is_new = not any(x["staff_id"].upper() == sid for x in existing_staff)
+    if is_new and len(existing_staff) >= int(lst.get("max_staff", 0)):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Your {lst.get('plan_name')} plan allows up to {lst.get('max_staff')} Staff ID(s). Upgrade to 5-PC to add more.",
+        )
     if not sid or len(sid) < 2:
         raise HTTPException(status_code=400, detail="Staff ID must be at least 2 characters (e.g. S101 or RAHUL).")
     pin = body.pin.strip()
@@ -3846,6 +3927,8 @@ def _fetch_update_manifest(force: bool = False) -> tuple[dict[str, Any] | None, 
         if not isinstance(manifest, dict):
             raise ValueError("Invalid update manifest format.")
         _update_cache.update({"ts": now, "feed_url": feed_url, "manifest": manifest, "error": ""})
+        if isinstance(manifest.get("plans"), dict):
+            lic.set_remote_plans(manifest["plans"])
         db.update_settings({"last_update_check": now})
         return manifest, feed_url, ""
     except Exception as exc:

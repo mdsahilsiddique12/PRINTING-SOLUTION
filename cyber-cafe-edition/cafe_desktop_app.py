@@ -1,10 +1,12 @@
 """
-LANPulse Cyber Café & Print Shop Edition — Native Embedded Desktop App (Edge WebView2)
-- Renders the full Counter Control Studio directly INSIDE the EXE window — NO external browser!
-- Proper multi-resolution LANPulse logo icon on EXE, window titlebar, and Windows taskbar.
-- First-Time Setup served natively over loopback HTTPS (/setup -> POST /api/setup/complete)
-  so zero fragile pywebview js_api reflection is ever required.
-- Auto-starts HTTPS (:8444 Admin/Wi-Fi LAN) + isolated Kiosk (:8445) + Cloudflare 5G Drop tunnel.
+LANPulse Cyber Café & Print Shop Edition — Dual-Window Native Desktop App (Edge WebView2)
+- Opens BOTH windows together inside the single EXE (NO external browser!):
+  1) Counter Control Studio (manage customers, orders, printers, revenue, dropzone, files)
+  2) Server & QR Launcher Window (Start/Stop Café, 5G/Wi-Fi/Staff QRs, Copy Links, PIN Reset)
+- Closing the QR Launcher window hides it while keeping the entire system running!
+- Re-open the QR Launcher window anytime from the Management window (top bar, LANPulse banner
+  Profile modal, or near Updates under Audit Log) via loopback POST /api/launcher/show-window.
+- Closing the main Counter Control Studio window cleanly stops the tunnel & server and exits.
 """
 
 from __future__ import annotations
@@ -37,7 +39,8 @@ from security import BASE_DIR, RESOURCE_DIR
 import server as cafe_server
 import tunnel_manager
 
-APP_TITLE = "LANPulse Cyber Café — Counter Control Studio"
+MAIN_TITLE = "LANPulse Cyber Café — Counter Control Studio"
+QR_TITLE = "LANPulse Cyber Café — Server & QR Window"
 ADMIN_PORT = 8444
 KIOSK_PORT = 8445
 
@@ -67,8 +70,8 @@ def _wait_server_ready(port: int, https: bool = True, timeout: float = 12.0) -> 
     return False
 
 
-def _apply_win_icon(window, ico_path: Path | None) -> None:
-    """Attach the crisp multi-res .ico to the native WebView2 WinForms window."""
+def _apply_win_icon(window, ico_path: Path | None, title_hint: str = "") -> None:
+    """Attach the crisp multi-res .ico to a native WebView2 WinForms window."""
     if os.name != "nt" or not ico_path or not ico_path.is_file():
         return
     try:
@@ -80,14 +83,15 @@ def _apply_win_icon(window, ico_path: Path | None) -> None:
                 return
             except Exception:
                 pass
-        hwnd = ctypes.windll.user32.FindWindowW(None, APP_TITLE)
-        if hwnd:
-            hicon_sm = ctypes.windll.user32.LoadImageW(None, str(ico_path), 1, 16, 16, 0x0010)
-            hicon_lg = ctypes.windll.user32.LoadImageW(None, str(ico_path), 1, 48, 48, 0x0010)
-            if hicon_sm:
-                ctypes.windll.user32.SendMessageW(hwnd, 0x0080, 0, hicon_sm)
-            if hicon_lg:
-                ctypes.windll.user32.SendMessageW(hwnd, 0x0080, 1, hicon_lg)
+        if title_hint:
+            hwnd = ctypes.windll.user32.FindWindowW(None, title_hint)
+            if hwnd:
+                hicon_sm = ctypes.windll.user32.LoadImageW(None, str(ico_path), 1, 16, 16, 0x0010)
+                hicon_lg = ctypes.windll.user32.LoadImageW(None, str(ico_path), 1, 48, 48, 0x0010)
+                if hicon_sm:
+                    ctypes.windll.user32.SendMessageW(hwnd, 0x0080, 0, hicon_sm)
+                if hicon_lg:
+                    ctypes.windll.user32.SendMessageW(hwnd, 0x0080, 1, hicon_lg)
     except Exception:
         pass
 
@@ -137,24 +141,89 @@ def main() -> None:
         <p style="font-size:13px;line-height:1.5">{html.escape(str(err_info))}</p>
         <p style="font-size:12px;color:#9ea7b5">Close any other running LANPulse Cafe window on port {ADMIN_PORT} and relaunch.</p>
         </div></body></html>"""
-        win = webview.create_window(APP_TITLE, html=err_html, width=560, height=340, resizable=False)
-        webview.start(lambda: _apply_win_icon(win, ico_path), ssl=True)
+        win = webview.create_window(MAIN_TITLE, html=err_html, width=560, height=340, resizable=False)
+        webview.start(lambda: _apply_win_icon(win, ico_path, MAIN_TITLE), ssl=True)
         return
 
-    # Open the all-in-one Host PC Control Launcher (Start/Stop Cafe, QR codes,
-    # Links, PIN Setup / Forgot-PIN Reset, and one-click Open Counter Studio!)
-    start_url = f"https://127.0.0.1:{ADMIN_PORT}/launcher"
+    exiting = {"flag": False}
 
-    win = webview.create_window(
-        APP_TITLE,
-        url=start_url,
-        width=1360,
-        height=840,
-        min_size=(920, 620),
+    # Window 1: Main Counter Control Studio (Customer Management)
+    main_url = (
+        f"https://127.0.0.1:{ADMIN_PORT}/setup"
+        if cafe_server.auth.needs_setup
+        else controller.admin_sso_url()
+    )
+    main_win = webview.create_window(
+        MAIN_TITLE,
+        url=main_url,
+        width=1320,
+        height=820,
+        min_size=(920, 600),
         background_color="#252932",
+        x=40,
+        y=30,
     )
 
-    def _on_closed() -> None:
+    # Window 2: Server & QR Launcher Window (Start/Stop Café, QRs, Links, PIN Reset)
+    qr_win = webview.create_window(
+        QR_TITLE,
+        url=f"https://127.0.0.1:{ADMIN_PORT}/launcher",
+        width=920,
+        height=660,
+        min_size=(680, 520),
+        background_color="#252932",
+        x=110,
+        y=80,
+    )
+
+    def _show_qr_window() -> None:
+        if exiting["flag"]:
+            return
+        try:
+            qr_win.show()
+        except Exception:
+            pass
+        try:
+            qr_win.restore()
+        except Exception:
+            pass
+        try:
+            native = getattr(qr_win, "native", None)
+            if native is not None:
+                def _bring() -> None:
+                    native.Show()
+                    native.WindowState = 0  # FormWindowState.Normal
+                    native.Activate()
+                    native.BringToFront()
+                if getattr(native, "InvokeRequired", False):
+                    from System import Action
+                    native.Invoke(Action(_bring))
+                else:
+                    _bring()
+        except Exception:
+            pass
+
+    cafe_server.set_show_launcher_callback(_show_qr_window)
+
+    # Closing the QR window ONLY hides it — the entire café system keeps running!
+    def _on_qr_closing() -> bool:
+        if exiting["flag"]:
+            return True
+        try:
+            qr_win.hide()
+        except Exception:
+            pass
+        return False
+
+    qr_win.events.closing += _on_qr_closing
+
+    # Closing the main Management window shuts down the server, tunnel, and QR window cleanly.
+    def _on_main_closed() -> None:
+        exiting["flag"] = True
+        try:
+            qr_win.destroy()
+        except Exception:
+            pass
         try:
             tunnel.stop()
         except Exception:
@@ -166,8 +235,13 @@ def main() -> None:
         except Exception:
             pass
 
-    win.events.closed += _on_closed
-    webview.start(lambda: _apply_win_icon(win, ico_path), ssl=True, private_mode=False)
+    main_win.events.closed += _on_main_closed
+
+    def _on_started() -> None:
+        _apply_win_icon(main_win, ico_path, MAIN_TITLE)
+        _apply_win_icon(qr_win, ico_path, QR_TITLE)
+
+    webview.start(_on_started, ssl=True, private_mode=False)
 
 
 if __name__ == "__main__":

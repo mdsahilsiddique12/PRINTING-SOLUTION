@@ -10,9 +10,11 @@
     allowRemote: false,
     isHostPc: false,
     orgId: "",
-    appVersion: "2.3.1",
+    appVersion: "2.4.0",
     serverUrl: location.origin,
     lastUpdate: null,
+    license: null,
+    shopName: "LANPulse Cafe",
     lang: (localStorage.getItem("lp_lang") === "hi") ? "hi" : "en",
     theme: (localStorage.getItem("lp_theme") === "light") ? "light" : "dark",
     loginMode: location.pathname.startsWith("/staff") || location.pathname.startsWith("/s") ? "staff" : "owner",
@@ -281,7 +283,7 @@
 
   function showLogin(me) {
     if (me && typeof me.is_host_pc === "boolean") state.isHostPc = me.is_host_pc;
-    if ($("#hostLauncherLink")) $("#hostLauncherLink").classList.toggle("hidden", !state.isHostPc);
+    if ($("#hostLauncherBtn")) $("#hostLauncherBtn").classList.toggle("hidden", !state.isHostPc);
     $("#appView").classList.add("hidden");
     $("#loginView").classList.remove("hidden");
     setLoginMode(state.loginMode);
@@ -296,8 +298,9 @@
     state.allowRemote = typeof me === "object" ? Boolean(me.allow_remote) : state.role === "owner";
     state.isHostPc = typeof me === "object" ? Boolean(me.is_host_pc) : false;
     state.orgId = (typeof me === "object" && me.org_id) || state.orgId || "";
-    state.appVersion = (typeof me === "object" && me.app_version) || state.appVersion || "2.3.1";
+    state.appVersion = (typeof me === "object" && me.app_version) || state.appVersion || "2.4.0";
     state.serverUrl = (typeof me === "object" && me.server_url) || location.origin;
+    if (typeof me === "object" && me.license) applyLicenseState(me.license);
 
     $("#loginView").classList.add("hidden");
     $("#appView").classList.remove("hidden");
@@ -309,6 +312,8 @@
     $$(".remote-perm").forEach((el) => el.classList.toggle("hidden", !(state.role === "owner" || state.allowRemote)));
     if ($("#shareMyScreenBtn")) $("#shareMyScreenBtn").classList.toggle("hidden", state.role !== "staff");
     if ($("#launcherNavBtn")) $("#launcherNavBtn").classList.toggle("hidden", !state.isHostPc);
+    if ($("#profOpenLauncherBtn")) $("#profOpenLauncherBtn").classList.toggle("hidden", !state.isHostPc);
+    if ($("#updOpenLauncherBtn")) $("#updOpenLauncherBtn").classList.toggle("hidden", !state.isHostPc);
     if ($("#hostSelfNotice")) $("#hostSelfNotice").classList.toggle("hidden", !state.isHostPc);
 
     connectWs();
@@ -344,7 +349,7 @@
     if (tab === "files") { loadExchangeCounter(); loadDropzone(); loadStorage(); }
     if (tab === "clip") loadClipboard();
     if (tab === "remote" && state.role === "owner") loadStaffScreens();
-    if (tab === "settings" && state.role === "owner") { loadSettings(); loadStaffAccounts(); }
+    if (tab === "settings" && state.role === "owner") { loadSettings(); loadStaffAccounts(); loadLicenseStatus(); }
     if (tab === "audit" && state.role === "owner") { loadAudit(); loadUpdateStatus(false); }
   }
 
@@ -724,8 +729,14 @@
     $("#profOrgId").textContent = state.orgId || "—";
     $("#profRemote").textContent = (state.role === "owner" || state.allowRemote) ? "ALLOWED" : "RESTRICTED";
     $("#profHost").textContent = state.isHostPc ? "HOST PC (LOCAL)" : "REMOTE CLIENT";
-    $("#profVersion").textContent = `v${state.appVersion || "2.3.1"}`;
+    $("#profVersion").textContent = `v${state.appVersion || "2.4.0"}`;
     $("#profServerUrl").textContent = state.serverUrl || location.origin;
+    if ($("#profLicense")) {
+      const l = state.license;
+      $("#profLicense").textContent = l
+        ? `${l.plan_name || l.plan} · ${l.soft_locked ? "EXPIRED (SOFT-LOCK)" : `${l.days_left}d left`}`
+        : "—";
+    }
     if ($("#profUpdateStatus")) {
       const u = state.lastUpdate;
       if (u && u.update_available) {
@@ -733,10 +744,166 @@
           ? `v${u.latest_version} available (dismissed)`
           : `v${u.latest_version} ready`;
       } else {
-        $("#profUpdateStatus").textContent = `v${state.appVersion || "2.3.1"} · Up to date`;
+        $("#profUpdateStatus").textContent = `v${state.appVersion || "2.3.2"} · Up to date`;
       }
     }
     m.classList.remove("hidden");
+  }
+
+  // ---------- Licensing, 14-Day Trial, Compare Plans & Upgrade Email ----------
+  function applyLicenseState(l) {
+    if (!l) return;
+    state.license = l;
+    if (l.org_id && !state.orgId) state.orgId = l.org_id;
+
+    // Update top trial / expired soft-lock banner
+    const ban = $("#licenseBanner");
+    if (ban && state.role === "owner") {
+      if (l.soft_locked) {
+        ban.classList.remove("hidden");
+        ban.classList.add("lic-locked");
+        $("#licBannerText").textContent = l.message || "Trial/License expired — new uploads & printing paused until activated.";
+      } else if (l.mode === "trial" && Number(l.days_left) <= 14) {
+        ban.classList.remove("hidden", "lic-locked");
+        $("#licBannerText").textContent = `FREE TRIAL · ${l.days_left} day(s) left · Org ID: ${l.org_id || "—"}`;
+      } else if (l.mode === "licensed" && Number(l.days_left) <= 30) {
+        ban.classList.remove("hidden", "lic-locked");
+        $("#licBannerText").textContent = `${l.plan_name} expiring in ${l.days_left} day(s) — renew to avoid interruption.`;
+      } else {
+        ban.classList.add("hidden");
+      }
+    }
+
+    // Enforce SOLO_1PC feature visibility (hide Staff IDs & Remote Staff features cleanly!)
+    const allowStaff = l.allow_staff !== false;
+    $$(".staff-plan-only").forEach((el) => el.classList.toggle("hidden", !allowStaff));
+
+    // Populate Settings -> License & Plans pane
+    if ($("#licPlanVal")) $("#licPlanVal").textContent = l.plan_name || l.plan || "—";
+    if ($("#licDaysVal")) $("#licDaysVal").textContent = l.soft_locked ? "0 (EXPIRED)" : `${l.days_left} day(s)`;
+    if ($("#licOrgVal")) $("#licOrgVal").textContent = l.org_id || state.orgId || "—";
+    if ($("#licHwVal")) $("#licHwVal").textContent = l.machine_id || "—";
+    if ($("#licMsgText")) $("#licMsgText").textContent = l.message || "";
+    if ($("#licSummarySub")) {
+      const expStr = l.expires_at ? new Date(l.expires_at * 1000).toLocaleDateString() : "—";
+      $("#licSummarySub").textContent = `${l.mode === "licensed" ? "Licensed" : "Trial"} · Expires: ${expStr}`;
+    }
+    if ($("#licStatusBadge")) {
+      const b = $("#licStatusBadge");
+      if (l.soft_locked) { b.textContent = "EXPIRED"; b.className = "badge"; }
+      else if (l.mode === "licensed") { b.textContent = "ACTIVE 1-YR"; b.className = "badge b-paid"; }
+      else { b.textContent = `TRIAL · ${l.days_left}D`; b.className = "badge b-unpaid"; }
+    }
+    if ($("#profLicense")) {
+      $("#profLicense").textContent = `${l.plan_name || l.plan} · ${l.soft_locked ? "EXPIRED" : `${l.days_left}d left`}`;
+    }
+    if ($("#licReqPlan") && l.plans && l.plans.length) {
+      const curVal = $("#licReqPlan").value;
+      $("#licReqPlan").innerHTML = l.plans.map((p) =>
+        `<option value="${esc(p.code)}">${esc(p.name)} — ₹${Number(p.price_inr).toLocaleString("en-IN")}/${esc(p.billing || "year")}</option>`
+      ).join("");
+      if (curVal) $("#licReqPlan").value = curVal;
+    }
+  }
+
+  async function loadLicenseStatus() {
+    try {
+      const l = await api("/api/license/status");
+      applyLicenseState(l);
+      return l;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function openLicenseTab() {
+    switchTab("settings");
+    const btn = document.querySelector('.subtab[data-settab="license"]');
+    if (btn) btn.click();
+    loadLicenseStatus();
+  }
+
+  function sendUpgradeEmail(planCodeOverride) {
+    const l = state.license || {};
+    const plans = l.plans || [];
+    const reqCode = planCodeOverride || ($("#licReqPlan")?.value || "CAFE_3PC");
+    const chosen = plans.find((p) => p.code === reqCode) || { name: reqCode, price_inr: "" };
+    const shop = ($("#sShopName")?.value || state.shopName || "My Cyber Cafe").trim();
+    const notes = ($("#licReqNotes")?.value || "").trim() || "(Please send 1-year activation key)";
+    const subject = `LANPulse Cafe License Request — ${chosen.name} (${l.org_id || state.orgId || "NEW"})`;
+    const body = [
+      "Hello LANPulse Team,",
+      "",
+      "I would like to purchase / upgrade my LANPulse Cyber Café 1-year license.",
+      "",
+      `Shop Name: ${shop}`,
+      `Owner / Account: ${state.staffName || "Owner"}`,
+      `Organisation ID: ${l.org_id || state.orgId || "-"}`,
+      `Machine ID: ${l.machine_id || "-"}`,
+      `Current Plan: ${l.plan_name || l.plan || "TRIAL"} (${l.days_left ?? 0} day(s) left)`,
+      `Requested Plan: ${chosen.name} (${chosen.code})${chosen.price_inr ? ` — Rs.${chosen.price_inr}/year` : ""}`,
+      `Notes: ${notes}`,
+      "",
+      "Thank you!",
+    ].join("\n");
+    const href = `mailto:${encodeURIComponent(l.support_email || "mdsahilsiddique12@gmail.com")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    window.location.href = href;
+    toast("Opened pre-filled upgrade email!");
+  }
+
+  async function openPlansModal() {
+    const l = state.license || (await loadLicenseStatus());
+    if (!l || !$("#plansModal")) return;
+    const grid = $("#plansGrid");
+    grid.innerHTML = (l.plans || []).map((p) => {
+      const isCur = l.mode === "licensed" && l.plan === p.code;
+      const cls = isCur ? "plan-card plan-cur" : (p.code === "CAFE_3PC" ? "plan-card plan-pop" : "plan-card");
+      const feats = (p.features || []).map((f) => `<li>${esc(f)}</li>`).join("");
+      return `
+        <div class="${cls}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+            <span class="badge ${isCur ? "b-paid" : (p.code === "CAFE_3PC" ? "b-unpaid" : "")}">${esc(isCur ? "CURRENT PLAN" : (p.badge || p.code))}</span>
+            <span class="jmeta">${p.max_pcs} PC</span>
+          </div>
+          <strong style="font-size:1.05rem">${esc(p.name)}</strong>
+          <div class="plan-price">₹${Number(p.price_inr).toLocaleString("en-IN")} <small>/ ${esc(p.billing || "year")}</small></div>
+          <p class="muted" style="margin:0">${esc(p.summary || "")}</p>
+          <ul class="plan-feats">${feats}</ul>
+          <button type="button" class="btn ${p.code === "CAFE_3PC" ? "btn-hot" : ""} btn-block" data-pickplan="${esc(p.code)}">${isCur ? "Renew This Plan →" : "Request Upgrade →"}</button>
+        </div>`;
+    }).join("");
+    grid.querySelectorAll("[data-pickplan]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const code = b.dataset.pickplan;
+        if ($("#licReqPlan")) $("#licReqPlan").value = code;
+        $("#plansModal").classList.add("hidden");
+        sendUpgradeEmail(code);
+      });
+    });
+    $("#plansModal").classList.remove("hidden");
+  }
+
+  async function activateLicenseKey() {
+    const raw = ($("#licKeyInput")?.value || "").trim();
+    const msgEl = $("#licActMsg");
+    if (!raw) { if (msgEl) msgEl.textContent = "Paste your LPC1... key first."; return; }
+    const btn = $("#licActivateBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Verifying..."; }
+    try {
+      const res = await api("/api/admin/license/activate", {
+        method: "POST",
+        body: JSON.stringify({ license_key: raw }),
+      });
+      applyLicenseState(res.license);
+      if ($("#licKeyInput")) $("#licKeyInput").value = "";
+      if (msgEl) msgEl.textContent = res.message || "Activated!";
+      toast(res.message || "License activated!");
+    } catch (e) {
+      if (msgEl) msgEl.textContent = e.message || "Invalid key.";
+      toast(e.message || "Invalid key.");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Activate License Key"; }
+    }
   }
 
   // ---------- Software & Website Updates (Owner Only, Anti-Nag notice_id) ----------
@@ -2048,7 +2215,46 @@
   $("#pvPrev").addEventListener("click", () => { if (state.pvPage > 0) { state.pvPage--; renderPvPage(); } });
   $("#pvNext").addEventListener("click", () => { if (state.pvJob && state.pvPage < state.pvJob.total_pages - 1) { state.pvPage++; renderPvPage(); } });
 
+  async function openLauncherWindow() {
+    try {
+      const res = await fetch("/api/launcher/show-window", { method: "POST", credentials: "same-origin" });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.mode === "desktop") {
+        toast("Server & QR Window opened.");
+        return;
+      }
+      if (data.url) {
+        window.open(data.url, "lanpulse_launcher", "width=980,height=700");
+        return;
+      }
+      toast(data.detail || "Launcher is only available on the host counter PC.");
+    } catch (_) {
+      window.location.href = "/launcher";
+    }
+  }
+
   if ($("#profileOpenBtn")) $("#profileOpenBtn").addEventListener("click", openProfileModal);
+  if ($("#launcherNavBtn")) $("#launcherNavBtn").addEventListener("click", openLauncherWindow);
+  if ($("#hostLauncherBtn")) $("#hostLauncherBtn").addEventListener("click", openLauncherWindow);
+  if ($("#profLicenseBtn")) $("#profLicenseBtn").addEventListener("click", () => {
+    $("#profileModal").classList.add("hidden");
+    openLicenseTab();
+  });
+  if ($("#licBannerCompareBtn")) $("#licBannerCompareBtn").addEventListener("click", openPlansModal);
+  if ($("#licBannerActBtn")) $("#licBannerActBtn").addEventListener("click", openLicenseTab);
+  if ($("#licCompareBtn")) $("#licCompareBtn").addEventListener("click", openPlansModal);
+  if ($("#plansCloseBtn")) $("#plansCloseBtn").addEventListener("click", () => $("#plansModal").classList.add("hidden"));
+  if ($("#plansModal")) $("#plansModal").addEventListener("click", (e) => {
+    if (e.target === $("#plansModal")) $("#plansModal").classList.add("hidden");
+  });
+  if ($("#licActivateBtn")) $("#licActivateBtn").addEventListener("click", activateLicenseKey);
+  if ($("#licEmailBtn")) $("#licEmailBtn").addEventListener("click", () => sendUpgradeEmail());
+
+  if ($("#profOpenLauncherBtn")) $("#profOpenLauncherBtn").addEventListener("click", () => {
+    $("#profileModal").classList.add("hidden");
+    openLauncherWindow();
+  });
+  if ($("#updOpenLauncherBtn")) $("#updOpenLauncherBtn").addEventListener("click", openLauncherWindow);
   if ($("#profileCloseBtn")) $("#profileCloseBtn").addEventListener("click", () => $("#profileModal").classList.add("hidden"));
   if ($("#profileModal")) $("#profileModal").addEventListener("click", (e) => {
     if (e.target === $("#profileModal")) $("#profileModal").classList.add("hidden");
