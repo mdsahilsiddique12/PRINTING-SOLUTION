@@ -2,8 +2,8 @@
   "version": "2.3.0",
   "notice_id": "2.3.0-r1",
   "released_at": "2026-12-28",
-  "notes": "Native embedded desktop app window (no external browser), custom LANPulse logo icon, complete customer Drop Zone UI, and contact info.",
-  "download_url": "https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulseCafe.exe",
+  "notes": "Proper Windows Setup Installer (LANPulseCafe-Setup.exe) with %LOCALAPPDATA% app/data separation, Start Menu & Desktop shortcuts, clean Uninstall, embedded WebView2 UI, and LANPulse logo.",
+  "download_url": "https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulseCafe-Setup.exe",
   "web_base_url": "https://raw.githubusercontent.com/mdsahilsiddique12/PRINTING-SOLUTION/main/cyber-cafe-edition/static",
   "web_files": [
     "dashboard.html",

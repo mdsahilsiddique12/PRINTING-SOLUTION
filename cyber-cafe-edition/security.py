@@ -24,7 +24,25 @@ from pathlib import Path
 from typing import Any
 
 RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
-BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+
+
+def _resolve_app_base_dir() -> Path:
+    """Use %LOCALAPPDATA%\\LANPulseCafe for installed EXEs (like VS Code/Chrome),
+    keeping portable fallback only if an existing auth.json sits next to the EXE."""
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        if (exe_dir / "auth.json").is_file():
+            return exe_dir
+        local_app = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+        if local_app:
+            app_dir = Path(local_app) / "LANPulseCafe"
+            app_dir.mkdir(parents=True, exist_ok=True)
+            return app_dir
+        return exe_dir
+    return Path(__file__).resolve().parent
+
+
+BASE_DIR = _resolve_app_base_dir()
 AUTH_PATH = BASE_DIR / "auth.json"
 CERTS_DIR = BASE_DIR / "certs"
 CERT_FILE = CERTS_DIR / "cafe.crt"
