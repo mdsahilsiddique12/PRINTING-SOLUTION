@@ -10,7 +10,7 @@
     allowRemote: false,
     isHostPc: false,
     orgId: "",
-    appVersion: "2.3.0",
+    appVersion: "2.3.1",
     serverUrl: location.origin,
     lastUpdate: null,
     lang: (localStorage.getItem("lp_lang") === "hi") ? "hi" : "en",
@@ -279,7 +279,9 @@
     $("#loginErr").textContent = "";
   }
 
-  function showLogin() {
+  function showLogin(me) {
+    if (me && typeof me.is_host_pc === "boolean") state.isHostPc = me.is_host_pc;
+    if ($("#hostLauncherLink")) $("#hostLauncherLink").classList.toggle("hidden", !state.isHostPc);
     $("#appView").classList.add("hidden");
     $("#loginView").classList.remove("hidden");
     setLoginMode(state.loginMode);
@@ -294,7 +296,7 @@
     state.allowRemote = typeof me === "object" ? Boolean(me.allow_remote) : state.role === "owner";
     state.isHostPc = typeof me === "object" ? Boolean(me.is_host_pc) : false;
     state.orgId = (typeof me === "object" && me.org_id) || state.orgId || "";
-    state.appVersion = (typeof me === "object" && me.app_version) || state.appVersion || "2.3.0";
+    state.appVersion = (typeof me === "object" && me.app_version) || state.appVersion || "2.3.1";
     state.serverUrl = (typeof me === "object" && me.server_url) || location.origin;
 
     $("#loginView").classList.add("hidden");
@@ -306,6 +308,7 @@
     $$(".owner-only").forEach((el) => el.classList.toggle("hidden", state.role !== "owner"));
     $$(".remote-perm").forEach((el) => el.classList.toggle("hidden", !(state.role === "owner" || state.allowRemote)));
     if ($("#shareMyScreenBtn")) $("#shareMyScreenBtn").classList.toggle("hidden", state.role !== "staff");
+    if ($("#launcherNavBtn")) $("#launcherNavBtn").classList.toggle("hidden", !state.isHostPc);
     if ($("#hostSelfNotice")) $("#hostSelfNotice").classList.toggle("hidden", !state.isHostPc);
 
     connectWs();
@@ -721,7 +724,7 @@
     $("#profOrgId").textContent = state.orgId || "—";
     $("#profRemote").textContent = (state.role === "owner" || state.allowRemote) ? "ALLOWED" : "RESTRICTED";
     $("#profHost").textContent = state.isHostPc ? "HOST PC (LOCAL)" : "REMOTE CLIENT";
-    $("#profVersion").textContent = `v${state.appVersion || "2.3.0"}`;
+    $("#profVersion").textContent = `v${state.appVersion || "2.3.1"}`;
     $("#profServerUrl").textContent = state.serverUrl || location.origin;
     if ($("#profUpdateStatus")) {
       const u = state.lastUpdate;
@@ -730,7 +733,7 @@
           ? `v${u.latest_version} available (dismissed)`
           : `v${u.latest_version} ready`;
       } else {
-        $("#profUpdateStatus").textContent = `v${state.appVersion || "2.3.0"} · Up to date`;
+        $("#profUpdateStatus").textContent = `v${state.appVersion || "2.3.1"} · Up to date`;
       }
     }
     m.classList.remove("hidden");
@@ -2073,6 +2076,6 @@
 
   api("/api/auth/me").then((me) => {
     if (me.authenticated) showApp(me);
-    else showLogin();
+    else showLogin(me);
   }).catch(() => showLogin());
 })();

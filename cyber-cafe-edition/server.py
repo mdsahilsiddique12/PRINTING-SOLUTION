@@ -118,7 +118,7 @@ def _dropzone_dir() -> Path:
 
 ADMIN_COOKIE = "lanpulse_cafe_session"
 CUSTOMER_COOKIE = "lanpulse_cafe_customer"
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.3.1"
 DEFAULT_UPDATE_FEED_URL = (
     "https://raw.githubusercontent.com/mdsahilsiddique12/"
     "PRINTING-SOLUTION/main/cyber-cafe-edition/update.json"
@@ -138,6 +138,21 @@ _active_https = True
 _active_port = 8444
 _active_kiosk_port = 8445
 _active_tunnel_url = ""
+_tunnel_mgr_ref: Any = None
+_tunnel_status_text = ""
+
+
+def set_tunnel_manager(mgr: Any) -> None:
+    global _tunnel_mgr_ref
+    _tunnel_mgr_ref = mgr
+
+
+def set_tunnel_status(url: str = "", status_text: str = "") -> None:
+    global _active_tunnel_url, _tunnel_status_text
+    if url is not None:
+        _active_tunnel_url = str(url).strip()
+    if status_text is not None:
+        _tunnel_status_text = str(status_text).strip()
 _gui_callbacks: dict[str, Any] = {}
 _owner_clip_history: list[dict[str, Any]] = []
 _owner_clip_lock = threading.Lock()
@@ -1227,6 +1242,427 @@ async def desktop_first_time_setup_submit(body: InitialSetupBody, request: Reque
         )
     db.log_audit("owner", "initial_setup", f"Completed initial setup for '{shop or 'LANPulse Cafe'}'", ip)
     return {"ok": True, "redirect": "/"}
+
+
+# ============================================================
+# Host-PC-Only Cafe Launcher, Start/Stop, QR Hub & PIN Recovery
+# Strictly restricted to loopback (127.0.0.1 / ::1) so customers
+# & staff PCs can NEVER access PIN reset or tunnel controls.
+# ============================================================
+
+def _require_loopback(request: Request) -> str:
+    ip = request.client.host if request.client else ""
+    if ip not in {"127.0.0.1", "::1", "localhost"}:
+        raise HTTPException(status_code=403, detail="Launcher is only accessible on the host counter PC.")
+    return ip
+
+
+class LauncherToggleBody(BaseModel):
+    action: str = "start"  # start | stop
+
+
+class LauncherPinsBody(BaseModel):
+    shop_name: str = ""
+    owner_pin: str = ""
+    staff_pin: str = ""
+
+
+def _launcher_status_payload() -> dict[str, Any]:
+    s = db.get_settings()
+    kiosk_on = bool(s.get("kiosk_enabled", True))
+    tunnel_kiosk = f"{_active_tunnel_url.rstrip('/')}/k/{auth.get_kiosk_secret()}" if _active_tunnel_url else ""
+    tunnel_running = bool(_tunnel_mgr_ref and getattr(_tunnel_mgr_ref, "is_running", lambda: False)())
+    return {
+        "cafe_live": kiosk_on,
+        "kiosk_enabled": kiosk_on,
+        "tunnel_live": bool(_active_tunnel_url),
+        "tunnel_running": tunnel_running,
+        "tunnel_status": _tunnel_status_text or ("LIVE HTTPS" if _active_tunnel_url else ("Starting..." if tunnel_running else "Stopped")),
+        "tunnel_url": tunnel_kiosk,
+        "kiosk_wifi_url": _kiosk_url(),
+        "staff_url": _staff_url(),
+        "shop_name": s.get("shop_name", "LANPulse Print & Cyber Cafe"),
+        "org_id": s.get("org_id", ""),
+        "needs_setup": auth.needs_setup,
+        "pending_count": len(db.list_jobs(status="awaiting_approval", limit=200)),
+        "exchange_count": len(db.list_exchange_all(200)),
+        "app_version": APP_VERSION,
+    }
+
+
+@app.get("/api/launcher/status")
+async def launcher_status(request: Request):
+    _require_loopback(request)
+    return _launcher_status_payload()
+
+
+@app.get("/api/launcher/qr")
+async def launcher_qr(request: Request, mode: str = Query("5g")):
+    _require_loopback(request)
+    m = mode.lower().strip()
+    if m == "staff":
+        url = _staff_url()
+    elif m == "5g" and _active_tunnel_url:
+        url = f"{_active_tunnel_url.rstrip('/')}/k/{auth.get_kiosk_secret()}"
+    else:
+        url = _kiosk_url()
+    png = _make_qr_png(url)
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/launcher/toggle")
+async def launcher_toggle(body: LauncherToggleBody, request: Request):
+    ip = _require_loopback(request)
+    act = body.action.strip().lower()
+    if act == "stop":
+        db.update_settings({"kiosk_enabled": False})
+        if _tunnel_mgr_ref:
+            try:
+                _tunnel_mgr_ref.stop()
+            except Exception:
+                pass
+        set_tunnel_status("", "Stopped")
+        db.log_audit("owner", "cafe_stopped", "Paused customer kiosk & stopped 5G Drop tunnel from Launcher", ip)
+    else:
+        db.update_settings({"kiosk_enabled": True})
+        if _tunnel_mgr_ref and not _tunnel_mgr_ref.is_running():
+            set_tunnel_status("", "Starting 5G Drop tunnel...")
+            try:
+                _tunnel_mgr_ref.start(
+                    on_url=lambda u: set_tunnel_status(u, "LIVE HTTPS"),
+                    on_status=lambda st, m: set_tunnel_status(m if st == "live" else "", "LIVE HTTPS" if st == "live" else m),
+                    auto_download=True,
+                )
+            except Exception as exc:
+                set_tunnel_status("", f"Tunnel unavailable: {exc}")
+        db.log_audit("owner", "cafe_started", "Started customer kiosk & 5G Drop tunnel from Launcher", ip)
+    return _launcher_status_payload()
+
+
+@app.post("/api/launcher/rotate-qr")
+async def launcher_rotate_qr(request: Request):
+    ip = _require_loopback(request)
+    auth.rotate_kiosk_secret()
+    db.log_audit("owner", "qr_rotated", "Rotated counter QR secret from Launcher", ip)
+    return _launcher_status_payload()
+
+
+@app.post("/api/launcher/pins")
+async def launcher_save_pins(body: LauncherPinsBody, request: Request):
+    ip = _require_loopback(request)
+    shop = body.shop_name.strip()
+    op = body.owner_pin.strip()
+    sp = body.staff_pin.strip()
+    if shop:
+        db.update_settings({"shop_name": shop})
+    if auth.needs_setup:
+        if not op:
+            raise HTTPException(status_code=400, detail="Please enter an Owner PIN (4–8 digits) to finish initial setup.")
+        ok, msg = auth.complete_initial_setup(op, sp)
+        if not ok:
+            raise HTTPException(status_code=400, detail=msg)
+        db.log_audit("owner", "initial_setup", f"Completed initial setup from Launcher for '{shop or 'LANPulse Cafe'}'", ip)
+        return {"ok": True, "message": "Initial Owner/Staff PINs saved! You can now click Open Counter Studio.", "status": _launcher_status_payload()}
+    changed: list[str] = []
+    if op:
+        ok, msg = auth.change_pin("owner", op)
+        if not ok:
+            raise HTTPException(status_code=400, detail=f"Owner PIN: {msg}")
+        changed.append("Owner PIN")
+    if sp:
+        ok, msg = auth.change_pin("staff", sp)
+        if not ok:
+            raise HTTPException(status_code=400, detail=f"Staff PIN: {msg}")
+        changed.append("Staff PIN")
+    if shop:
+        changed.append("Shop Name")
+    if not changed:
+        raise HTTPException(status_code=400, detail="Enter a Shop Name, Owner PIN, or Staff PIN to save.")
+    db.log_audit("owner", "pins_reset_launcher", f"Updated {', '.join(changed)} from Host PC Launcher", ip)
+    return {"ok": True, "message": f"Saved {', '.join(changed)}!", "status": _launcher_status_payload()}
+
+
+@app.post("/api/launcher/firewall")
+async def launcher_firewall(request: Request):
+    _require_loopback(request)
+    try:
+        import tunnel_manager
+        ok, msg = await asyncio.to_thread(tunnel_manager.apply_cafe_firewall_uac, _active_port, _active_kiosk_port)
+        return {"ok": ok, "message": msg}
+    except Exception as exc:
+        return {"ok": False, "message": str(exc)}
+
+
+@app.get("/launcher/enter", include_in_schema=False)
+async def launcher_enter_dashboard(request: Request):
+    """One-click Owner login directly from Host PC Launcher (loopback only)."""
+    ip = _require_loopback(request)
+    tok = auth.create_desktop_owner_token()
+    sess_tok = auth.consume_desktop_owner_token(tok, ip, request.headers.get("User-Agent", ""))
+    resp = RedirectResponse(url="/", status_code=302)
+    if sess_tok:
+        resp.set_cookie(
+            ADMIN_COOKIE, sess_tok, max_age=7 * 86400, httponly=True, samesite="lax", secure=_active_https, path="/"
+        )
+    db.log_audit("owner", "desktop_sso", "Owner opened Counter Studio from Host Launcher", ip)
+    return resp
+
+
+@app.get("/launcher", include_in_schema=False, response_class=HTMLResponse)
+async def desktop_launcher_page(request: Request):
+    """All-in-one Host PC Control Launcher inside LANPulseCafe.exe (Start/Stop, QR, Links, PIN Reset)."""
+    _require_loopback(request)
+    return HTMLResponse("""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<link rel="icon" type="image/png" sizes="192x192" href="/static/kiosk-icon-192.png" />
+<title>LANPulse Cyber Café — Control Launcher</title>
+<style>
+  :root {
+    --bg:#252932; --deep:#1e222a; --surf:#2c313c; --rec:#1f232b;
+    --ink:#eef0f4; --mut:#97a0af; --line:#3e4554; --acc:#ff4a1c; --acc2:#d93810;
+    --ok:#14d390; --bad:#ff5c72; --blue:#4da3ff;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink); font-family:"Segoe UI",system-ui,Arial,sans-serif; padding:18px 22px 28px; }
+  .wrap { max-width:1100px; margin:0 auto; display:flex; flex-direction:column; gap:14px; }
+  .top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; background:var(--surf); border:1px solid var(--line); border-top:3px solid var(--acc); border-radius:4px; padding:14px 18px; }
+  .brand { display:flex; align-items:center; gap:12px; }
+  .brand img { width:38px; height:38px; border-radius:8px; }
+  .tag { font-family:Consolas,monospace; font-size:10px; font-weight:700; letter-spacing:.12em; color:var(--acc); text-transform:uppercase; }
+  h1 { margin:2px 0 0; font-size:20px; letter-spacing:-.02em; }
+  .pill { font-family:Consolas,monospace; font-size:11px; font-weight:700; padding:5px 10px; border-radius:3px; border:1px solid var(--line); background:var(--rec); }
+  .pill.on { border-color:var(--ok); color:var(--ok); }
+  .pill.off { border-color:var(--bad); color:var(--bad); }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 14px; border-radius:3px; border:1px solid var(--line); background:var(--surf); color:var(--ink); font-family:Consolas,monospace; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; cursor:pointer; text-decoration:none; }
+  .btn:hover { border-color:var(--ink); }
+  .btn-hot { background:linear-gradient(135deg,#ff5d30,var(--acc2)); border-color:var(--acc2); color:#fff; }
+  .btn-ok { border-color:var(--ok); color:var(--ok); }
+  .btn-bad { border-color:var(--bad); color:var(--bad); }
+  .btn-lg { padding:12px 18px; font-size:12px; }
+  .bar { display:grid; grid-template-columns:1.3fr 1fr auto auto; gap:10px; align-items:center; background:var(--surf); border:1px solid var(--line); border-radius:4px; padding:12px 16px; }
+  .stats { display:flex; gap:18px; font-family:Consolas,monospace; font-size:12px; }
+  .stats strong { display:block; font-size:18px; color:var(--acc); }
+  .grid { display:grid; grid-template-columns:1.25fr 0.9fr; gap:14px; }
+  .card { background:var(--surf); border:1px solid var(--line); border-radius:4px; padding:18px; }
+  .card h2 { margin:0 0 10px; font-size:14px; font-family:Consolas,monospace; letter-spacing:.06em; text-transform:uppercase; color:var(--ink); border-bottom:1px solid var(--line); padding-bottom:8px; }
+  .tabs { display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap; }
+  .qr-row { display:grid; grid-template-columns:220px 1fr; gap:18px; align-items:center; }
+  .qr-box { width:220px; height:220px; background:#fff; padding:10px; border-radius:4px; display:grid; place-items:center; }
+  .qr-box img { width:100%; height:100%; object-fit:contain; }
+  .url-box { display:block; width:100%; background:var(--rec); border:1px solid var(--line); border-radius:3px; padding:9px 11px; font-family:Consolas,monospace; font-size:12px; font-weight:700; color:var(--blue); word-break:break-all; user-select:all; margin:8px 0 10px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  label { display:block; font-family:Consolas,monospace; font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--mut); margin:10px 0 4px; }
+  input { width:100%; padding:9px 11px; border-radius:3px; border:1px solid var(--line); background:var(--rec); color:var(--ink); font-size:13px; font-weight:600; outline:none; }
+  input:focus { border-color:var(--acc); }
+  .msg { font-family:Consolas,monospace; font-size:11px; min-height:16px; margin-top:8px; }
+  .msg.ok { color:var(--ok); }
+  .msg.err { color:var(--bad); }
+  .setup-warn { display:none; margin-bottom:10px; padding:9px 11px; border-left:4px solid var(--acc); background:var(--rec); font-size:12px; color:#ffd7c7; }
+  @media (max-width:860px) { .grid, .bar, .qr-row { grid-template-columns:1fr; } .qr-box { margin:auto; } }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="brand">
+        <img src="/static/kiosk-icon-192.png" alt="LANPulse" />
+        <div>
+          <div class="tag">LANPULSE.CAFE // HOST CONTROL LAUNCHER</div>
+          <h1 id="shopTitle">LANPulse Print &amp; Cyber Cafe</h1>
+        </div>
+      </div>
+      <div class="row">
+        <span id="orgBadge" class="pill">ORG: —</span>
+        <span id="cafePill" class="pill on">● CHECKING</span>
+        <a href="/launcher/enter" class="btn btn-hot btn-lg">Open Counter Studio →</a>
+      </div>
+    </div>
+
+    <div class="bar">
+      <button id="toggleBtn" class="btn btn-hot btn-lg" type="button">▶ Start Café System</button>
+      <div class="stats">
+        <div><strong id="stPending">0</strong>PENDING</div>
+        <div><strong id="stDrop">0</strong>DROPZONE</div>
+        <div><strong id="stTunnel" style="font-size:12px;color:var(--ink);padding-top:6px">—</strong>5G DROP</div>
+      </div>
+      <button id="fwBtn" class="btn" type="button">Firewall Setup</button>
+      <a href="/api/counter/poster" target="_blank" class="btn">Print Poster</a>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Customer &amp; Staff QR Codes</h2>
+        <div class="tabs">
+          <button type="button" class="btn btn-hot" data-m="5g">5G Drop QR (Default)</button>
+          <button type="button" class="btn" data-m="wifi">Café Wi-Fi QR</button>
+          <button type="button" class="btn" data-m="staff">Staff Link QR</button>
+        </div>
+        <div class="qr-row">
+          <div class="qr-box"><img id="qrImg" src="/api/launcher/qr?mode=5g" alt="Counter QR Code" /></div>
+          <div>
+            <div class="tag" id="qrTag">DEFAULT // 4G/5G CUSTOMER DROP</div>
+            <p id="qrDesc" style="margin:6px 0 0;font-size:12px;color:var(--mut);line-height:1.5">Customers scan on their own mobile data — zero Wi-Fi sharing. Café Wi-Fi QR also runs in parallel for large files.</p>
+            <code id="qrUrl" class="url-box">—</code>
+            <div class="row">
+              <button id="copyUrlBtn" class="btn btn-hot" type="button">Copy Link</button>
+              <a id="previewLink" href="/kiosk" target="_blank" class="btn">Preview ↗</a>
+              <button id="rotBtn" class="btn btn-bad" type="button">Rotate QR</button>
+            </div>
+            <div id="qrMsg" class="msg"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Café Details &amp; PINs (Host PC Only)</h2>
+        <div id="setupWarn" class="setup-warn"><strong>First-time setup:</strong> Set your Owner PIN (and optional Staff PIN) below so you can always sign in cleanly.</div>
+        <form id="pinForm" autocomplete="off">
+          <label for="fShop">Shop Name</label>
+          <input id="fShop" maxlength="60" placeholder="LANPulse Print & Cyber Cafe" />
+          <label for="fOwner">Owner PIN (4–8 digits — leave blank to keep current)</label>
+          <input id="fOwner" type="password" inputmode="numeric" maxlength="8" placeholder="New Owner PIN (e.g. 246810)" />
+          <label for="fStaff">Staff PIN (4–8 digits — leave blank to keep current)</label>
+          <input id="fStaff" type="password" inputmode="numeric" maxlength="8" placeholder="New Staff PIN (e.g. 1234)" />
+          <div class="row" style="margin-top:12px">
+            <button type="button" id="showPinBtn" class="btn">Show PINs</button>
+            <button type="submit" class="btn btn-hot" style="flex:1">Save Shop &amp; PINs</button>
+          </div>
+          <div id="pinMsg" class="msg"></div>
+        </form>
+        <p style="margin:12px 0 0;font-size:11px;color:var(--mut);line-height:1.45">
+          Forgot your PIN after signing out? Because you are physically on the host PC, you can reset your Owner &amp; Staff PIN right here anytime. Customers &amp; staff PCs cannot open this page.
+        </p>
+      </div>
+    </div>
+  </div>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => Array.from(document.querySelectorAll(s));
+  let mode = "5g", st = null, shopInit = false;
+
+  async function refresh() {
+    try {
+      const r = await fetch("/api/launcher/status");
+      if (!r.ok) return;
+      st = await r.json();
+      $("#shopTitle").textContent = st.shop_name || "LANPulse Cafe";
+      if (!shopInit) { $("#fShop").value = st.shop_name || ""; shopInit = true; }
+      $("#orgBadge").textContent = "ORG: " + (st.org_id || "—");
+      $("#stPending").textContent = String(st.pending_count ?? 0);
+      $("#stDrop").textContent = String(st.exchange_count ?? 0);
+      $("#stTunnel").textContent = st.tunnel_live ? "LIVE" : (st.tunnel_running ? "WAIT" : "OFF");
+      $("#cafePill").textContent = st.cafe_live ? "● CAFÉ LIVE" : "● CAFÉ STOPPED";
+      $("#cafePill").className = st.cafe_live ? "pill on" : "pill off";
+      $("#toggleBtn").textContent = st.cafe_live ? "■ Stop Café System" : "▶ Start Café System";
+      $("#toggleBtn").className = st.cafe_live ? "btn btn-bad btn-lg" : "btn btn-hot btn-lg";
+      $("#setupWarn").style.display = st.needs_setup ? "block" : "none";
+      updateQr();
+    } catch (_) {}
+  }
+
+  function updateQr() {
+    if (!st) return;
+    let url = st.kiosk_wifi_url;
+    if (mode === "5g") {
+      url = st.tunnel_url || st.kiosk_wifi_url;
+      $("#qrTag").textContent = st.tunnel_live ? "LIVE // 4G/5G CUSTOMER DROP (HTTPS)" : "STARTING 5G TUNNEL // SHOWING WI-FI QR";
+      $("#qrDesc").textContent = st.tunnel_live
+        ? "Customers scan on their own mobile data — zero Wi-Fi sharing. Café Wi-Fi QR also runs in parallel."
+        : (st.tunnel_status + " — customers can already scan the Wi-Fi QR meanwhile.");
+      $("#previewLink").href = "/kiosk";
+    } else if (mode === "wifi") {
+      url = st.kiosk_wifi_url;
+      $("#qrTag").textContent = "PARALLEL // CAFÉ WI-FI LAN (LARGE FILES)";
+      $("#qrDesc").textContent = "Direct local Wi-Fi speed for big PDFs & photo batches. Runs alongside 5G Drop.";
+      $("#previewLink").href = "/kiosk";
+    } else {
+      url = st.staff_url;
+      $("#qrTag").textContent = "STAFF PORTAL // COPY FOR STAFF PCs";
+      $("#qrDesc").textContent = "Copy and bookmark this link on staff computers. Staff sign in with their own Staff ID + PIN.";
+      $("#previewLink").href = "/staff";
+    }
+    $("#qrUrl").textContent = url || "—";
+    $("#qrImg").src = "/api/launcher/qr?mode=" + mode + "&t=" + Date.now();
+  }
+
+  $$("[data-m]").forEach((b) => b.addEventListener("click", () => {
+    mode = b.dataset.m;
+    $$("[data-m]").forEach((x) => x.classList.toggle("btn-hot", x === b));
+    updateQr();
+  }));
+
+  $("#toggleBtn").addEventListener("click", async () => {
+    const action = st && st.cafe_live ? "stop" : "start";
+    $("#toggleBtn").disabled = true;
+    try {
+      await fetch("/api/launcher/toggle", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      await refresh();
+    } finally { $("#toggleBtn").disabled = false; }
+  });
+
+  $("#copyUrlBtn").addEventListener("click", async () => {
+    const txt = $("#qrUrl").textContent || "";
+    try { await navigator.clipboard.writeText(txt); $("#qrMsg").className = "msg ok"; $("#qrMsg").textContent = "Link copied!"; }
+    catch (_) { $("#qrMsg").className = "msg"; $("#qrMsg").textContent = "Select the blue link and press Ctrl+C."; }
+    setTimeout(() => { $("#qrMsg").textContent = ""; }, 2200);
+  });
+
+  $("#rotBtn").addEventListener("click", async () => {
+    if (!confirm("Rotate the Customer Counter QR secret? Old printed QR codes will stop working.")) return;
+    await fetch("/api/launcher/rotate-qr", { method: "POST" });
+    $("#qrMsg").className = "msg ok";
+    $("#qrMsg").textContent = "QR rotated!";
+    refresh();
+  });
+
+  $("#fwBtn").addEventListener("click", async () => {
+    const r = await fetch("/api/launcher/firewall", { method: "POST" });
+    const d = await r.json().catch(() => ({}));
+    $("#qrMsg").className = d.ok ? "msg ok" : "msg err";
+    $("#qrMsg").textContent = d.message || (d.ok ? "Firewall updated." : "Firewall setup cancelled.");
+  });
+
+  $("#showPinBtn").addEventListener("click", () => {
+    const show = $("#fOwner").type === "password";
+    $("#fOwner").type = show ? "text" : "password";
+    $("#fStaff").type = show ? "text" : "password";
+    $("#showPinBtn").textContent = show ? "Hide PINs" : "Show PINs";
+  });
+
+  $("#pinForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const m = $("#pinMsg");
+    m.className = "msg"; m.textContent = "Saving...";
+    try {
+      const r = await fetch("/api/launcher/pins", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shop_name: $("#fShop").value.trim(),
+          owner_pin: $("#fOwner").value.trim(),
+          staff_pin: $("#fStaff").value.trim(),
+        }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { m.className = "msg err"; m.textContent = d.detail || "Could not save PINs."; return; }
+      m.className = "msg ok"; m.textContent = d.message || "Saved!";
+      $("#fOwner").value = ""; $("#fStaff").value = "";
+      refresh();
+    } catch (ex) { m.className = "msg err"; m.textContent = String(ex); }
+  });
+
+  refresh();
+  setInterval(refresh, 3500);
+})();
+</script>
+</body>
+</html>""")
 
 
 @app.post("/api/auth/logout")

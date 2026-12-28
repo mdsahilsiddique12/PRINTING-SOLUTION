@@ -99,11 +99,13 @@ def _start_backend(
     ok, info = controller.start(https=True, port=ADMIN_PORT, kiosk_port=KIOSK_PORT)
     if not ok:
         return False, info
+    cafe_server.set_tunnel_manager(tunnel)
     _wait_server_ready(ADMIN_PORT, https=True, timeout=12.0)
     try:
+        cafe_server.set_tunnel_status("", "Starting 5G Drop tunnel...")
         tunnel.start(
-            on_url=lambda u: controller.set_tunnel_url(u),
-            on_status=lambda st, m: controller.set_tunnel_url(m if st == "live" else ""),
+            on_url=lambda u: cafe_server.set_tunnel_status(u, "LIVE HTTPS"),
+            on_status=lambda st, m: cafe_server.set_tunnel_status(m if st == "live" else "", "LIVE HTTPS" if st == "live" else m),
             auto_download=True,
         )
     except Exception:
@@ -139,13 +141,9 @@ def main() -> None:
         webview.start(lambda: _apply_win_icon(win, ico_path), ssl=True)
         return
 
-    # Both First-Time Setup (/setup) AND Counter Control Studio (/admin-sso/...)
-    # run natively over loopback HTTPS inside WebView2 — zero js_api bugs!
-    start_url = (
-        f"https://127.0.0.1:{ADMIN_PORT}/setup"
-        if cafe_server.auth.needs_setup
-        else controller.admin_sso_url()
-    )
+    # Open the all-in-one Host PC Control Launcher (Start/Stop Cafe, QR codes,
+    # Links, PIN Setup / Forgot-PIN Reset, and one-click Open Counter Studio!)
+    start_url = f"https://127.0.0.1:{ADMIN_PORT}/launcher"
 
     win = webview.create_window(
         APP_TITLE,

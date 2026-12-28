@@ -27,6 +27,7 @@
       <input id="pinInput" class="input pin-box" type="password" inputmode="numeric" maxlength="8" placeholder="••••••" />
       <div id="loginErr" class="err-text"></div>
       <button id="loginBtn" class="btn btn-hot btn-block">Sign In to Counter</button>
+      <a id="hostLauncherLink" href="/launcher" class="btn btn-block hidden" style="margin-top:10px">Start/Stop Café &amp; Reset PINs (Host PC)</a>
     </div>
   </div>
 
@@ -70,6 +71,7 @@
           <div class="tele-cell tele-hide-md"><span class="tele-k">WATCHED_DIR</span><strong id="telWatch">OFF</strong></div>
         </div>
         <div class="top-right">
+          <a id="launcherNavBtn" href="/launcher" class="btn btn-sm hidden" title="Start/Stop Café, QR Codes &amp; Reset PINs (Host PC only)">⌂ LAUNCHER</a>
           <button id="themeBtn" class="btn btn-sm" title="Switch Light / Graphite Dark theme (D)">LIGHT | DARK</button>
           <button id="langBtn" class="btn btn-sm" title="Switch English / Hindi">EN | हिं</button>
           <button id="shareMyScreenBtn" class="btn btn-sm hidden" title="Share your screen live with the Owner">SHARE SCREEN</button>
@@ -387,7 +389,7 @@
           <div class="card-h">
             <div>
               <h3 style="margin:0">Software &amp; Website Updates</h3>
-              <div class="jmeta" id="updSubMeta">Installed: v2.3.0</div>
+              <div class="jmeta" id="updSubMeta">Installed: v2.3.1</div>
             </div>
             <div class="row-btns">
               <button type="button" id="updCheckBtn" class="btn btn-sm">↻ Check for Updates</button>
