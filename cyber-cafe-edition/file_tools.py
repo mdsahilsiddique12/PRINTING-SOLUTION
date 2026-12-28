@@ -9,8 +9,13 @@ Zero-bloat implementation using ONLY already-installed packages:
 from __future__ import annotations
 
 import base64
+import importlib.util
 import io
 import json
+import os
+import subprocess
+import sys
+import tempfile
 import threading
 import zipfile
 from pathlib import Path
@@ -27,38 +32,15 @@ try:
 except ImportError:
     fitz = None
 
-try:
-    import cv2  # type: ignore
-except ImportError:
-    cv2 = None
-
-_ocr_lock = threading.Lock()
-_rapid_ocr_instance: Any = None
-_rapid_ocr_checked = False
-
-
-def _get_rapid_ocr() -> Any:
-    """Lazy thread-safe loader for offline neural RapidOCR (zero external Tesseract exe required)."""
-    global _rapid_ocr_instance, _rapid_ocr_checked
-    if _rapid_ocr_checked:
-        return _rapid_ocr_instance
-    with _ocr_lock:
-        if _rapid_ocr_checked:
-            return _rapid_ocr_instance
-        _rapid_ocr_checked = True
-        try:
-            from rapidocr_onnxruntime import RapidOCR  # type: ignore
-
-            _rapid_ocr_instance = RapidOCR()
-        except Exception:
-            _rapid_ocr_instance = None
-        return _rapid_ocr_instance
+_ocr_worker_script = Path(__file__).resolve().parent / "ocr_worker.py"
 
 
 def _has_rapidocr() -> bool:
-    import importlib.util
-
     return importlib.util.find_spec("rapidocr_onnxruntime") is not None
+
+
+def _has_cv2() -> bool:
+    return importlib.util.find_spec("cv2") is not None
 
 
 def ocr_engine_status() -> dict[str, bool]:
@@ -67,7 +49,7 @@ def ocr_engine_status() -> dict[str, bool]:
     return {
         "rapidocr": has_r,
         "tesseract": has_t,
-        "opencv": cv2 is not None,
+        "opencv": _has_cv2(),
         "ocr_ready": bool(has_r or has_t),
         "searchable_pdf": bool(fitz is not None and (has_r or has_t)),
     }
@@ -503,13 +485,14 @@ def _order_quad_points(pts: np.ndarray) -> np.ndarray:
 def auto_deskew_image(img: Image.Image) -> Image.Image:
     """
     Adobe Scan / CamScanner grade auto-edge detection & 4-point perspective flatten.
-    Uses OpenCV when available; gracefully returns original image if no clear document quad is found
-    so we never accidentally crop out real content.
+    Uses OpenCV when available (lazy-imported); gracefully returns original image if no clear quad found.
     """
     rgb = ImageOps.exif_transpose(img).convert("RGB")
-    if cv2 is None:
+    if not _has_cv2():
         return rgb
     try:
+        import cv2  # type: ignore
+
         arr = np.asarray(rgb)
         h, w = arr.shape[:2]
         img_area = float(h * w)
@@ -693,29 +676,21 @@ def stamp_signature_on_pdf(
         return doc.tobytes(garbage=3, deflate=True)
 
 
-def _run_rapidocr_image(img: Image.Image) -> list[tuple[list[list[float]], str, float]]:
-    """Run bundled offline neural RapidOCR on a PIL image. Returns [(quad_pts, text, conf), ...]."""
-    engine = _get_rapid_ocr()
-    if engine is None:
-        return []
-    arr = np.asarray(ImageOps.exif_transpose(img).convert("RGB"))
-    res, _ = engine(arr)
-    out: list[tuple[list[list[float]], str, float]] = []
-    for item in (res or []):
-        try:
-            box, txt, conf = item[0], str(item[1]).strip(), float(item[2])
-            if txt:
-                out.append((box, txt, conf))
-        except Exception:
-            continue
-    return out
+def _run_ocr_subprocess(args: list[str], timeout: int = 120) -> int:
+    """Run ocr_worker.py in a clean Python process without PyQt5 loaded (avoids msvcp140.dll 0xC0000005)."""
+    cmd = [sys.executable, str(_ocr_worker_script), *args]
+    kw: dict[str, Any] = {"timeout": timeout, "capture_output": True}
+    if os.name == "nt":
+        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    proc = subprocess.run(cmd, **kw)
+    return int(proc.returncode)
 
 
 def extract_text_local(file_path: Path, pdf_password: str | None = None) -> dict[str, Any]:
     """
     Offline zero-cloud Adobe-grade text extraction:
     1. Digital PDFs: instant native text via PyMuPDF.
-    2. Scanned PDFs / images: bundled offline RapidOCR neural model (zero Tesseract install needed).
+    2. Scanned PDFs / images: isolated RapidOCR neural subprocess (safe inside PyQt5 pythonw.exe!).
     3. Optional fallback: local Tesseract OCR (supports eng+hin if traineddata installed).
     """
     ext = file_path.suffix.lower()
@@ -741,42 +716,33 @@ def extract_text_local(file_path: Path, pdf_password: str | None = None) -> dict
                 "message": f"Extracted {len(joined)} chars of embedded text offline.",
             }
 
-    # Path 2: Bundled neural RapidOCR (works 100% offline on scanned photos & receipts!)
-    rapid = _get_rapid_ocr()
-    if rapid is not None:
-        if ext in IMAGE_EXTS:
-            with Image.open(file_path) as im:
-                lines = _run_rapidocr_image(im)
-            txt = "\n".join(t for _, t, _ in lines).strip()
+    # Path 2: Isolated RapidOCR subprocess (zero PyQt5/msvcp140.dll collision!)
+    if st["rapidocr"] and _ocr_worker_script.is_file():
+        fd, out_json_s = tempfile.mkstemp(prefix="lp_ocr_", suffix=".json")
+        os.close(fd)
+        out_json = Path(out_json_s)
+        try:
+            args = ["extract", str(file_path), str(out_json)]
+            if pdf_password:
+                args.append(pdf_password)
+            rc = _run_ocr_subprocess(args, timeout=120)
+            if rc == 0 and out_json.is_file() and out_json.stat().st_size > 0:
+                res = json.loads(out_json.read_text(encoding="utf-8"))
+                if res.get("error") == "password_required":
+                    raise PermissionError("PDF is password-protected.")
+                return res
             return {
-                "ok": bool(txt),
+                "ok": False,
                 "engine": "rapidocr_ai",
-                "text": txt,
+                "text": "",
                 "ocr_available": True,
-                "message": f"Offline AI OCR extracted {len(lines)} line(s) ({len(txt)} chars)." if txt else "No readable text detected in image.",
+                "message": f"OCR worker failed (exit {rc}).",
             }
-        if ext == ".pdf" and fitz is not None:
-            with fitz.open(str(file_path)) as doc:
-                if doc.needs_pass:
-                    if not pdf_password or not doc.authenticate(pdf_password):
-                        raise PermissionError("PDF is password-protected.")
-                mat = fitz.Matrix(180.0 / 72.0, 180.0 / 72.0)
-                total_lines = 0
-                for i, p in enumerate(doc):
-                    pix = p.get_pixmap(matrix=mat, colorspace=fitz.csRGB, alpha=False)
-                    im = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                    lines = _run_rapidocr_image(im)
-                    if lines:
-                        total_lines += len(lines)
-                        text_parts.append(f"--- Page {i + 1} ---\n" + "\n".join(t for _, t, _ in lines))
-            joined = "\n\n".join(text_parts).strip()
-            return {
-                "ok": bool(joined),
-                "engine": "rapidocr_ai",
-                "text": joined,
-                "ocr_available": True,
-                "message": f"Offline AI OCR extracted {total_lines} line(s) ({len(joined)} chars)." if joined else "No readable text detected in scanned PDF.",
-            }
+        finally:
+            try:
+                out_json.unlink(missing_ok=True)
+            except Exception:
+                pass
 
     # Path 3: Optional local Tesseract OCR (eng+hin)
     if st["tesseract"]:
@@ -812,70 +778,44 @@ def extract_text_local(file_path: Path, pdf_password: str | None = None) -> dict
 
 def make_searchable_pdf(file_path: Path, pdf_password: str | None = None, dpi: int = 180) -> tuple[bytes, dict[str, Any]]:
     """
-    Adobe Acrobat-style 'Recognize Text' — embeds an invisible selectable/searchable text layer
-    (PDF render_mode=3) aligned directly over every scanned page or image using offline RapidOCR.
+    Adobe Acrobat-style 'Recognize Text' — runs RapidOCR inside an isolated subprocess to embed
+    an invisible selectable/searchable text layer (render_mode=3) directly onto every page.
     """
     if fitz is None:
         raise RuntimeError("PyMuPDF is required for searchable PDF generation.")
-    rapid = _get_rapid_ocr()
-    ext = file_path.suffix.lower()
+    st = ocr_engine_status()
 
-    if rapid is not None:
-        out = fitz.open()
-        total_lines = 0
+    if st["rapidocr"] and _ocr_worker_script.is_file():
+        fd1, out_pdf_s = tempfile.mkstemp(prefix="lp_spdf_", suffix=".pdf")
+        os.close(fd1)
+        fd2, out_json_s = tempfile.mkstemp(prefix="lp_smeta_", suffix=".json")
+        os.close(fd2)
+        out_pdf = Path(out_pdf_s)
+        out_json = Path(out_json_s)
         try:
-            def _embed_page_ocr(pil_im: Image.Image, target_w: float, target_h: float) -> None:
-                nonlocal total_lines
-                jb = io.BytesIO()
-                rgb = ImageOps.exif_transpose(pil_im).convert("RGB")
-                rgb.save(jb, format="JPEG", quality=88, optimize=True)
-                pg = out.new_page(width=target_w, height=target_h)
-                pg.insert_image(pg.rect, stream=jb.getvalue())
-                lines = _run_rapidocr_image(rgb)
-                sx = target_w / max(1, rgb.width)
-                sy = target_h / max(1, rgb.height)
-                for box, txt, _conf in lines:
-                    xs = [pt[0] for pt in box]
-                    ys = [pt[1] for pt in box]
-                    x0, y0, x1, y1 = min(xs) * sx, min(ys) * sy, max(xs) * sx, max(ys) * sy
-                    bh = max(4.0, y1 - y0)
-                    fsize = max(5.0, min(42.0, bh * 0.85))
-                    # render_mode=3 makes text invisible while keeping it fully selectable & Ctrl+F searchable!
-                    try:
-                        pg.insert_text((x0, y1 - bh * 0.15), txt, fontsize=fsize, fontname="helv", render_mode=3)
-                        total_lines += 1
-                    except Exception:
-                        continue
-
-            if ext in IMAGE_EXTS:
-                with Image.open(file_path) as im:
-                    rgb = ImageOps.exif_transpose(im).convert("RGB")
-                    # Fit cleanly to standard A4-equivalent point height preserving aspect
-                    tw = 595.0
-                    th = tw * (rgb.height / max(1, rgb.width))
-                    _embed_page_ocr(rgb, tw, th)
-            elif ext == ".pdf":
-                with fitz.open(str(file_path)) as src:
-                    if src.needs_pass:
-                        if not pdf_password or not src.authenticate(pdf_password):
-                            raise PermissionError("PDF is password-protected.")
-                    mat = fitz.Matrix(dpi / 72.0, dpi / 72.0)
-                    for sp in src:
-                        pix = sp.get_pixmap(matrix=mat, colorspace=fitz.csRGB, alpha=False)
-                        im = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                        _embed_page_ocr(im, sp.rect.width, sp.rect.height)
-            else:
-                raise ValueError("Searchable PDF supports PDFs and images only.")
-            pdf_bytes = out.tobytes(garbage=3, deflate=True)
-            return pdf_bytes, {"engine": "rapidocr_ai", "pages": len(out), "lines": total_lines, "size_kb": round(len(pdf_bytes) / 1024, 1)}
+            args = ["searchable", str(file_path), str(out_pdf), str(out_json)]
+            if pdf_password:
+                args.append(pdf_password)
+            rc = _run_ocr_subprocess(args, timeout=180)
+            meta = json.loads(out_json.read_text(encoding="utf-8")) if out_json.is_file() and out_json.stat().st_size > 0 else {}
+            if meta.get("error") == "password_required":
+                raise PermissionError("PDF is password-protected.")
+            if rc == 0 and meta.get("ok") and out_pdf.is_file() and out_pdf.stat().st_size > 0:
+                return out_pdf.read_bytes(), meta
+            raise RuntimeError(meta.get("message") or f"Searchable PDF worker failed (exit {rc}).")
         finally:
-            out.close()
+            for tp in (out_pdf, out_json):
+                try:
+                    tp.unlink(missing_ok=True)
+                except Exception:
+                    pass
 
     # Fallback: Tesseract native PDF generator
-    if _has_tesseract():
+    if st["tesseract"]:
         import pytesseract  # type: ignore
 
         lang = _tesseract_lang_arg()
+        ext = file_path.suffix.lower()
         out = fitz.open()
         try:
             if ext in IMAGE_EXTS:
