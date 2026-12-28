@@ -304,12 +304,44 @@ body {
   font-size: 0.82rem;
 }
 .subtabs4 { grid-template-columns: repeat(4, 1fr); }
+.subtabs5 { grid-template-columns: repeat(5, 1fr); }
 .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+
+/* Contextual Smart Dropzone Action Bar (progressive disclosure!) */
+.ctx-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(255, 77, 28, 0.1), rgba(255, 255, 255, 0.72));
+  border: 1px solid rgba(255, 77, 28, 0.3);
+}
+.ctx-lbl {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--accent);
+  margin-right: 4px;
+}
+.ctx-compress { display: inline-flex; align-items: center; gap: 6px; }
+.ex-ord {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ex-ord button { padding: 2px 6px; min-height: 26px; font-size: 0.72rem; }
+
+@media (max-width: 1150px) {
+  .subtabs5 { grid-template-columns: repeat(3, 1fr); }
+}
 @media (max-width: 1050px) {
   .grid4 { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 900px) {
-  .subtabs, .subtabs4, .folder-grid { grid-template-columns: 1fr; }
+  .subtabs, .subtabs4, .subtabs5, .folder-grid { grid-template-columns: 1fr; }
 }
 
 /* ---------- Glass & Neumorphic Cards ---------- */

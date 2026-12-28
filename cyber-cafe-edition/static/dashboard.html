@@ -60,6 +60,7 @@
         <h2 id="pageTitle">Customer Orders &amp; Approval Queue</h2>
         <div class="top-right">
           <button id="shareMyScreenBtn" class="btn btn-sm hidden" title="Share your screen live with the Owner">🖥 Share My Screen</button>
+          <button id="repeatLastBtn" class="btn btn-sm hidden" title="Reprint the last printed job after a paper jam">↻ Repeat Last</button>
           <button id="batchPrintBtn" class="btn btn-hot btn-sm hidden">Print Selected (0)</button>
           <button id="refreshBtn" class="btn btn-sm">↻ Refresh</button>
         </div>
@@ -192,11 +193,12 @@
 
       <!-- TAB: SETTINGS & PRICING (OWNER ONLY — HORIZONTAL BARS!) -->
       <section id="tab-settings" class="tab">
-        <div class="subtabs subtabs4" role="tablist" aria-label="Shop settings sections">
+        <div class="subtabs subtabs5" role="tablist" aria-label="Shop settings sections">
           <button type="button" class="subtab active" data-settab="shop">🏪 Shop &amp; Pricing</button>
           <button type="button" class="subtab" data-settab="pins">🔐 Role PINs</button>
           <button type="button" class="subtab" data-settab="staff">👥 Staff IDs &amp; Remote</button>
           <button type="button" class="subtab" data-settab="privacy">🛡 File Privacy</button>
+          <button type="button" class="subtab" data-settab="backup">💾 Backup</button>
         </div>
 
         <!-- Pane 1: Shop Profile & Pricing (Horizontal Grid — Fits Without Scrolling!) -->
@@ -295,6 +297,32 @@
               <p class="muted" style="margin:0">Immediately overwrite and delete all completed, rejected, or cancelled customer files still sitting in the café's default folders (<code>uploads/</code> &amp; <code>exchange/</code>).</p>
             </div>
             <button id="wipeExpiredBtn" class="btn btn-danger">Shred All Finished Customer Files</button>
+          </div>
+        </div>
+
+        <!-- Pane 5: Encrypted One-Click Settings Backup & Restore -->
+        <div id="setpane-backup" class="setpane hidden">
+          <div class="grid2">
+            <div class="card">
+              <div class="card-h"><h3>Export Encrypted Backup (.lpbackup)</h3></div>
+              <p class="muted" style="margin-top:-6px">Saves your shop settings, pricing rate card, printer defaults &amp; approved Staff IDs into one password-protected file (PBKDF2 + Fernet). Zero customer files or PDF passwords are included.</p>
+              <div class="field">
+                <label>Backup Password (min 6 characters)</label>
+                <div class="row-btns">
+                  <input id="bkExportPass" type="password" class="input" placeholder="Create strong backup password" />
+                  <button id="bkExportBtn" class="btn btn-hot">Export Backup</button>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-h"><h3>Restore Backup (.lpbackup)</h3></div>
+              <p class="muted" style="margin-top:-6px">30-second disaster recovery: pick a saved <code>.lpbackup</code> file and enter its password to restore rates, printers &amp; staff accounts immediately.</p>
+              <div class="field"><label>Select .lpbackup File</label><input id="bkFileInput" type="file" accept=".lpbackup,.json" class="input" /></div>
+              <div class="row-btns">
+                <input id="bkRestorePass" type="password" class="input" placeholder="Backup password" style="flex:1" />
+                <button id="bkRestoreBtn" class="btn btn-hot">Restore Now</button>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -434,6 +462,30 @@
               <input type="file" id="exCounterInput" multiple class="input" style="flex:1" />
               <button id="exCounterSendBtn" class="btn btn-hot">Send to Customer →</button>
             </div>
+
+            <!-- Contextual Smart Action Bar (Hidden until 1+ files are checked!) -->
+            <div id="exActionBar" class="ctx-bar hidden">
+              <span id="exSelLabel" class="ctx-lbl">0 selected</span>
+              <button type="button" id="exActCombine" class="btn btn-hot btn-sm hidden">Combine into PDF</button>
+              <button type="button" id="exActMerge" class="btn btn-hot btn-sm hidden">Merge PDFs</button>
+              <button type="button" id="exActSplit" class="btn btn-sm hidden">Split / Extract Pages</button>
+              <button type="button" id="exActPrintAll" class="btn btn-sm hidden">Print All</button>
+              <div id="exCompressWrap" class="ctx-compress hidden">
+                <select id="exCmpPreset" class="select" style="width:auto;min-width:165px;padding:5px 8px;font-size:0.78rem">
+                  <option value="preset:balanced">Compress: Balanced</option>
+                  <option value="preset:high">Compress: High Quality</option>
+                  <option value="preset:small">Compress: Small Size</option>
+                  <option value="kb:20">CSC Target: ≤ 20 KB (Sign)</option>
+                  <option value="kb:50">CSC Target: ≤ 50 KB (Photo)</option>
+                  <option value="kb:100">CSC Target: ≤ 100 KB (PDF)</option>
+                  <option value="kb:200">CSC Target: ≤ 200 KB (PDF)</option>
+                  <option value="kb:custom">Custom target KB...</option>
+                </select>
+                <button type="button" id="exActCompress" class="btn btn-sm">Compress</button>
+              </div>
+              <button type="button" id="exActClear" class="btn btn-sm" style="margin-left:auto">Clear</button>
+            </div>
+
             <div id="exCounterList" class="list mt"></div>
           </div>
         </div>

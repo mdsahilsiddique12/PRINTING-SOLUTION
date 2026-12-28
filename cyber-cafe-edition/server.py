@@ -39,6 +39,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import file_tools
 import peer_discovery
 import print_engine
 import remote_control
@@ -111,6 +112,10 @@ PENDING_ENCRYPTED_UPLOADS: dict[str, dict[str, Any]] = {}
 JOB_PDF_PASSWORDS: dict[str, str] = {}
 LOCKED_JOB_IDS: set[str] = set()
 PENDING_ENCRYPTED_TTL_SEC = 600.0  # 10 minutes
+
+# Ephemeral single-job RAM cache for One-Click "Repeat Last Job" (e.g. paper jam recovery)
+LAST_PRINTED_LOCK = threading.Lock()
+LAST_PRINTED_CACHE: dict[str, Any] = {}  # {filename, ext, raw_bytes, printer_name, copies, color_mode, page_range, orientation, duplex, nup, ticket_no, ts}
 
 
 def _prune_pending_encrypted() -> None:
@@ -543,6 +548,37 @@ class StorageUpdateBody(BaseModel):
 
 class StorageOpenBody(BaseModel):
     folder: str  # uploads | exchange | dropzone | temp | data
+
+
+class ExchangeCombineBody(BaseModel):
+    file_ids: list[str]
+    output_name: str = ""
+
+
+class ExchangeSplitBody(BaseModel):
+    file_id: str
+    page_range: str = "1"
+    output_name: str = ""
+
+
+class ExchangeCompressBody(BaseModel):
+    file_id: str
+    preset: str = "balanced"  # high | balanced | small
+    target_kb: int | None = None
+
+
+class ExchangePrintAllBody(BaseModel):
+    file_ids: list[str]
+
+
+class SplitPrintBody(BaseModel):
+    bw_printer: str = ""
+    color_printer: str = ""
+    pdf_password: str = ""
+
+
+class BackupExportBody(BaseModel):
+    password: str
 
 
 class ApproveBody(BaseModel):
@@ -1520,6 +1556,180 @@ async def counter_exchange_to_print(file_id: str, sess: dict = Depends(require_c
 
 
 # ============================================================
+# Phase 1 Smart Dropzone Tools (Combine / Merge / Split / Compress / Print All)
+# ============================================================
+
+def _get_exchange_item_path(file_id: str) -> tuple[dict[str, Any], Path]:
+    item = db.get_exchange_file(file_id)
+    if not item or item["wiped"]:
+        raise HTTPException(status_code=404, detail=f"Exchange file '{file_id}' not found.")
+    p = Path(item["stored_path"])
+    if not p.is_file():
+        raise HTTPException(status_code=404, detail=f"'{item['filename']}' is missing on disk.")
+    return item, p
+
+
+@app.post("/api/counter/exchange/combine-pdf")
+async def counter_exchange_combine_pdf(body: ExchangeCombineBody, sess: dict = Depends(require_counter)):
+    if not body.file_ids:
+        raise HTTPException(status_code=400, detail="Select at least 1 image to combine.")
+    pairs = [_get_exchange_item_path(fid) for fid in body.file_ids[:60]]
+    img_paths = [p for it, p in pairs if it["ext"].lower() in file_tools.IMAGE_EXTS]
+    if len(img_paths) != len(pairs):
+        raise HTTPException(status_code=400, detail="All selected items must be images (JPG/PNG/WEBP/BMP).")
+    try:
+        pdf_bytes = file_tools.combine_images_to_pdf(img_paths)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Could not combine images: {e}")
+    first = pairs[0][0]
+    raw_name = (body.output_name.strip() or f"Combined_{len(img_paths)}p_{datetime.datetime.now().strftime('%H%M')}.pdf")
+    if not raw_name.lower().endswith(".pdf"):
+        raw_name += ".pdf"
+    clean_name = sanitize_filename(raw_name)
+    target = _exchange_dir() / f"comb_{uuid.uuid4().hex[:10]}.pdf"
+    target.write_bytes(pdf_bytes)
+    new_item = db.create_exchange_file({
+        "id": uuid.uuid4().hex[:12],
+        "customer_token": first["customer_token"],
+        "customer_name": first["customer_name"],
+        "direction": "to_cafe",
+        "filename": clean_name,
+        "stored_path": str(target),
+        "ext": ".pdf",
+        "file_size": len(pdf_bytes),
+        "note": f"Combined from {len(img_paths)} image(s)",
+    })
+    _notify_exchange(new_item, event="exchange_update")
+    db.log_audit(_actor_label(sess), "exchange_combine_pdf", f"Combined {len(img_paths)} images -> {clean_name}")
+    return {"ok": True, "file": db.public_exchange_file(new_item, include_token=True)}
+
+
+@app.post("/api/counter/exchange/merge-pdfs")
+async def counter_exchange_merge_pdfs(body: ExchangeCombineBody, sess: dict = Depends(require_counter)):
+    if len(body.file_ids) < 2:
+        raise HTTPException(status_code=400, detail="Select at least 2 PDF files to merge.")
+    pairs = [_get_exchange_item_path(fid) for fid in body.file_ids[:40]]
+    pdf_paths = [p for it, p in pairs if it["ext"].lower() == ".pdf"]
+    if len(pdf_paths) != len(pairs):
+        raise HTTPException(status_code=400, detail="All selected items must be PDF files.")
+    try:
+        merged = file_tools.merge_pdfs(pdf_paths)
+    except PermissionError as e:
+        raise HTTPException(status_code=423, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Could not merge PDFs: {e}")
+    first = pairs[0][0]
+    raw_name = (body.output_name.strip() or f"Merged_{len(pdf_paths)}files_{datetime.datetime.now().strftime('%H%M')}.pdf")
+    if not raw_name.lower().endswith(".pdf"):
+        raw_name += ".pdf"
+    clean_name = sanitize_filename(raw_name)
+    target = _exchange_dir() / f"mrg_{uuid.uuid4().hex[:10]}.pdf"
+    target.write_bytes(merged)
+    new_item = db.create_exchange_file({
+        "id": uuid.uuid4().hex[:12],
+        "customer_token": first["customer_token"],
+        "customer_name": first["customer_name"],
+        "direction": "to_cafe",
+        "filename": clean_name,
+        "stored_path": str(target),
+        "ext": ".pdf",
+        "file_size": len(merged),
+        "note": f"Merged {len(pdf_paths)} PDFs",
+    })
+    _notify_exchange(new_item, event="exchange_update")
+    db.log_audit(_actor_label(sess), "exchange_merge_pdfs", f"Merged {len(pdf_paths)} PDFs -> {clean_name}")
+    return {"ok": True, "file": db.public_exchange_file(new_item, include_token=True)}
+
+
+@app.post("/api/counter/exchange/split-pdf")
+async def counter_exchange_split_pdf(body: ExchangeSplitBody, sess: dict = Depends(require_counter)):
+    item, path = _get_exchange_item_path(body.file_id)
+    if item["ext"].lower() != ".pdf":
+        raise HTTPException(status_code=400, detail="Only PDF files can be split/extracted.")
+    try:
+        out_bytes, count = file_tools.split_extract_pdf(path, body.page_range)
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="This PDF is password-protected. Download & unlock it first.")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Could not split PDF: {e}")
+    stem = Path(item["filename"]).stem
+    raw_name = body.output_name.strip() or f"{stem}_pages_{body.page_range.replace(',', '_').replace(' ', '')}.pdf"
+    if not raw_name.lower().endswith(".pdf"):
+        raw_name += ".pdf"
+    clean_name = sanitize_filename(raw_name)
+    target = _exchange_dir() / f"spl_{uuid.uuid4().hex[:10]}.pdf"
+    target.write_bytes(out_bytes)
+    new_item = db.create_exchange_file({
+        "id": uuid.uuid4().hex[:12],
+        "customer_token": item["customer_token"],
+        "customer_name": item["customer_name"],
+        "direction": "to_cafe",
+        "filename": clean_name,
+        "stored_path": str(target),
+        "ext": ".pdf",
+        "file_size": len(out_bytes),
+        "note": f"Extracted {count} page(s): {body.page_range}",
+    })
+    _notify_exchange(new_item, event="exchange_update")
+    db.log_audit(_actor_label(sess), "exchange_split_pdf", f"Extracted {count} page(s) -> {clean_name}")
+    return {"ok": True, "pages": count, "file": db.public_exchange_file(new_item, include_token=True)}
+
+
+@app.post("/api/counter/exchange/compress")
+async def counter_exchange_compress(body: ExchangeCompressBody, sess: dict = Depends(require_counter)):
+    """Universal Image/PDF Compressor supporting High/Balanced/Small OR exact CSC target KB (20/50/100/200 KB)."""
+    item, path = _get_exchange_item_path(body.file_id)
+    ext = item["ext"].lower()
+    raw = path.read_bytes()
+    try:
+        if ext in file_tools.IMAGE_EXTS:
+            out_bytes, meta = file_tools.compress_image_bytes(raw, preset=body.preset, target_kb=body.target_kb)
+            out_ext = ".jpg"
+        elif ext == ".pdf":
+            out_bytes, meta = file_tools.compress_pdf_bytes(raw, preset=body.preset, target_kb=body.target_kb)
+            out_ext = ".pdf"
+        else:
+            raise HTTPException(status_code=400, detail="Compression supports images (JPG/PNG/WEBP/BMP) and PDFs only.")
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="This PDF is password-protected. Download & unlock it first.")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Compression failed: {e}")
+
+    stem = Path(item["filename"]).stem
+    tag = f"{body.target_kb}kb" if (body.target_kb and body.target_kb > 0) else body.preset
+    clean_name = sanitize_filename(f"{stem}_{tag}{out_ext}")
+    target = _exchange_dir() / f"cmp_{uuid.uuid4().hex[:10]}{out_ext}"
+    target.write_bytes(out_bytes)
+    kb_out = round(len(out_bytes) / 1024, 1)
+    new_item = db.create_exchange_file({
+        "id": uuid.uuid4().hex[:12],
+        "customer_token": item["customer_token"],
+        "customer_name": item["customer_name"],
+        "direction": "to_cafe",
+        "filename": clean_name,
+        "stored_path": str(target),
+        "ext": out_ext,
+        "file_size": len(out_bytes),
+        "note": f"Compressed ({tag}) → {kb_out} KB",
+    })
+    _notify_exchange(new_item, event="exchange_update")
+    db.log_audit(_actor_label(sess), "exchange_compress", f"{item['filename']} -> {clean_name} ({kb_out} KB)")
+    return {"ok": True, "meta": meta, "file": db.public_exchange_file(new_item, include_token=True)}
+
+
+@app.post("/api/counter/exchange/print-all")
+async def counter_exchange_print_all(body: ExchangePrintAllBody, sess: dict = Depends(require_counter)):
+    """Queue multiple selected exchange files into the Print Approval Queue in exact order."""
+    if not body.file_ids:
+        raise HTTPException(status_code=400, detail="Select at least 1 file.")
+    queued = []
+    for fid in body.file_ids[:30]:
+        res = await counter_exchange_to_print(fid, sess)
+        queued.append(res["job"])
+    return {"ok": True, "count": len(queued), "jobs": queued}
+
+
+# ============================================================
 # Staff & Owner Counter API
 # ============================================================
 
@@ -1538,6 +1748,31 @@ def _execute_print_job_bg(job_id: str, printer_name: str, actor_role: str, actor
         _notify_job(u)
     with _pdf_mem_lock:
         pdf_pw = JOB_PDF_PASSWORDS.get(job_id)
+    # Save single-job safety cache in RAM so staff can hit "Repeat Last Job" after a paper jam
+    # even when auto_delete_after_print shreds the disk file right after spooling!
+    try:
+        if file_path.stat().st_size <= 30 * 1024 * 1024:
+            with LAST_PRINTED_LOCK:
+                LAST_PRINTED_CACHE.clear()
+                LAST_PRINTED_CACHE.update({
+                    "job_id": job_id,
+                    "ticket_no": job["ticket_no"],
+                    "customer_name": job["customer_name"],
+                    "filename": job["filename"],
+                    "ext": job["ext"],
+                    "raw_bytes": file_path.read_bytes(),
+                    "pdf_password": pdf_pw,
+                    "printer_name": printer_name,
+                    "copies": job["copies"],
+                    "color_mode": job["color_mode"],
+                    "page_range": job["page_range"],
+                    "orientation": job["orientation"],
+                    "duplex": job["duplex"],
+                    "nup": job["nup"],
+                    "ts": time.time(),
+                })
+    except Exception:
+        pass
     try:
         sheets, is_virtual = print_engine.print_job_silent(
             file_path=file_path,
@@ -1582,7 +1817,165 @@ async def counter_jobs(status: str | None = None, _sess: dict = Depends(require_
         pub = db.public_job(j)
         pub["pdf_locked"] = _is_job_pdf_locked(j)
         out.append(pub)
-    return {"jobs": out}
+    with LAST_PRINTED_LOCK:
+        last_meta = (
+            {
+                "ticket_no": LAST_PRINTED_CACHE["ticket_no"],
+                "filename": LAST_PRINTED_CACHE["filename"],
+                "printer_name": LAST_PRINTED_CACHE["printer_name"],
+            }
+            if LAST_PRINTED_CACHE.get("raw_bytes")
+            else None
+        )
+    return {"jobs": out, "last_job": last_meta}
+
+
+@app.post("/api/counter/jobs/repeat-last")
+async def counter_repeat_last_job(request: Request, sess: dict = Depends(require_counter)):
+    """One-Click 'Repeat Last Job': reprints the most recent printed job after a paper jam — zero re-upload!"""
+    with LAST_PRINTED_LOCK:
+        snap = dict(LAST_PRINTED_CACHE) if LAST_PRINTED_CACHE.get("raw_bytes") else None
+    if not snap:
+        raise HTTPException(status_code=404, detail="No recent printed job in RAM cache yet.")
+    target = _uploads_dir() / f"rpt_{uuid.uuid4().hex[:10]}{snap['ext']}"
+    target.write_bytes(snap["raw_bytes"])
+    ip = request.client.host if request.client else ""
+    new_job = db.create_job({
+        "id": uuid.uuid4().hex[:12],
+        "ticket_no": db.next_ticket_no(),
+        "customer_name": snap["customer_name"],
+        "customer_token": "repeat_cache",
+        "filename": snap["filename"],
+        "stored_path": str(target),
+        "ext": snap["ext"],
+        "file_size": len(snap["raw_bytes"]),
+        "total_pages": 1,
+        "billable_pages": 1,
+        "page_range": snap["page_range"],
+        "copies": snap["copies"],
+        "color_mode": snap["color_mode"],
+        "paper_size": "A4",
+        "duplex": snap["duplex"],
+        "nup": snap["nup"],
+        "orientation": snap["orientation"],
+        "note": f"Repeat of #{snap['ticket_no']}",
+        "printer_name": snap["printer_name"],
+        "price": 0.0,
+        "currency": db.get_settings()["currency"],
+        "status": "awaiting_approval",
+        "status_message": f"Reprinting #{snap['ticket_no']} ({snap['filename']})...",
+        "source": "repeat",
+    })
+    if snap.get("pdf_password"):
+        with _pdf_mem_lock:
+            JOB_PDF_PASSWORDS[new_job["id"]] = snap["pdf_password"]
+    db.log_audit(_actor_label(sess), "repeat_last_job", f"Repeated #{snap['ticket_no']} -> #{new_job['ticket_no']}", ip)
+    threading.Thread(target=_execute_print_job_bg, args=(new_job["id"], snap["printer_name"], sess["role"], ip), daemon=True).start()
+    return {"ok": True, "ticket_no": new_job["ticket_no"], "filename": snap["filename"]}
+
+
+@app.post("/api/counter/jobs/{job_id}/analyze-color")
+async def counter_analyze_color(job_id: str, body: dict[str, Any] | None = None, _sess: dict = Depends(require_counter)):
+    """Detect exact Color vs B&W pages in a PDF order and calculate split pricing."""
+    job = db.get_job(job_id)
+    if not job or job["wiped"]:
+        raise HTTPException(status_code=404, detail="Job not found or already wiped.")
+    p = Path(job["stored_path"])
+    if not p.is_file() or job["ext"].lower() != ".pdf":
+        raise HTTPException(status_code=400, detail="Color/B&W auto-split works on active PDF orders.")
+    with _pdf_mem_lock:
+        pw = JOB_PDF_PASSWORDS.get(job_id) or ((body or {}).get("pdf_password") or None)
+    try:
+        info = file_tools.analyze_pdf_color_pages(p, pdf_password=pw)
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="This PDF is password-protected. Enter the PDF password to analyze.")
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Incorrect PDF password.")
+    s = db.get_settings()
+    bw_price = calculate_price(s, len(info["bw_pages"]), job["copies"], "bw", job["paper_size"], job["duplex"], job["nup"]) if info["bw_pages"] else 0.0
+    color_price = calculate_price(s, len(info["color_pages"]), job["copies"], "color", job["paper_size"], job["duplex"], job["nup"]) if info["color_pages"] else 0.0
+    return {
+        **info,
+        "bw_price": bw_price,
+        "color_price": color_price,
+        "split_total": round(bw_price + color_price, 2),
+        "currency": s["currency"],
+        "default_bw_printer": _resolve_order_printer("bw", job["paper_size"], s),
+        "default_color_printer": _resolve_order_printer("color", job["paper_size"], s),
+    }
+
+
+@app.post("/api/counter/jobs/{job_id}/split-print")
+async def counter_split_print(job_id: str, body: SplitPrintBody, request: Request, sess: dict = Depends(require_counter)):
+    """Smart Mixed-PDF Auto-Splitter: routes B&W pages to B&W printer & Color pages to Color printer with exact split price."""
+    job = db.get_job(job_id)
+    if not job or job["wiped"]:
+        raise HTTPException(status_code=404, detail="Job not found or already wiped.")
+    p = Path(job["stored_path"])
+    if not p.is_file() or job["ext"].lower() != ".pdf":
+        raise HTTPException(status_code=400, detail="Auto-split works on active PDF orders.")
+    with _pdf_mem_lock:
+        pw = JOB_PDF_PASSWORDS.get(job_id) or (body.pdf_password or None)
+    try:
+        info = file_tools.analyze_pdf_color_pages(p, pdf_password=pw)
+    except PermissionError:
+        raise HTTPException(status_code=423, detail="PDF is password-protected. Provide pdf_password to split & print.")
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Incorrect PDF password.")
+
+    s = db.get_settings()
+    bw_prn = body.bw_printer.strip() or _resolve_order_printer("bw", job["paper_size"], s)
+    col_prn = body.color_printer.strip() or _resolve_order_printer("color", job["paper_size"], s)
+    bw_price = calculate_price(s, len(info["bw_pages"]), job["copies"], "bw", job["paper_size"], job["duplex"], job["nup"]) if info["bw_pages"] else 0.0
+    col_price = calculate_price(s, len(info["color_pages"]), job["copies"], "color", job["paper_size"], job["duplex"], job["nup"]) if info["color_pages"] else 0.0
+    split_total = round(bw_price + col_price, 2)
+    raw = p.read_bytes()
+    ip = request.client.host if request.client else ""
+    spawned: list[dict[str, Any]] = []
+
+    for mode, rng, prn, part_price, cnt in (
+        ("bw", info["bw_range"], bw_prn, bw_price, len(info["bw_pages"])),
+        ("color", info["color_range"], col_prn, col_price, len(info["color_pages"])),
+    ):
+        if not rng or cnt <= 0:
+            continue
+        sub_path = _uploads_dir() / f"spl_{mode}_{uuid.uuid4().hex[:8]}.pdf"
+        sub_path.write_bytes(raw)
+        sub_job = db.create_job({
+            "id": uuid.uuid4().hex[:12],
+            "ticket_no": job["ticket_no"],
+            "customer_name": job["customer_name"],
+            "customer_token": job["customer_token"],
+            "filename": f"{Path(job['filename']).stem} [{mode.upper()} p.{rng}].pdf",
+            "stored_path": str(sub_path),
+            "ext": ".pdf",
+            "file_size": len(raw),
+            "total_pages": info["total_pages"],
+            "billable_pages": cnt,
+            "page_range": rng,
+            "copies": job["copies"],
+            "color_mode": mode,
+            "paper_size": job["paper_size"],
+            "duplex": job["duplex"],
+            "nup": job["nup"],
+            "orientation": job["orientation"],
+            "note": f"Auto-split {mode.upper()} from #{job['ticket_no']}",
+            "printer_name": prn,
+            "price": part_price,
+            "currency": s["currency"],
+            "status": "awaiting_approval",
+            "status_message": f"Auto-split {mode.upper()} ({cnt} pg) -> {prn}",
+            "source": "auto_split",
+        })
+        if pw:
+            with _pdf_mem_lock:
+                JOB_PDF_PASSWORDS[sub_job["id"]] = pw
+        threading.Thread(target=_execute_print_job_bg, args=(sub_job["id"], prn, sess["role"], ip), daemon=True).start()
+        spawned.append({"id": sub_job["id"], "mode": mode, "pages": rng, "printer": prn, "price": part_price})
+
+    db.update_job(job_id, status="completed", status_message=f"Auto-split: B&W [{info['bw_range'] or '-'}] + Color [{info['color_range'] or '-'}] = {s['currency']}{split_total:.2f}", price=split_total)
+    db.log_audit(_actor_label(sess), "split_print", f"Split #{job['ticket_no']}: BW={info['bw_range']} COL={info['color_range']} total={split_total}", ip)
+    return {"ok": True, "split_total": split_total, "currency": s["currency"], "parts": spawned}
 
 
 @app.get("/api/counter/jobs/{job_id}/download")
@@ -1958,6 +2351,65 @@ async def admin_save_printer(body: PrinterConfigBody, request: Request, sess: di
     db.upsert_printer_config(body.name, body.role, body.enabled, body.paper_sizes)
     db.log_audit(_actor_label(sess), "printer_config", f"Set {body.name} role={body.role} enabled={body.enabled}", request.client.host if request.client else "")
     return {"ok": True, "printers": print_engine.list_printers(db.get_printer_configs())}
+
+
+# ---------- Encrypted One-Click Settings Backup & Restore (Owner Only) ----------
+@app.post("/api/admin/backup/export")
+async def admin_backup_export(body: BackupExportBody, request: Request, sess: dict = Depends(require_owner)):
+    payload = {
+        "exported_at": time.time(),
+        "org_id": db.get_org_id(),
+        "settings": db.get_settings(),
+        "printers": db.export_printers_raw(),
+        "staff_accounts": db.export_staff_raw(),
+    }
+    try:
+        blob = file_tools.create_encrypted_backup(payload, body.password)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    db.log_audit(_actor_label(sess), "backup_exported", "Exported encrypted settings backup (.lpbackup)", request.client.host if request.client else "")
+    fname = f"lanpulse_cafe_backup_{datetime.datetime.now().strftime('%Y%m%d_%H%M')}.lpbackup"
+    return Response(
+        content=blob,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"', "Cache-Control": "no-store"},
+    )
+
+
+@app.post("/api/admin/backup/restore")
+async def admin_backup_restore(
+    request: Request,
+    file: UploadFile = File(...),
+    password: str = Form(...),
+    sess: dict = Depends(require_owner),
+):
+    raw = await file.read(5 * 1024 * 1024)
+    try:
+        data = file_tools.decrypt_encrypted_backup(raw, password)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    restored = {"settings": 0, "printers": 0, "staff": 0}
+    if isinstance(data.get("settings"), dict):
+        db.update_settings(data["settings"])
+        restored["settings"] = len(data["settings"])
+    for pr in (data.get("printers") or []):
+        if isinstance(pr, dict) and pr.get("name"):
+            sizes = [s.strip() for s in str(pr.get("paper_sizes", "A4,Letter,Legal")).split(",") if s.strip()]
+            db.upsert_printer_config(str(pr["name"]), str(pr.get("role", "both")), bool(pr.get("enabled", True)), sizes)
+            restored["printers"] += 1
+    for st in (data.get("staff_accounts") or []):
+        if isinstance(st, dict) and st.get("staff_id") and st.get("pin_hash") and st.get("pin_salt"):
+            db.create_or_update_staff(
+                str(st["staff_id"]),
+                str(st.get("display_name", st["staff_id"])),
+                str(st["pin_salt"]),
+                str(st["pin_hash"]),
+                allow_remote=bool(st.get("allow_remote", False)),
+                active=bool(st.get("active", True)),
+            )
+            restored["staff"] += 1
+    db.log_audit(_actor_label(sess), "backup_restored", f"Restored settings/printers/staff: {restored}", request.client.host if request.client else "")
+    return {"ok": True, "restored": restored}
 
 
 # ---------- Multi-Staff Account Management (OWNER ONLY!) ----------

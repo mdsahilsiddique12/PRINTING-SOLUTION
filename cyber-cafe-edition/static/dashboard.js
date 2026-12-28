@@ -188,6 +188,16 @@
   async function loadJobs() {
     const data = await api("/api/counter/jobs");
     state.jobs = data.jobs || [];
+    const rptBtn = $("#repeatLastBtn");
+    if (rptBtn) {
+      if (data.last_job) {
+        rptBtn.classList.remove("hidden");
+        rptBtn.textContent = `↻ Repeat #${data.last_job.ticket_no}`;
+        rptBtn.title = `Reprint ${data.last_job.filename} on ${data.last_job.printer_name}`;
+      } else {
+        rptBtn.classList.add("hidden");
+      }
+    }
     renderJobs();
   }
 
@@ -239,6 +249,7 @@
         <div class="jacts">
           ${approveBtn ? `<select class="select" style="width:170px;padding:5px 7px;font-size:0.76rem" data-prn="${esc(j.id)}">${pOpts(j.printer_name)}</select>` : ""}
           ${!j.wiped ? `<a class="btn btn-sm" href="/api/counter/jobs/${esc(j.id)}/download" download>↓ Download</a>` : ""}
+          ${!j.wiped && j.ext === ".pdf" ? `<button class="btn btn-sm" data-split="${esc(j.id)}" title="Auto-detect Color vs B&W pages and split print">🎨 Split</button>` : ""}
           <button class="btn btn-sm" data-pv="${esc(j.id)}">Preview</button>
           <a class="btn btn-sm" href="/api/counter/receipt/${esc(j.id)}" target="_blank">Receipt</a>
           ${paidBtn}
@@ -255,6 +266,34 @@
       updateBatchBtn();
     }));
     wrap.querySelectorAll("[data-pv]").forEach((b) => b.addEventListener("click", () => openPreview(b.dataset.pv)));
+    wrap.querySelectorAll("[data-split]").forEach((b) => b.addEventListener("click", async () => {
+      const jid = b.dataset.split;
+      const job = state.jobs.find((x) => x.id === jid);
+      let pw = "";
+      if (job && job.pdf_locked) {
+        const entered = prompt(`"${job.filename}" is password-protected.\nEnter password to detect Color vs B&W pages in RAM:`);
+        if (entered === null) return;
+        pw = entered;
+      }
+      try {
+        const info = await api(`/api/counter/jobs/${jid}/analyze-color`, {
+          method: "POST",
+          body: JSON.stringify({ pdf_password: pw }),
+        });
+        const msg =
+          `Color/B&W Auto-Analysis (${info.total_pages} pages):\n\n` +
+          `• B&W Pages (${info.bw_pages.length}): ${info.bw_range || "none"} → ${info.currency}${info.bw_price.toFixed(2)} (${info.default_bw_printer || "auto"})\n` +
+          `• Color Pages (${info.color_pages.length}): ${info.color_range || "none"} → ${info.currency}${info.color_price.toFixed(2)} (${info.default_color_printer || "auto"})\n\n` +
+          `Split Total: ${info.currency}${info.split_total.toFixed(2)}\n\nSend split jobs to your default printers now?`;
+        if (!confirm(msg)) return;
+        const res = await api(`/api/counter/jobs/${jid}/split-print`, {
+          method: "POST",
+          body: JSON.stringify({ pdf_password: pw }),
+        });
+        toast(`Split printed! Total: ${res.currency}${res.split_total.toFixed(2)}`);
+        loadJobs();
+      } catch (e) { toast(e.message); }
+    }));
     wrap.querySelectorAll("[data-approve]").forEach((b) => b.addEventListener("click", async () => {
       const jid = b.dataset.approve;
       const sel = wrap.querySelector(`[data-prn="${jid}"]`);
@@ -817,9 +856,101 @@
     }));
   }
 
+  const IMG_EXTS = new Set([".png", ".jpg", ".jpeg", ".jfif", ".bmp", ".webp", ".gif", ".tif", ".tiff"]);
+  let exItems = [];
+  let exSelectedOrder = []; // Ordered array of selected exchange file IDs (supports drag/arrow reorder!)
+
+  function updateExContextBar() {
+    const bar = $("#exActionBar");
+    if (!bar) return;
+    const picked = exSelectedOrder.map((id) => exItems.find((x) => x.id === id)).filter(Boolean);
+    exSelectedOrder = picked.map((x) => x.id);
+    if (!picked.length) {
+      bar.classList.add("hidden");
+      return;
+    }
+    bar.classList.remove("hidden");
+    $("#exSelLabel").textContent = `${picked.length} selected`;
+    const allImgs = picked.every((x) => IMG_EXTS.has((x.ext || "").toLowerCase()));
+    const allPdfs = picked.every((x) => (x.ext || "").toLowerCase() === ".pdf");
+    const hasCompressable = picked.length === 1 && (IMG_EXTS.has((picked[0].ext || "").toLowerCase()) || (picked[0].ext || "").toLowerCase() === ".pdf");
+
+    $("#exActCombine").classList.toggle("hidden", !(allImgs && picked.length >= 2));
+    $("#exActMerge").classList.toggle("hidden", !(allPdfs && picked.length >= 2));
+    $("#exActSplit").classList.toggle("hidden", !(allPdfs && picked.length === 1));
+    $("#exActPrintAll").classList.toggle("hidden", picked.length < 1);
+    $("#exCompressWrap").classList.toggle("hidden", !hasCompressable);
+  }
+
+  function renderExCounterRows() {
+    const wrap = $("#exCounterList");
+    if (!wrap) return;
+    // Show selected items first in chosen order, then unselected
+    const ordered = [
+      ...exSelectedOrder.map((id) => exItems.find((x) => x.id === id)).filter(Boolean),
+      ...exItems.filter((x) => !exSelectedOrder.includes(x.id)),
+    ];
+    wrap.innerHTML = ordered.map((f) => {
+      const selIdx = exSelectedOrder.indexOf(f.id);
+      const checked = selIdx >= 0;
+      const dirBadge = f.direction === "to_cafe"
+        ? `<span class="badge b-unpaid">FROM CUSTOMER</span>`
+        : `<span class="badge b-paid">SENT TO CUSTOMER</span>`;
+      const printBtn = f.direction === "to_cafe"
+        ? `<button class="btn btn-sm" data-exprint="${esc(f.id)}">→ Print</button>` : "";
+      const ordBtns = checked && exSelectedOrder.length > 1
+        ? `<span class="ex-ord"><button type="button" class="btn btn-sm" data-exup="${esc(f.id)}" ${selIdx === 0 ? "disabled" : ""}>↑</button><button type="button" class="btn btn-sm" data-exdn="${esc(f.id)}" ${selIdx === exSelectedOrder.length - 1 ? "disabled" : ""}>↓</button></span>`
+        : "";
+      return `<div class="row-item" style="${checked ? "outline:2px solid rgba(255,77,28,0.45);border-radius:10px" : ""}">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <input type="checkbox" class="exchk" data-exid="${esc(f.id)}" ${checked ? "checked" : ""} />
+          <div>
+            <strong>${checked ? `<span style="color:var(--accent)">#${selIdx + 1}</span> ` : ""}${esc(f.customer_name)} — ${esc(f.filename)}</strong> ${dirBadge}
+            <div class="jmeta">${Math.max(1, Math.round(f.file_size / 1024))} KB${f.note ? ` · ${esc(f.note)}` : ""} · ${new Date(f.created_at * 1000).toLocaleTimeString()}</div>
+          </div>
+        </div>
+        <div class="row-btns">
+          ${ordBtns}
+          <a class="btn btn-sm" href="/api/counter/exchange/download/${esc(f.id)}" download>↓ Download</a>
+          ${printBtn}
+          <button class="btn btn-danger btn-sm" data-excdel="${esc(f.id)}">Shred</button>
+        </div>
+      </div>`;
+    }).join("") || `<div class="empty">No customer exchange files yet.</div>`;
+
+    wrap.querySelectorAll(".exchk").forEach((c) => c.addEventListener("change", () => {
+      const id = c.dataset.exid;
+      if (c.checked) { if (!exSelectedOrder.includes(id)) exSelectedOrder.push(id); }
+      else exSelectedOrder = exSelectedOrder.filter((x) => x !== id);
+      renderExCounterRows();
+      updateExContextBar();
+    }));
+    wrap.querySelectorAll("[data-exup]").forEach((b) => b.addEventListener("click", () => {
+      const i = exSelectedOrder.indexOf(b.dataset.exup);
+      if (i > 0) { [exSelectedOrder[i - 1], exSelectedOrder[i]] = [exSelectedOrder[i], exSelectedOrder[i - 1]]; renderExCounterRows(); }
+    }));
+    wrap.querySelectorAll("[data-exdn]").forEach((b) => b.addEventListener("click", () => {
+      const i = exSelectedOrder.indexOf(b.dataset.exdn);
+      if (i >= 0 && i < exSelectedOrder.length - 1) { [exSelectedOrder[i + 1], exSelectedOrder[i]] = [exSelectedOrder[i], exSelectedOrder[i + 1]]; renderExCounterRows(); }
+    }));
+    wrap.querySelectorAll("[data-excdel]").forEach((b) => b.addEventListener("click", async () => {
+      await api(`/api/counter/exchange/${encodeURIComponent(b.dataset.excdel)}`, { method: "DELETE" });
+      exSelectedOrder = exSelectedOrder.filter((x) => x !== b.dataset.excdel);
+      toast("Exchange file shredded."); loadExchangeCounter();
+    }));
+    wrap.querySelectorAll("[data-exprint]").forEach((b) => b.addEventListener("click", async () => {
+      try {
+        const res = await api(`/api/counter/exchange/${encodeURIComponent(b.dataset.exprint)}/to-print`, { method: "POST" });
+        toast(`Moved to Print Queue as Ticket #${res.job.ticket_no}!`);
+        loadJobs();
+      } catch (e) { toast(e.message); }
+    }));
+  }
+
   async function loadExchangeCounter() {
     try {
       const { files, customers } = await api("/api/counter/exchange");
+      exItems = files || [];
       const sel = $("#exCustSel");
       if (sel) {
         const prev = sel.value;
@@ -833,40 +964,106 @@
           : `<option value="">No active customers yet (ask customer to scan QR)</option>`;
         if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
       }
-      const wrap = $("#exCounterList");
-      if (!wrap) return;
-      wrap.innerHTML = (files || []).map((f) => {
-        const dirBadge = f.direction === "to_cafe"
-          ? `<span class="badge b-unpaid">FROM CUSTOMER</span>`
-          : `<span class="badge b-paid">SENT TO CUSTOMER</span>`;
-        const printBtn = f.direction === "to_cafe"
-          ? `<button class="btn btn-sm" data-exprint="${esc(f.id)}">→ Print</button>` : "";
-        return `<div class="row-item">
-          <div>
-            <strong>${esc(f.customer_name)} — ${esc(f.filename)}</strong> ${dirBadge}
-            <div class="jmeta">${Math.max(1, Math.round(f.file_size / 1024))} KB${f.note ? ` · ${esc(f.note)}` : ""} · ${new Date(f.created_at * 1000).toLocaleTimeString()}</div>
-          </div>
-          <div class="row-btns">
-            <a class="btn btn-sm" href="/api/counter/exchange/download/${esc(f.id)}" download>↓ Download</a>
-            ${printBtn}
-            <button class="btn btn-danger btn-sm" data-excdel="${esc(f.id)}">Shred</button>
-          </div>
-        </div>`;
-      }).join("") || `<div class="empty">No customer exchange files yet.</div>`;
-
-      wrap.querySelectorAll("[data-excdel]").forEach((b) => b.addEventListener("click", async () => {
-        await api(`/api/counter/exchange/${encodeURIComponent(b.dataset.excdel)}`, { method: "DELETE" });
-        toast("Exchange file shredded."); loadExchangeCounter();
-      }));
-      wrap.querySelectorAll("[data-exprint]").forEach((b) => b.addEventListener("click", async () => {
-        try {
-          const res = await api(`/api/counter/exchange/${encodeURIComponent(b.dataset.exprint)}/to-print`, { method: "POST" });
-          toast(`Moved to Print Queue as Ticket #${res.job.ticket_no}!`);
-          loadJobs();
-        } catch (e) { toast(e.message); }
-      }));
+      renderExCounterRows();
+      updateExContextBar();
     } catch (_) {}
   }
+
+  // Contextual Dropzone Tool Buttons
+  if ($("#exActClear")) $("#exActClear").addEventListener("click", () => { exSelectedOrder = []; renderExCounterRows(); updateExContextBar(); });
+  if ($("#exActCombine")) $("#exActCombine").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/counter/exchange/combine-pdf", { method: "POST", body: JSON.stringify({ file_ids: exSelectedOrder }) });
+      toast(`Combined into ${res.file.filename}!`); exSelectedOrder = []; loadExchangeCounter();
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#exActMerge")) $("#exActMerge").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/counter/exchange/merge-pdfs", { method: "POST", body: JSON.stringify({ file_ids: exSelectedOrder }) });
+      toast(`Merged into ${res.file.filename}!`); exSelectedOrder = []; loadExchangeCounter();
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#exActSplit")) $("#exActSplit").addEventListener("click", async () => {
+    const rng = prompt("Enter pages to extract (e.g. 1-3, 5):", "1");
+    if (!rng) return;
+    try {
+      const res = await api("/api/counter/exchange/split-pdf", { method: "POST", body: JSON.stringify({ file_id: exSelectedOrder[0], page_range: rng }) });
+      toast(`Extracted ${res.pages} page(s) → ${res.file.filename}!`); exSelectedOrder = []; loadExchangeCounter();
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#exActCompress")) $("#exActCompress").addEventListener("click", async () => {
+    const val = $("#exCmpPreset").value;
+    let preset = "balanced", targetKb = null;
+    if (val.startsWith("preset:")) preset = val.split(":")[1];
+    else if (val === "kb:custom") {
+      const raw = prompt("Enter target max size in KB (e.g. 50, 100, 200):", "100");
+      if (!raw) return;
+      targetKb = Math.max(5, parseInt(raw, 10) || 100);
+    } else if (val.startsWith("kb:")) targetKb = parseInt(val.split(":")[1], 10);
+    try {
+      const res = await api("/api/counter/exchange/compress", { method: "POST", body: JSON.stringify({ file_id: exSelectedOrder[0], preset, target_kb: targetKb }) });
+      toast(`Compressed → ${res.file.filename} (${Math.round(res.file.file_size / 1024)} KB)!`);
+      exSelectedOrder = []; loadExchangeCounter();
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#exActPrintAll")) $("#exActPrintAll").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/counter/exchange/print-all", { method: "POST", body: JSON.stringify({ file_ids: exSelectedOrder }) });
+      toast(`Queued ${res.count} file(s) for Print Approval!`);
+      exSelectedOrder = []; updateExContextBar(); renderExCounterRows(); loadJobs();
+    } catch (e) { toast(e.message); }
+  });
+
+  // One-Click Repeat Last Job
+  if ($("#repeatLastBtn")) $("#repeatLastBtn").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/counter/jobs/repeat-last", { method: "POST" });
+      toast(`Repeating ${res.filename} as Ticket #${res.ticket_no}!`);
+      loadJobs();
+    } catch (e) { toast(e.message); }
+  });
+
+  // Encrypted One-Click Backup Export / Restore
+  if ($("#bkExportBtn")) $("#bkExportBtn").addEventListener("click", async () => {
+    const pw = $("#bkExportPass").value;
+    if (!pw || pw.length < 6) { toast("Backup password must be at least 6 characters."); return; }
+    try {
+      const resp = await fetch("/api/admin/backup/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: pw }),
+        credentials: "same-origin",
+      });
+      if (!resp.ok) { const d = await resp.json().catch(() => ({})); throw new Error(d.detail || "Export failed"); }
+      const blob = await resp.blob();
+      const cd = resp.headers.get("Content-Disposition") || "";
+      const m = cd.match(/filename="([^"]+)"/);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = m ? m[1] : "lanpulse_cafe_backup.lpbackup";
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+      $("#bkExportPass").value = "";
+      toast("Encrypted backup downloaded!");
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#bkRestoreBtn")) $("#bkRestoreBtn").addEventListener("click", async () => {
+    const f = $("#bkFileInput").files[0];
+    const pw = $("#bkRestorePass").value;
+    if (!f) { toast("Choose a .lpbackup file first."); return; }
+    if (!pw) { toast("Enter the backup password."); return; }
+    const fd = new FormData();
+    fd.append("file", f);
+    fd.append("password", pw);
+    try {
+      const resp = await fetch("/api/admin/backup/restore", { method: "POST", body: fd, credentials: "same-origin" });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.detail || "Restore failed");
+      $("#bkRestorePass").value = ""; $("#bkFileInput").value = "";
+      toast(`Restored! ${data.restored.settings} settings, ${data.restored.printers} printers, ${data.restored.staff} staff.`);
+      loadSettings(); loadStaffAccounts();
+    } catch (e) { toast(e.message); }
+  });
 
   async function loadStorage() {
     try {
@@ -890,7 +1087,7 @@
     btn.addEventListener("click", () => {
       const key = btn.dataset.settab;
       $$(".subtab[data-settab]").forEach((b) => b.classList.toggle("active", b === btn));
-      ["shop", "pins", "staff", "privacy"].forEach((p) => {
+      ["shop", "pins", "staff", "privacy", "backup"].forEach((p) => {
         const el = $(`#setpane-${p}`);
         if (el) el.classList.toggle("hidden", p !== key);
       });

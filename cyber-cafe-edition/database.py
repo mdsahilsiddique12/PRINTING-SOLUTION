@@ -615,6 +615,17 @@ class CafeDatabase:
             conn.commit()
             return cur.rowcount > 0
 
+    def export_staff_raw(self) -> list[dict[str, Any]]:
+        """Export staff accounts including PBKDF2 PIN hashes/salts for encrypted backup only."""
+        with self._lock, self._conn() as conn:
+            rows = conn.execute("SELECT * FROM staff_accounts ORDER BY created_at ASC").fetchall()
+            return [dict(r) for r in rows]
+
+    def export_printers_raw(self) -> list[dict[str, Any]]:
+        with self._lock, self._conn() as conn:
+            rows = conn.execute("SELECT * FROM printers").fetchall()
+            return [dict(r) for r in rows]
+
     # ---------- Customer Sessions & Two-Way Exchange Dropzone ----------
     def upsert_customer_session(self, customer_token: str, customer_name: str = "") -> None:
         if not customer_token or len(customer_token) < 8:
