@@ -17,12 +17,14 @@ import os
 import re
 import secrets
 import socket
+import sys
 import threading
 import time
 from pathlib import Path
 from typing import Any
 
-BASE_DIR = Path(__file__).resolve().parent
+RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 AUTH_PATH = BASE_DIR / "auth.json"
 CERTS_DIR = BASE_DIR / "certs"
 CERT_FILE = CERTS_DIR / "cafe.crt"

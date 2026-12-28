@@ -36,6 +36,8 @@ _ocr_worker_script = Path(__file__).resolve().parent / "ocr_worker.py"
 
 
 def _has_rapidocr() -> bool:
+    if getattr(sys, "frozen", False):
+        return False
     return importlib.util.find_spec("rapidocr_onnxruntime") is not None
 
 

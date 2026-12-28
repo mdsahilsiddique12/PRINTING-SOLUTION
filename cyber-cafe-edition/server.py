@@ -52,6 +52,7 @@ import remote_control
 from database import CafeDatabase, calculate_price
 from security import (
     BASE_DIR,
+    RESOURCE_DIR,
     RoleAuthManager,
     ensure_self_signed_cert,
     get_local_ips,
@@ -69,6 +70,21 @@ STATIC_DIR = BASE_DIR / "static"
 
 for _d in (UPLOADS_DIR, EXCHANGE_DIR, DROPZONE_DIR, TEMP_DIR, STATIC_DIR):
     _d.mkdir(parents=True, exist_ok=True)
+
+# When running from a standalone PyInstaller .exe, seed writable BASE_DIR/static
+# from bundled RESOURCE_DIR/static so the built-in Web UI Updater works in-place!
+if getattr(sys, "frozen", False):
+    _bundled_static = RESOURCE_DIR / "static"
+    if _bundled_static.is_dir():
+        import shutil as _shutil
+        for _src in _bundled_static.iterdir():
+            if _src.is_file():
+                _dst = STATIC_DIR / _src.name
+                if not _dst.exists():
+                    try:
+                        _shutil.copy2(_src, _dst)
+                    except Exception:
+                        pass
 
 db = CafeDatabase(DATA_DIR / "cafe.db")
 auth = RoleAuthManager()
@@ -102,7 +118,7 @@ def _dropzone_dir() -> Path:
 
 ADMIN_COOKIE = "lanpulse_cafe_session"
 CUSTOMER_COOKIE = "lanpulse_cafe_customer"
-APP_VERSION = "2.2.0"
+APP_VERSION = "2.3.0"
 DEFAULT_UPDATE_FEED_URL = (
     "https://raw.githubusercontent.com/mdsahilsiddique12/"
     "PRINTING-SOLUTION/main/cyber-cafe-edition/update.json"

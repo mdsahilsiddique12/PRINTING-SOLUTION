@@ -10,7 +10,7 @@
     allowRemote: false,
     isHostPc: false,
     orgId: "",
-    appVersion: "2.2.0",
+    appVersion: "2.3.0",
     serverUrl: location.origin,
     lastUpdate: null,
     lang: (localStorage.getItem("lp_lang") === "hi") ? "hi" : "en",
@@ -294,7 +294,7 @@
     state.allowRemote = typeof me === "object" ? Boolean(me.allow_remote) : state.role === "owner";
     state.isHostPc = typeof me === "object" ? Boolean(me.is_host_pc) : false;
     state.orgId = (typeof me === "object" && me.org_id) || state.orgId || "";
-    state.appVersion = (typeof me === "object" && me.app_version) || state.appVersion || "2.2.0";
+    state.appVersion = (typeof me === "object" && me.app_version) || state.appVersion || "2.3.0";
     state.serverUrl = (typeof me === "object" && me.server_url) || location.origin;
 
     $("#loginView").classList.add("hidden");
@@ -721,7 +721,7 @@
     $("#profOrgId").textContent = state.orgId || "—";
     $("#profRemote").textContent = (state.role === "owner" || state.allowRemote) ? "ALLOWED" : "RESTRICTED";
     $("#profHost").textContent = state.isHostPc ? "HOST PC (LOCAL)" : "REMOTE CLIENT";
-    $("#profVersion").textContent = `v${state.appVersion || "2.2.0"}`;
+    $("#profVersion").textContent = `v${state.appVersion || "2.3.0"}`;
     $("#profServerUrl").textContent = state.serverUrl || location.origin;
     if ($("#profUpdateStatus")) {
       const u = state.lastUpdate;
@@ -730,7 +730,7 @@
           ? `v${u.latest_version} available (dismissed)`
           : `v${u.latest_version} ready`;
       } else {
-        $("#profUpdateStatus").textContent = `v${state.appVersion || "2.2.0"} · Up to date`;
+        $("#profUpdateStatus").textContent = `v${state.appVersion || "2.3.0"} · Up to date`;
       }
     }
     m.classList.remove("hidden");

@@ -247,6 +247,14 @@ html, body {
   transition: transform 0.14s ease;
 }
 .kstamp:active { transform: scale(0.992); }
+.kstamp-dz {
+  -webkit-mask: none;
+  mask: none;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 6px 18px -10px rgba(22, 22, 24, 0.14);
+}
 .kstamp.over .kstamp-inner {
   background: #fff7f3;
   border-color: var(--orange-2);
