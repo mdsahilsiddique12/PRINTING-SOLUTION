@@ -7,7 +7,7 @@
 
 #define MyAppName "LANPulse Cyber Cafe"
 #define MyAppDisplayName "LANPulse Cyber Café"
-#define MyAppVersion "2.4.0"
+#define MyAppVersion "2.5.0"
 #define MyAppPublisher "LANPulse"
 #define MyAppURL "https://lanpulse.in"
 #define MyAppSupportURL "https://lanpulse.netlify.app"
@@ -41,7 +41,7 @@ WizardStyle=modern
 CloseApplications=force
 RestartApplications=no
 ArchitecturesInstallIn64BitMode=x64compatible
-VersionInfoVersion=2.4.0.0
+VersionInfoVersion=2.5.0.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppDisplayName} Installer
 VersionInfoProductName={#MyAppDisplayName}
@@ -63,6 +63,7 @@ Source: "..\setup_firewall.bat"; DestDir: "{app}"; Flags: ignoreversion
 Name: "{autoprograms}\{#MyAppDisplayName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\lanpulse.ico"; Comment: "Open LANPulse Cyber Café Counter Control Studio"
 Name: "{autodesktop}\{#MyAppDisplayName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\lanpulse.ico"; Tasks: desktopicon; Comment: "Open LANPulse Cyber Café Counter Control Studio"
 Name: "{autoprograms}\LANPulse Setup Firewall"; Filename: "{app}\setup_firewall.bat"; IconFilename: "{app}\lanpulse.ico"; Comment: "Allow customer Wi-Fi & 5G kiosk ports through Windows Firewall"
+Name: "{autoprograms}\LANPulse Data Folder"; Filename: "{localappdata}\LANPulseCafe"; Comment: "Open LANPulse user data, database & dropzone storage folder"
 Name: "{autoprograms}\Uninstall {#MyAppDisplayName}"; Filename: "{uninstallexe}"
 
 [Registry]

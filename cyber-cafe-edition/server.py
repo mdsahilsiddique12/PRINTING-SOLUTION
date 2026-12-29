@@ -58,6 +58,8 @@ from security import (
     ensure_self_signed_cert,
     get_local_ips,
     sanitize_filename,
+    scan_file_for_malware,
+    malware_scanner_status,
     secure_delete,
     validate_upload,
 )
@@ -130,7 +132,7 @@ def _dropzone_dir() -> Path:
 
 ADMIN_COOKIE = "lanpulse_cafe_session"
 CUSTOMER_COOKIE = "lanpulse_cafe_customer"
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.5.0"
 DEFAULT_UPDATE_FEED_URL = (
     "https://raw.githubusercontent.com/mdsahilsiddique12/"
     "PRINTING-SOLUTION/main/cyber-cafe-edition/update.json"
@@ -1869,6 +1871,11 @@ async def kiosk_upload(
             raise HTTPException(status_code=400, detail=f"Could not build PDF from images: {e}")
         target = _uploads_dir() / f"scan_{uuid.uuid4().hex[:10]}.pdf"
         target.write_bytes(pdf_bytes)
+        scan = await asyncio.to_thread(scan_file_for_malware, target)
+        if not scan["clean"]:
+            secure_delete(target)
+            db.log_audit("guest", "malware_blocked", f"Blocked scan PDF ({scan['engine']}): {scan['reason']}", request.client.host if request.client else "")
+            raise HTTPException(status_code=400, detail=scan["reason"])
         prepared.append((f"Scan_{datetime.datetime.now().strftime('%H%M')}.pdf", target, len(pdf_bytes)))
     else:
         for f in files:
@@ -1891,6 +1898,11 @@ async def kiosk_upload(
                         if total > max_bytes:
                             raise HTTPException(status_code=413, detail=f"File exceeds {s['max_upload_mb']} MB.")
                         out.write(chunk)
+                scan = await asyncio.to_thread(scan_file_for_malware, target)
+                if not scan["clean"]:
+                    secure_delete(target)
+                    db.log_audit("guest", "malware_blocked", f"Blocked print upload '{clean_name}' ({scan['engine']}): {scan['reason']}", request.client.host if request.client else "")
+                    raise HTTPException(status_code=400, detail=scan["reason"])
                 prepared.append((clean_name, target, total))
             except Exception:
                 secure_delete(target)
@@ -2229,6 +2241,11 @@ async def kiosk_exchange_upload(
         except Exception:
             secure_delete(target)
             raise
+        scan = await asyncio.to_thread(scan_file_for_malware, target)
+        if not scan["clean"]:
+            secure_delete(target)
+            db.log_audit("guest", "malware_blocked", f"Blocked Drop Zone upload '{clean_name}' ({scan['engine']}): {scan['reason']}", request.client.host if request.client else "")
+            raise HTTPException(status_code=400, detail=scan["reason"])
         item = db.create_exchange_file({
             "id": uuid.uuid4().hex[:12],
             "customer_token": ctok,
@@ -2331,6 +2348,11 @@ async def counter_exchange_send(
         except Exception:
             secure_delete(target)
             raise
+        scan = await asyncio.to_thread(scan_file_for_malware, target)
+        if not scan["clean"]:
+            secure_delete(target)
+            db.log_audit(_actor_label(sess), "malware_blocked", f"Blocked counter->customer file '{clean_name}' ({scan['engine']}): {scan['reason']}")
+            raise HTTPException(status_code=400, detail=scan["reason"])
         item = db.create_exchange_file({
             "id": uuid.uuid4().hex[:12],
             "customer_token": ctok,
@@ -3976,6 +3998,9 @@ def _build_update_status(manifest: dict[str, Any] | None, feed_url: str, err: st
     wb_url = str(manifest.get("web_base_url") or "").strip().rstrip("/")
     if wb_url and not wb_url.startswith("https://"):
         wb_url = ""
+    vt_url = str(manifest.get("virustotal_url") or "").strip()
+    if vt_url and not vt_url.startswith("https://"):
+        vt_url = ""
     return {
         "current_version": APP_VERSION,
         "latest_version": latest_ver,
@@ -3983,6 +4008,7 @@ def _build_update_status(manifest: dict[str, Any] | None, feed_url: str, err: st
         "released_at": str(manifest.get("released_at") or "").strip(),
         "notes": str(manifest.get("notes") or "").strip()[:800],
         "download_url": dl_url,
+        "virustotal_url": vt_url,
         "web_base_url": wb_url,
         "web_files": web_files,
         "update_available": bool(has_push),
@@ -4276,11 +4302,21 @@ async def owner_dropzone_get(_sess: dict = Depends(require_counter)):
     return {"files": _owner_dropzone_list(), "folder": str(_dropzone_dir())}
 
 
+@app.get("/api/security/scanner-status")
+async def api_scanner_status(request: Request):
+    ip = request.client.host if request.client else ""
+    sess = _get_session(request)
+    if ip not in {"127.0.0.1", "::1", "localhost"} and (not sess or sess["role"] not in {"owner", "staff"}):
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    return malware_scanner_status()
+
+
 @app.post("/api/owner/dropzone/upload")
-async def owner_dropzone_upload(files: list[UploadFile] = File(...), _sess: dict = Depends(require_counter)):
+async def owner_dropzone_upload(files: list[UploadFile] = File(...), request: Request = None, sess: dict = Depends(require_counter)):
     dz = _dropzone_dir()
     uploaded = []
     errors = []
+    scan_engines: set[str] = set()
     for f in files:
         head = await f.read(4096)
         ok, res = validate_upload(f.filename or "", head)
@@ -4301,8 +4337,21 @@ async def owner_dropzone_upload(files: list[UploadFile] = File(...), _sess: dict
                 if not chunk:
                     break
                 out.write(chunk)
+        scan = await asyncio.to_thread(scan_file_for_malware, target)
+        if not scan["clean"]:
+            secure_delete(target)
+            errors.append(f"{f.filename}: {scan['reason']}")
+            db.log_audit(_actor_label(sess), "malware_blocked", f"Blocked PC dropzone file '{f.filename}' ({scan['engine']}): {scan['reason']}", request.client.host if request and request.client else "")
+            continue
+        scan_engines.add(scan["engine"])
         uploaded.append(target.name)
-    return {"ok": bool(uploaded), "uploaded": uploaded, "errors": errors, "files": _owner_dropzone_list()}
+    return {
+        "ok": bool(uploaded),
+        "uploaded": uploaded,
+        "errors": errors,
+        "scan_engine": ", ".join(sorted(scan_engines)) or "Windows Defender + Heuristics",
+        "files": _owner_dropzone_list(),
+    }
 
 
 @app.get("/api/owner/dropzone/download/{filename}")

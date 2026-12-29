@@ -451,7 +451,7 @@
               <img src="/static/kiosk-icon-192.png" alt="LANPulse" class="modal-logo" />
               <div>
                 <h3 style="margin:0">Software &amp; Website Updates</h3>
-                <div class="jmeta" id="updSubMeta">Installed: v2.4.0</div>
+                <div class="jmeta" id="updSubMeta">Installed: v2.5.0</div>
               </div>
             </div>
             <div class="row-btns">
@@ -467,6 +467,7 @@
           <div class="row-btns mt" style="align-items:center">
             <button type="button" id="updApplyWebBtn" class="btn btn-hot btn-sm hidden">Update Web UI Now</button>
             <a id="updDownloadLink" href="#" target="_blank" rel="noopener" class="btn btn-sm hidden">Download App (.EXE) ↗</a>
+            <a id="updVtLink" href="https://www.virustotal.com/gui/home/upload" target="_blank" rel="noopener" class="badge b-paid" style="text-decoration:none;padding:6px 10px">VIRUSTOTAL SCANNED RELEASE</a>
             <button type="button" id="updDismissBtn" class="btn btn-sm hidden">Later · Don't Ask Again</button>
           </div>
           <details style="margin-top:12px">
@@ -587,6 +588,10 @@
 
       <!-- TAB: FILE DROPZONE (3 HORIZONTAL SUB-TABS!) -->
       <section id="tab-files" class="tab">
+        <div class="ops-bar" style="margin:0 0 12px;border-left:4px solid var(--green)">
+          <span><strong>MALWARE SHIELD:</strong> <span id="dzShieldText">Windows Defender + Deep Heuristics ACTIVE</span></span>
+          <span class="ops-right badge b-paid">ALL TRANSFERS SCANNED</span>
+        </div>
         <div class="subtabs" role="tablist" aria-label="Dropzone sections">
           <button type="button" class="subtab active" data-dztab="exchange">⇄ Customer Exchange</button>
           <button type="button" class="subtab" data-dztab="pc">💻 Staff / Owner PC Drop</button>

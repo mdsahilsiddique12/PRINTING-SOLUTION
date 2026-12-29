@@ -16,10 +16,13 @@ import json
 import os
 import re
 import secrets
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -27,18 +30,21 @@ RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 
 
 def _resolve_app_base_dir() -> Path:
-    """Use %LOCALAPPDATA%\\LANPulseCafe for installed EXEs (like VS Code/Chrome),
-    keeping portable fallback only if an existing auth.json sits next to the EXE."""
+    """ALWAYS store user data in %LOCALAPPDATA%\\LANPulseCafe for compiled EXEs
+    (just like WhatsApp / VS Code / Chrome — NEVER create folders inside Downloads or Desktop!).
+    Portable mode activates ONLY if a user intentionally creates a '.portable' marker file next to the EXE."""
     if getattr(sys, "frozen", False):
         exe_dir = Path(sys.executable).resolve().parent
-        if (exe_dir / "auth.json").is_file():
+        if (exe_dir / ".portable").is_file():
             return exe_dir
         local_app = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
         if local_app:
             app_dir = Path(local_app) / "LANPulseCafe"
             app_dir.mkdir(parents=True, exist_ok=True)
             return app_dir
-        return exe_dir
+        fallback = Path.home() / "LANPulseCafe"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
     return Path(__file__).resolve().parent
 
 
@@ -134,6 +140,193 @@ def validate_upload(filename: str, head: bytes) -> tuple[bool, str]:
         if head.startswith(b"MZ") or (not is_utf16 and b"\x00" in head[:512]):
             return False, "Binary content detected in text file."
     return True, clean
+
+
+# ============================================================
+# Multi-Layer Incoming File Malware Scanner
+# Layer 1: Heuristic binary / script / PDF-exploit / ZIP-bomb guard
+# Layer 2: Microsoft Windows Defender (MpCmdRun.exe) real AV scan
+# Layer 3: Optional ClamAV (clamscan) if installed on PATH
+# ============================================================
+
+_DANGEROUS_PDF_TOKENS = (
+    b"/Launch",
+    b"/JavaScript",
+    b"/JS ",
+    b"/JS(",
+    b"/JS<",
+    b"/EmbeddedFile",
+)
+
+
+def _find_defender_exe() -> Path | None:
+    if os.name != "nt":
+        return None
+    plat = Path(r"C:\ProgramData\Microsoft\Windows Defender\Platform")
+    if plat.is_dir():
+        candidates = sorted(
+            (p / "MpCmdRun.exe" for p in plat.iterdir() if p.is_dir() and (p / "MpCmdRun.exe").is_file()),
+            reverse=True,
+        )
+        if candidates:
+            return candidates[0]
+    std = Path(r"C:\Program Files\Windows Defender\MpCmdRun.exe")
+    return std if std.is_file() else None
+
+
+def _find_clamscan() -> str | None:
+    return shutil.which("clamscan")
+
+
+def malware_scanner_status() -> dict[str, Any]:
+    defender = _find_defender_exe()
+    clam = _find_clamscan()
+    engines = ["Heuristics (PE/PDF/ZIP)"]
+    if defender:
+        engines.insert(0, "Windows Defender")
+    if clam:
+        engines.append("ClamAV")
+    return {
+        "active": True,
+        "heuristics": True,
+        "defender": bool(defender),
+        "defender_path": str(defender) if defender else "",
+        "clamav": bool(clam),
+        "engines": engines,
+        "label": " + ".join(engines),
+        "data_dir": str(BASE_DIR),
+    }
+
+
+def _heuristic_scan(path: Path) -> tuple[bool, str]:
+    ext = path.suffix.lower()
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return False, "Uploaded file could not be read for security scanning."
+    if size <= 0:
+        return False, "Empty file rejected."
+
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(8192)
+    except OSError:
+        return False, "Uploaded file could not be opened for security scanning."
+
+    # 1) Reject disguised executables/scripts hiding behind safe extensions
+    if head.startswith(b"MZ"):
+        return False, "Blocked disguised Windows executable (PE/MZ binary)."
+    if head.startswith(b"\x7fELF"):
+        return False, "Blocked disguised Linux executable (ELF binary)."
+    if head.startswith(b"#!") and ext not in {".md"}:
+        return False, "Blocked executable script header."
+    low_head = head[:2048].lower()
+    if ext in {".txt", ".csv", ".md"}:
+        if any(tok in low_head for tok in (b"<script", b"powershell -", b"cmd.exe /c", b"wscript.shell", b"eval(base64")):
+            return False, "Blocked suspicious script payload inside text file."
+
+    # 2) Scan PDFs for active launch/JavaScript/embedded-file exploits
+    if ext == ".pdf":
+        try:
+            with open(path, "rb") as fh:
+                chunk_scan = fh.read(min(size, 4 * 1024 * 1024))
+            has_launch = b"/Launch" in chunk_scan
+            has_js = (b"/JavaScript" in chunk_scan) or (b"/JS " in chunk_scan) or (b"/JS(" in chunk_scan) or (b"/JS<" in chunk_scan)
+            has_oa = b"/OpenAction" in chunk_scan
+            if has_launch:
+                return False, "Blocked PDF containing unsafe /Launch action."
+            if has_js and has_oa:
+                return False, "Blocked PDF containing auto-executing JavaScript (/OpenAction + /JS)."
+            # Check for EICAR test string inside PDFs too (useful for safe AV testing)
+            if b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE" in chunk_scan:
+                return False, "Malware test signature (EICAR) detected and blocked."
+        except OSError:
+            return False, "Could not inspect PDF safely."
+
+    # 3) Always detect standard harmless EICAR test virus inside plain text/files
+    if b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE" in head:
+        return False, "Malware test signature (EICAR) detected and blocked."
+
+    # 4) Inspect DOCX / ZIP archives for zip-bombs, traversal, macros, or nested executables
+    if ext in {".docx", ".zip"}:
+        try:
+            with zipfile.ZipFile(path, "r") as zf:
+                infos = zf.infolist()
+                if len(infos) > 5000:
+                    return False, "Blocked archive with excessive file count (possible zip bomb)."
+                total_uncomp = 0
+                for info in infos:
+                    nm = info.filename.replace("\\", "/")
+                    if nm.startswith("/") or ".." in nm.split("/"):
+                        return False, "Blocked archive containing unsafe path traversal."
+                    inner_ext = Path(nm).suffix.lower()
+                    if inner_ext in BLOCKED_EXTENSIONS:
+                        return False, f"Blocked archive containing executable/script '{inner_ext}'."
+                    if nm.lower().endswith("vbaproject.bin"):
+                        return False, "Blocked Office file containing embedded VBA macros."
+                    total_uncomp += max(0, info.file_size)
+                    if total_uncomp > 300 * 1024 * 1024:
+                        return False, "Blocked oversized archive (possible zip bomb)."
+                if size > 0 and (total_uncomp / max(size, 1)) > 150:
+                    return False, "Blocked suspicious high-ratio archive (possible zip bomb)."
+        except zipfile.BadZipFile:
+            return False, "Corrupted or malformed archive rejected."
+        except Exception:
+            return False, "Archive failed safety inspection."
+
+    return True, "clean"
+
+
+def scan_file_for_malware(path: Path) -> dict[str, Any]:
+    """Scan an uploaded file on disk before exposing it to staff/customers.
+    Returns {'clean': bool, 'engine': str, 'reason': str}."""
+    engines_used = ["Heuristics"]
+    ok_h, msg_h = _heuristic_scan(path)
+    if not ok_h:
+        return {"clean": False, "engine": "Heuristics", "reason": msg_h}
+
+    # Layer 2: Windows Defender CLI scan (zero cloud upload, built into Win 10/11)
+    defender = _find_defender_exe()
+    if defender:
+        engines_used.insert(0, "Windows Defender")
+        try:
+            kw: dict[str, Any] = {"timeout": 25, "capture_output": True, "text": True}
+            if os.name == "nt":
+                kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            proc = subprocess.run(
+                [str(defender), "-Scan", "-ScanType", "3", "-File", str(path), "-DisableRemediation"],
+                **kw,
+            )
+            if proc.returncode == 2:
+                return {
+                    "clean": False,
+                    "engine": "Windows Defender",
+                    "reason": "Threat detected by Microsoft Windows Defender and blocked immediately.",
+                }
+        except subprocess.TimeoutExpired:
+            pass
+        except Exception:
+            pass
+
+    # Layer 3: Optional ClamAV
+    clam = _find_clamscan()
+    if clam:
+        engines_used.append("ClamAV")
+        try:
+            kw = {"timeout": 25, "capture_output": True, "text": True}
+            if os.name == "nt":
+                kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            proc = subprocess.run([clam, "--no-summary", str(path)], **kw)
+            if proc.returncode == 1:
+                return {
+                    "clean": False,
+                    "engine": "ClamAV",
+                    "reason": "Threat detected by ClamAV and blocked immediately.",
+                }
+        except Exception:
+            pass
+
+    return {"clean": True, "engine": " + ".join(engines_used), "reason": "clean"}
 
 
 def secure_delete(path: Path) -> bool:

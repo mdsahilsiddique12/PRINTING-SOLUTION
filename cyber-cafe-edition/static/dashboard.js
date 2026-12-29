@@ -10,7 +10,7 @@
     allowRemote: false,
     isHostPc: false,
     orgId: "",
-    appVersion: "2.4.0",
+    appVersion: "2.5.0",
     serverUrl: location.origin,
     lastUpdate: null,
     license: null,
@@ -298,7 +298,7 @@
     state.allowRemote = typeof me === "object" ? Boolean(me.allow_remote) : state.role === "owner";
     state.isHostPc = typeof me === "object" ? Boolean(me.is_host_pc) : false;
     state.orgId = (typeof me === "object" && me.org_id) || state.orgId || "";
-    state.appVersion = (typeof me === "object" && me.app_version) || state.appVersion || "2.4.0";
+    state.appVersion = (typeof me === "object" && me.app_version) || state.appVersion || "2.5.0";
     state.serverUrl = (typeof me === "object" && me.server_url) || location.origin;
     if (typeof me === "object" && me.license) applyLicenseState(me.license);
 
@@ -346,7 +346,7 @@
       loadHealth();
       window._hpTimer = setInterval(loadHealth, 3500);
     }
-    if (tab === "files") { loadExchangeCounter(); loadDropzone(); loadStorage(); }
+    if (tab === "files") { loadExchangeCounter(); loadDropzone(); loadStorage(); loadScannerStatus(); }
     if (tab === "clip") loadClipboard();
     if (tab === "remote" && state.role === "owner") loadStaffScreens();
     if (tab === "settings" && state.role === "owner") { loadSettings(); loadStaffAccounts(); loadLicenseStatus(); }
@@ -708,6 +708,15 @@
     $("#sKioskOn").checked = Boolean(s.kiosk_enabled);
   }
 
+  async function loadScannerStatus() {
+    try {
+      const st = await api("/api/security/scanner-status");
+      if ($("#dzShieldText") && st.label) {
+        $("#dzShieldText").textContent = `${st.label} ACTIVE · Blocks disguised EXEs, script PDFs & ZIP bombs`;
+      }
+    } catch (_) {}
+  }
+
   async function loadAudit() {
     const { logs } = await api("/api/admin/audit");
     $("#auditList").innerHTML = (logs || []).map((l) =>
@@ -729,7 +738,7 @@
     $("#profOrgId").textContent = state.orgId || "—";
     $("#profRemote").textContent = (state.role === "owner" || state.allowRemote) ? "ALLOWED" : "RESTRICTED";
     $("#profHost").textContent = state.isHostPc ? "HOST PC (LOCAL)" : "REMOTE CLIENT";
-    $("#profVersion").textContent = `v${state.appVersion || "2.4.0"}`;
+    $("#profVersion").textContent = `v${state.appVersion || "2.5.0"}`;
     $("#profServerUrl").textContent = state.serverUrl || location.origin;
     if ($("#profLicense")) {
       const l = state.license;
@@ -955,6 +964,9 @@
     if (dlLink) {
       if (u.download_url) { dlLink.href = u.download_url; dlLink.classList.remove("hidden"); }
       else dlLink.classList.add("hidden");
+    }
+    if ($("#updVtLink") && u.virustotal_url) {
+      $("#updVtLink").href = u.virustotal_url;
     }
     if (dismissBtn) dismissBtn.classList.toggle("hidden", !(u.update_available && u.notice_id && !u.dismissed));
 
