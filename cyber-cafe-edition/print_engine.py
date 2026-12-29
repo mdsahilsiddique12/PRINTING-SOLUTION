@@ -1,5 +1,5 @@
 """
-LANPulse Cyber Cafe Edition — Advanced Multi-Printer Silent Print Engine
+TrayBeam Cyber Cafe Edition — Advanced Multi-Printer Silent Print Engine
 - Smart Print Routing (auto-picks Color vs B&W / enabled / lowest-queue printer)
 - REAL 2-up and 4-up N-Up paper-saving sheet imposition via Pillow
 - Duplex DEVMODE signaling where supported by the physical printer driver
@@ -474,7 +474,7 @@ def print_job_silent(
                 except Exception:
                     pass
 
-            hdc.StartDoc(f"LANPulse Cafe - {job_title}")
+            hdc.StartDoc(f"TrayBeam Cafe - {job_title}")
             for _ in range(max(1, min(100, int(copies)))):
                 for raw_page in sheets:
                     page = raw_page

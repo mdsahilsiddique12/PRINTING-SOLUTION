@@ -1,5 +1,5 @@
 """
-LANPulse Cyber Cafe Edition — Role-Based Security, Upload Sandbox & TLS Helper
+TrayBeam Cyber Cafe Edition — Role-Based Security, Upload Sandbox & TLS Helper
 Strict isolation between:
   - OWNER: Full counter, pricing, reports, printers, staff/owner PINs, audit logs.
   - STAFF: Approve/reject/print customer jobs, mark paid, view queue & printers.
@@ -30,7 +30,7 @@ RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 
 
 def _resolve_app_base_dir() -> Path:
-    """ALWAYS store user data in %LOCALAPPDATA%\\LANPulseCafe for compiled EXEs
+    """ALWAYS store user data in %LOCALAPPDATA%\\TrayBeamCafe for compiled EXEs
     (just like WhatsApp / VS Code / Chrome — NEVER create folders inside Downloads or Desktop!).
     Portable mode activates ONLY if a user intentionally creates a '.portable' marker file next to the EXE."""
     if getattr(sys, "frozen", False):
@@ -39,10 +39,10 @@ def _resolve_app_base_dir() -> Path:
             return exe_dir
         local_app = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
         if local_app:
-            app_dir = Path(local_app) / "LANPulseCafe"
+            app_dir = Path(local_app) / "TrayBeamCafe"
             app_dir.mkdir(parents=True, exist_ok=True)
             return app_dir
-        fallback = Path.home() / "LANPulseCafe"
+        fallback = Path.home() / "TrayBeamCafe"
         fallback.mkdir(parents=True, exist_ok=True)
         return fallback
     return Path(__file__).resolve().parent
@@ -605,8 +605,8 @@ def ensure_self_signed_cert(ips: list[str] | None = None) -> tuple[Path, Path]:
 
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     name = x509.Name([
-        x509.NameAttribute(NameOID.ORGANIZATION_NAME, "LANPulse Cyber Cafe"),
-        x509.NameAttribute(NameOID.COMMON_NAME, "LANPulse Cyber Cafe Local Server"),
+        x509.NameAttribute(NameOID.ORGANIZATION_NAME, "TrayBeam Cyber Cafe"),
+        x509.NameAttribute(NameOID.COMMON_NAME, "TrayBeam Cyber Cafe Local Server"),
     ])
     alt = [x509.DNSName("localhost"), x509.IPAddress(ipaddress.IPv4Address("127.0.0.1"))]
     for ip in target_ips:

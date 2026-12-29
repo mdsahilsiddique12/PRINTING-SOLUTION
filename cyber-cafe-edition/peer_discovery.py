@@ -1,7 +1,7 @@
 """
-LANPulse Zero-Internet Local Peer Discovery (UDP Broadcast Beacon)
-- Broadcasts this PC's LANPulse presence on the local Wi-Fi every 3 seconds.
-- Discovers other laptops/PCs running LANPulse on the same Wi-Fi for instant
+TrayBeam Zero-Internet Local Peer Discovery (UDP Broadcast Beacon)
+- Broadcasts this PC's TrayBeam presence on the local Wi-Fi every 3 seconds.
+- Discovers other laptops/PCs running TrayBeam on the same Wi-Fi for instant
   Cross-Connection / Reverse Remote Control (swap Laptop A ↔ Laptop B in 1 click).
 """
 
@@ -15,7 +15,7 @@ import uuid
 from typing import Any, Callable
 
 DISCOVERY_PORT = 45888
-MAGIC = "LANPULSE_PEER_V1"
+MAGIC = "TRAYBEAM_PEER_V1"
 
 
 class PeerDiscovery:
@@ -59,7 +59,7 @@ class PeerDiscovery:
             return sorted(self._peers.values(), key=lambda x: x["name"].lower())
 
     def send_clipboard_to_peer(self, target_ip: str, text: str, sender_name: str) -> bool:
-        """Beam clipboard text directly to another LANPulse PC over local Wi-Fi UDP."""
+        """Beam clipboard text directly to another TrayBeam PC over local Wi-Fi UDP."""
         payload = json.dumps(
             {
                 "magic": MAGIC,
@@ -80,7 +80,7 @@ class PeerDiscovery:
             return False
 
     def send_reverse_offer(self, target_ip: str, url: str, sender_name: str) -> bool:
-        """Notify another LANPulse laptop on the Wi-Fi to swap/open our control URL."""
+        """Notify another TrayBeam laptop on the Wi-Fi to swap/open our control URL."""
         payload = json.dumps(
             {
                 "magic": MAGIC,

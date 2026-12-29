@@ -1,5 +1,5 @@
 """
-LANPulse Cyber Cafe Edition — Phase 1 Core File & Smart Print Tools
+TrayBeam Cyber Cafe Edition — Phase 1 Core File & Smart Print Tools
 Zero-bloat implementation using ONLY already-installed packages:
 - PyMuPDF (fitz): Mixed-PDF Color/B&W page analysis, merge, split/extract, PDF compression
 - Pillow + numpy: Image -> PDF, CSC target-KB compressor (20/50/100/200 KB & custom), chroma detection
@@ -386,7 +386,7 @@ def create_encrypted_backup(payload: dict[str, Any], password: str) -> bytes:
     key = _derive_fernet_key(password, salt)
     token = Fernet(key).encrypt(json.dumps(payload).encode("utf-8"))
     envelope = {
-        "format": "lanpulse-cafe-backup-v1",
+        "format": "traybeam-cafe-backup-v1",
         "salt": base64.b64encode(salt).decode("ascii"),
         "token": token.decode("ascii"),
     }
@@ -398,8 +398,8 @@ def decrypt_encrypted_backup(raw_bytes: bytes, password: str) -> dict[str, Any]:
         raise ValueError("Enter the backup password.")
     try:
         envelope = json.loads(raw_bytes.decode("utf-8"))
-        if envelope.get("format") != "lanpulse-cafe-backup-v1":
-            raise ValueError("Not a valid LANPulse Cyber Café backup file.")
+        if envelope.get("format") != "traybeam-cafe-backup-v1":
+            raise ValueError("Not a valid TrayBeam Cyber Café backup file.")
         salt = base64.b64decode(envelope["salt"])
         token = envelope["token"].encode("ascii")
     except ValueError:

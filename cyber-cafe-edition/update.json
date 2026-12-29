@@ -1,10 +1,10 @@
 {
-  "version": "2.5.0",
-  "notice_id": "2.5.0-r1",
+  "version": "3.0.0",
+  "notice_id": "3.0.0-r1",
   "released_at": "2026-12-29",
-  "notes": "Real-time multi-layer Malware Scanner (Windows Defender + Deep Heuristic PE/PDF/ZIP inspection) on every Drop Zone & Print upload, strict %LOCALAPPDATA% folder isolation (never Downloads), and VirusTotal verification badge support.",
+  "notes": "Rebranded to TrayBeam (traybeam.co)! Real-time multi-layer Malware Scanner (Windows Defender + Deep Heuristic PE/PDF/ZIP inspection) on every Drop Zone & Print upload, strict %LOCALAPPDATA% folder isolation (never Downloads), and VirusTotal verification badge support.",
   "virustotal_url": "https://www.virustotal.com/gui/file/caa850860e47b17b422bf1fefef13fb0177d337bb60e3ff50e0a981deb58c8e4/detection",
-  "download_url": "https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulseCafe-Setup.exe",
+  "download_url": "https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/TrayBeamCafe-Setup.exe",
   "web_base_url": "https://raw.githubusercontent.com/mdsahilsiddique12/PRINTING-SOLUTION/main/cyber-cafe-edition/static",
   "web_files": [
     "dashboard.html",
@@ -34,7 +34,7 @@
   "support": {
     "phone": "+91 8581868466",
     "email": "mdsahilsiddique12@gmail.com",
-    "website": "https://lanpulse.in",
-    "mirror_website": "https://lanpulse.netlify.app"
+    "website": "https://traybeam.co",
+    "mirror_website": "https://traybeam.co"
   }
 }

@@ -1,5 +1,5 @@
 """
-LANPulse Cyber Café Edition — Offline Cryptographic Licensing & 14-Day Trial Engine
+TrayBeam Cyber Café Edition — Offline Cryptographic Licensing & 14-Day Trial Engine
 - Asymmetric Ed25519 signature verification (only the vendor's private key can mint keys!).
 - Binds keys to Organisation ID (LP-XXXX-XXXX) and optionally Windows Machine ID.
 - Tamper-resistant 14-day free trial anchored in BOTH license.dat AND Windows Registry
@@ -30,7 +30,7 @@ PUBLIC_KEY_B64 = "yBXSOXuYIKw5CWMsX0roi9IHQB-k-FDfm6AFkXLmgMA"
 
 TRIAL_DAYS = 14
 CLOCK_ROLLBACK_TOLERANCE_SEC = 600  # 10 min DST/NTP grace
-REG_SUBKEY = r"Software\LANPulse\CafeTrial"
+REG_SUBKEY = r"Software\TrayBeam\CafeTrial"
 
 DEFAULT_PLANS: dict[str, dict[str, Any]] = {
     "SOLO_1PC": {
@@ -120,7 +120,7 @@ def get_machine_id() -> str:
             pass
     if not raw:
         raw = f"{platform.node()}|{platform.machine()}|{platform.processor()}"
-    digest = hashlib.sha256(f"LANPULSE-CAFE-HW:{raw}".encode("utf-8")).hexdigest().upper()
+    digest = hashlib.sha256(f"TRAYBEAM-CAFE-HW:{raw}".encode("utf-8")).hexdigest().upper()
     return f"HW-{digest[:4]}-{digest[4:8]}-{digest[8:12]}"
 
 
@@ -159,11 +159,11 @@ def verify_license_key(
     expected_org_id: str = "",
     expected_machine_id: str = "",
 ) -> tuple[bool, dict[str, Any] | str]:
-    """Verify an Ed25519-signed LPC1.<payload>.<sig> license key offline."""
+    """Verify an Ed25519-signed TBC1.<payload>.<sig> license key offline."""
     clean = "".join((key_str or "").split())
     parts = clean.split(".")
-    if len(parts) != 3 or parts[0] != "LPC1":
-        return False, "Invalid key format. Expected a key starting with LPC1."
+    if len(parts) != 3 or parts[0] != "TBC1":
+        return False, "Invalid key format. Expected a key starting with TBC1."
     try:
         payload_bytes = _b64u_decode(parts[1])
         sig_bytes = _b64u_decode(parts[2])
@@ -173,7 +173,7 @@ def verify_license_key(
         if not isinstance(payload, dict):
             return False, "Corrupt license payload."
     except InvalidSignature:
-        return False, "Invalid license signature. This key was not issued by LANPulse."
+        return False, "Invalid license signature. This key was not issued by TrayBeam."
     except Exception:
         return False, "Malformed or corrupted license key."
 

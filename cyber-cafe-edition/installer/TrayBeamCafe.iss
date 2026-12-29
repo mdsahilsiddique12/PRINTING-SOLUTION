@@ -1,18 +1,18 @@
 ; ============================================================================
-; LANPulse Cyber Café & Print Shop Edition — Official Windows Setup Installer
-; Installs binary cleanly to %LOCALAPPDATA%\Programs\LANPulse Cyber Cafe
-; User data, DB, PINs, certs & web UI updates live in %LOCALAPPDATA%\LANPulseCafe
+; TrayBeam Cyber Café & Print Shop Edition — Official Windows Setup Installer
+; Installs binary cleanly to %LOCALAPPDATA%\Programs\TrayBeam Cyber Cafe
+; User data, DB, PINs, certs & web UI updates live in %LOCALAPPDATA%\TrayBeamCafe
 ; (Zero clutter in Downloads/Desktop, full Add/Remove Programs + Uninstall!)
 ; ============================================================================
 
-#define MyAppName "LANPulse Cyber Cafe"
-#define MyAppDisplayName "LANPulse Cyber Café"
-#define MyAppVersion "2.5.0"
-#define MyAppPublisher "LANPulse"
-#define MyAppURL "https://lanpulse.in"
-#define MyAppSupportURL "https://lanpulse.netlify.app"
+#define MyAppName "TrayBeam Cyber Cafe"
+#define MyAppDisplayName "TrayBeam Cyber Café"
+#define MyAppVersion "3.0.0"
+#define MyAppPublisher "TrayBeam"
+#define MyAppURL "https://traybeam.co"
+#define MyAppSupportURL "https://traybeam.co"
 #define MyAppSupportPhone "+91 8581868466"
-#define MyAppExeName "LANPulseCafe.exe"
+#define MyAppExeName "TrayBeamCafe.exe"
 
 [Setup]
 AppId={{7D9B4C2A-8F31-4E5B-A96E-2C41F8B7D310}
@@ -31,8 +31,8 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\..\releases
-OutputBaseFilename=LANPulseCafe-Setup
-SetupIconFile=..\assets\lanpulse.ico
+OutputBaseFilename=TrayBeamCafe-Setup
+SetupIconFile=..\assets\traybeam.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppDisplayName}
 Compression=lzma2/max
@@ -41,7 +41,7 @@ WizardStyle=modern
 CloseApplications=force
 RestartApplications=no
 ArchitecturesInstallIn64BitMode=x64compatible
-VersionInfoVersion=2.5.0.0
+VersionInfoVersion=3.0.0.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppDisplayName} Installer
 VersionInfoProductName={#MyAppDisplayName}
@@ -56,23 +56,23 @@ Name: "autostart"; Description: "Start {#MyAppDisplayName} automatically when I 
 
 [Files]
 Source: "..\..\releases\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\assets\lanpulse.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\assets\traybeam.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\setup_firewall.bat"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#MyAppDisplayName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\lanpulse.ico"; Comment: "Open LANPulse Cyber Café Counter Control Studio"
-Name: "{autodesktop}\{#MyAppDisplayName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\lanpulse.ico"; Tasks: desktopicon; Comment: "Open LANPulse Cyber Café Counter Control Studio"
-Name: "{autoprograms}\LANPulse Setup Firewall"; Filename: "{app}\setup_firewall.bat"; IconFilename: "{app}\lanpulse.ico"; Comment: "Allow customer Wi-Fi & 5G kiosk ports through Windows Firewall"
-Name: "{autoprograms}\LANPulse Data Folder"; Filename: "{localappdata}\LANPulseCafe"; Comment: "Open LANPulse user data, database & dropzone storage folder"
+Name: "{autoprograms}\{#MyAppDisplayName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\traybeam.ico"; Comment: "Open TrayBeam Cyber Café Counter Control Studio"
+Name: "{autodesktop}\{#MyAppDisplayName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\traybeam.ico"; Tasks: desktopicon; Comment: "Open TrayBeam Cyber Café Counter Control Studio"
+Name: "{autoprograms}\TrayBeam Setup Firewall"; Filename: "{app}\setup_firewall.bat"; IconFilename: "{app}\traybeam.ico"; Comment: "Allow customer Wi-Fi & 5G kiosk ports through Windows Firewall"
+Name: "{autoprograms}\TrayBeam Data Folder"; Filename: "{localappdata}\TrayBeamCafe"; Comment: "Open TrayBeam user data, database & dropzone storage folder"
 Name: "{autoprograms}\Uninstall {#MyAppDisplayName}"; Filename: "{uninstallexe}"
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "LANPulseCyberCafe"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue; Tasks: autostart
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "TrayBeamCyberCafe"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppDisplayName} now"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; Clean app program files cleanly while preserving user DB/settings in %LOCALAPPDATA%\LANPulseCafe
+; Clean app program files cleanly while preserving user DB/settings in %LOCALAPPDATA%\TrayBeamCafe
 ; so upgrading or reinstalling never wipes shop orders, rates, or Staff IDs!
-Type: files; Name: "{app}\lanpulse.ico"
+Type: files; Name: "{app}\traybeam.ico"

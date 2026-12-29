@@ -1,5 +1,5 @@
 """
-LANPulse Cyber Cafe Edition — Persistent SQLite Database Layer
+TrayBeam Cyber Cafe Edition — Persistent SQLite Database Layer
 Stores orders, print jobs, pricing config, printer roles, revenue stats, and audit logs.
 Zero external database server required.
 """
@@ -18,7 +18,7 @@ from typing import Any
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "org_id": "",
-    "shop_name": "LANPulse Print & Cyber Cafe",
+    "shop_name": "TrayBeam Print & Cyber Cafe",
     "wifi_name": "",
     "currency": "₹",
     "rate_bw_a4": 2.0,

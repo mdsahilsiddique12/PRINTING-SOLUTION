@@ -1,7 +1,7 @@
 """
-LANPulse Cyber Cafe & Print Shop Edition — Server
+TrayBeam Cyber Cafe & Print Shop Edition — Server
 Strict isolation between Customer Counter QR Kiosk (/kiosk), Staff, and Owner Admin (/).
-Default HTTPS :8444 (keeps port 8443 free if personal LANPulse is also installed).
+Default HTTPS :8444 (keeps port 8443 free if personal TrayBeam is also installed).
 """
 
 from __future__ import annotations
@@ -130,9 +130,9 @@ def _exchange_dir() -> Path:
 def _dropzone_dir() -> Path:
     return _resolve_configured_dir("dropzone_dir", DROPZONE_DIR)
 
-ADMIN_COOKIE = "lanpulse_cafe_session"
-CUSTOMER_COOKIE = "lanpulse_cafe_customer"
-APP_VERSION = "2.5.0"
+ADMIN_COOKIE = "traybeam_cafe_session"
+CUSTOMER_COOKIE = "traybeam_cafe_customer"
+APP_VERSION = "3.0.0"
 DEFAULT_UPDATE_FEED_URL = (
     "https://raw.githubusercontent.com/mdsahilsiddique12/"
     "PRINTING-SOLUTION/main/cyber-cafe-edition/update.json"
@@ -245,7 +245,7 @@ def _on_peer_clipboard(payload: dict[str, Any]) -> None:
 discovery = peer_discovery.PeerDiscovery(
     get_announce_info=lambda: {
         "active": True,
-        "device_name": db.get_settings().get("shop_name", "LANPulse Cafe"),
+        "device_name": db.get_settings().get("shop_name", "TrayBeam Cafe"),
         "port": _active_port,
         "https": _active_https,
         "url": _staff_url(),
@@ -614,7 +614,7 @@ async def lifespan(_app: FastAPI):
     discovery.stop()
 
 
-app = FastAPI(title="LANPulse Cyber Cafe Edition", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+app = FastAPI(title="TrayBeam Cyber Cafe Edition", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
 
 @app.middleware("http")
@@ -930,21 +930,21 @@ async def serve_kiosk_qr(secret: str, request: Request):
     if secret != auth.get_kiosk_secret():
         return HTMLResponse("<h2>Counter QR expired. Please scan the latest QR at the print counter.</h2>", status_code=403)
     resp = RedirectResponse(url="/kiosk", status_code=302)
-    resp.set_cookie("lanpulse_kiosk_ok", secret, max_age=86400 * 30, httponly=True, samesite="lax", secure=_is_request_https(request))
+    resp.set_cookie("traybeam_kiosk_ok", secret, max_age=86400 * 30, httponly=True, samesite="lax", secure=_is_request_https(request))
     return resp
 
 
 # ============================================================
-# PWA Web Share Target (WhatsApp -> Share -> LANPulse Print)
+# PWA Web Share Target (WhatsApp -> Share -> TrayBeam Print)
 # ============================================================
 
 @app.get("/manifest.webmanifest", include_in_schema=False)
 async def kiosk_manifest():
-    shop = db.get_settings().get("shop_name", "LANPulse Print")
+    shop = db.get_settings().get("shop_name", "TrayBeam Print")
     return JSONResponse(
         {
             "name": f"{shop} — Quick Print",
-            "short_name": "LANPulse",
+            "short_name": "TrayBeam",
             "start_url": "/kiosk",
             "scope": "/",
             "display": "standalone",
@@ -996,7 +996,7 @@ self.addEventListener('fetch', (event) => {
       try {
         const formData = await event.request.formData();
         const files = formData.getAll('shared_files').filter((f) => f && f.size > 0);
-        const cache = await caches.open('lanpulse-shared-incoming');
+        const cache = await caches.open('traybeam-shared-incoming');
         // Clear any stale entries first
         const keys = await cache.keys();
         await Promise.all(keys.map((k) => cache.delete(k)));
@@ -1176,14 +1176,14 @@ async def desktop_first_time_setup_page(request: Request):
         raise HTTPException(status_code=403, detail="First-time setup is only allowed on the host PC.")
     if not auth.needs_setup:
         return RedirectResponse(url="/", status_code=302)
-    safe_shop = html.escape(db.get_settings().get("shop_name", "LANPulse Print & Cyber Cafe"))
+    safe_shop = html.escape(db.get_settings().get("shop_name", "TrayBeam Print & Cyber Cafe"))
     return HTMLResponse(f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1.0" />
 <link rel="icon" type="image/png" sizes="192x192" href="/static/kiosk-icon-192.png" />
-<title>LANPulse Cyber Café — First-Time Setup</title>
+<title>TrayBeam Cyber Café — First-Time Setup</title>
 <style>
   * {{ box-sizing: border-box; }}
   body {{
@@ -1221,7 +1221,7 @@ async def desktop_first_time_setup_page(request: Request):
 </head>
 <body>
   <form class="card" id="setupForm" autocomplete="off">
-    <div class="brand"><span class="dot"></span><span class="tag">LANPULSE.CAFE // FIRST-TIME SETUP</span></div>
+    <div class="brand"><span class="dot"></span><span class="tag">TRAYBEAM.CAFE // FIRST-TIME SETUP</span></div>
     <h1>Configure Your Counter</h1>
     <p>Choose your own Owner PIN (full control) and Staff PIN (print &amp; dropzone only). No black CMD window or random PINs.</p>
     <label for="shop">Shop Name</label>
@@ -1294,7 +1294,7 @@ async def desktop_first_time_setup_submit(body: InitialSetupBody, request: Reque
         response.set_cookie(
             ADMIN_COOKIE, sess_tok, max_age=7 * 86400, httponly=True, samesite="lax", secure=_active_https, path="/"
         )
-    db.log_audit("owner", "initial_setup", f"Completed initial setup for '{shop or 'LANPulse Cafe'}'", ip)
+    db.log_audit("owner", "initial_setup", f"Completed initial setup for '{shop or 'TrayBeam Cafe'}'", ip)
     return {"ok": True, "redirect": "/"}
 
 
@@ -1335,7 +1335,7 @@ def _launcher_status_payload() -> dict[str, Any]:
         "tunnel_url": tunnel_kiosk,
         "kiosk_wifi_url": _kiosk_url(),
         "staff_url": _staff_url(),
-        "shop_name": s.get("shop_name", "LANPulse Print & Cyber Cafe"),
+        "shop_name": s.get("shop_name", "TrayBeam Print & Cyber Cafe"),
         "org_id": s.get("org_id", ""),
         "needs_setup": auth.needs_setup,
         "pending_count": len(db.list_jobs(status="awaiting_approval", limit=200)),
@@ -1415,7 +1415,7 @@ async def launcher_save_pins(body: LauncherPinsBody, request: Request):
         ok, msg = auth.complete_initial_setup(op, sp)
         if not ok:
             raise HTTPException(status_code=400, detail=msg)
-        db.log_audit("owner", "initial_setup", f"Completed initial setup from Launcher for '{shop or 'LANPulse Cafe'}'", ip)
+        db.log_audit("owner", "initial_setup", f"Completed initial setup from Launcher for '{shop or 'TrayBeam Cafe'}'", ip)
         return {"ok": True, "message": "Initial Owner/Staff PINs saved! You can now click Open Counter Studio.", "status": _launcher_status_payload()}
     changed: list[str] = []
     if op:
@@ -1477,7 +1477,7 @@ async def launcher_enter_dashboard(request: Request):
 
 @app.get("/launcher", include_in_schema=False, response_class=HTMLResponse)
 async def desktop_launcher_page(request: Request):
-    """All-in-one Host PC Control Launcher inside LANPulseCafe.exe (Start/Stop, QR, Links, PIN Reset)."""
+    """All-in-one Host PC Control Launcher inside TrayBeamCafe.exe (Start/Stop, QR, Links, PIN Reset)."""
     _require_loopback(request)
     return HTMLResponse("""<!DOCTYPE html>
 <html lang="en">
@@ -1485,7 +1485,7 @@ async def desktop_launcher_page(request: Request):
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1.0" />
 <link rel="icon" type="image/png" sizes="192x192" href="/static/kiosk-icon-192.png" />
-<title>LANPulse Cyber Café — Control Launcher</title>
+<title>TrayBeam Cyber Café — Control Launcher</title>
 <style>
   :root {
     --bg:#252932; --deep:#1e222a; --surf:#2c313c; --rec:#1f232b;
@@ -1535,10 +1535,10 @@ async def desktop_launcher_page(request: Request):
   <div class="wrap">
     <div class="top">
       <div class="brand">
-        <img src="/static/kiosk-icon-192.png" alt="LANPulse" />
+        <img src="/static/kiosk-icon-192.png" alt="TrayBeam" />
         <div>
-          <div class="tag">LANPULSE.CAFE // HOST CONTROL LAUNCHER</div>
-          <h1 id="shopTitle">LANPulse Print &amp; Cyber Cafe</h1>
+          <div class="tag">TRAYBEAM.CAFE // HOST CONTROL LAUNCHER</div>
+          <h1 id="shopTitle">TrayBeam Print &amp; Cyber Cafe</h1>
         </div>
       </div>
       <div class="row">
@@ -1588,7 +1588,7 @@ async def desktop_launcher_page(request: Request):
         <div id="setupWarn" class="setup-warn"><strong>First-time setup:</strong> Set your Owner PIN (and optional Staff PIN) below so you can always sign in cleanly.</div>
         <form id="pinForm" autocomplete="off">
           <label for="fShop">Shop Name</label>
-          <input id="fShop" maxlength="60" placeholder="LANPulse Print & Cyber Cafe" />
+          <input id="fShop" maxlength="60" placeholder="TrayBeam Print & Cyber Cafe" />
           <label for="fOwner">Owner PIN (4–8 digits — leave blank to keep current)</label>
           <input id="fOwner" type="password" inputmode="numeric" maxlength="8" placeholder="New Owner PIN (e.g. 246810)" />
           <label for="fStaff">Staff PIN (4–8 digits — leave blank to keep current)</label>
@@ -1616,7 +1616,7 @@ async def desktop_launcher_page(request: Request):
       const r = await fetch("/api/launcher/status");
       if (!r.ok) return;
       st = await r.json();
-      $("#shopTitle").textContent = st.shop_name || "LANPulse Cafe";
+      $("#shopTitle").textContent = st.shop_name || "TrayBeam Cafe";
       if (!shopInit) { $("#fShop").value = st.shop_name || ""; shopInit = true; }
       $("#orgBadge").textContent = "ORG: " + (st.org_id || "—");
       $("#stPending").textContent = String(st.pending_count ?? 0);
@@ -3747,7 +3747,7 @@ async def admin_backup_export(body: BackupExportBody, request: Request, sess: di
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     db.log_audit(_actor_label(sess), "backup_exported", "Exported encrypted settings backup (.lpbackup)", request.client.host if request.client else "")
-    fname = f"lanpulse_cafe_backup_{datetime.datetime.now().strftime('%Y%m%d_%H%M')}.lpbackup"
+    fname = f"traybeam_cafe_backup_{datetime.datetime.now().strftime('%Y%m%d_%H%M')}.lpbackup"
     return Response(
         content=blob,
         media_type="application/octet-stream",
@@ -3923,7 +3923,7 @@ def _https_fetch_bytes(url: str, timeout: float = 8.0, max_bytes: int = 2_500_00
         raise ValueError("Update URL must use HTTPS.")
     req = urllib.request.Request(
         clean,
-        headers={"User-Agent": f"LANPulse-Cafe/{APP_VERSION}", "Cache-Control": "no-cache"},
+        headers={"User-Agent": f"TrayBeam-Cafe/{APP_VERSION}", "Cache-Control": "no-cache"},
     )
     with urllib.request.urlopen(req, timeout=timeout, context=_make_ssl_ctx()) as resp:
         data = resp.read(max_bytes + 1)
@@ -4121,7 +4121,7 @@ async def admin_report_csv(days: int = Query(30, ge=1, le=365), _sess: dict = De
     return Response(
         content=buf.getvalue(),
         media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="lanpulse_cafe_report_{days}d.csv"'},
+        headers={"Content-Disposition": f'attachment; filename="traybeam_cafe_report_{days}d.csv"'},
     )
 
 
@@ -4396,7 +4396,7 @@ async def owner_clipboard_set(body: OwnerClipBody, sess: dict = Depends(require_
 
 @app.post("/api/owner/clipboard/send-peer")
 async def owner_clipboard_send_peer(body: OwnerClipPeerBody, request: Request, sess: dict = Depends(require_counter)):
-    shop = db.get_settings().get("shop_name", "LANPulse Cafe")
+    shop = db.get_settings().get("shop_name", "TrayBeam Cafe")
     ok = discovery.send_clipboard_to_peer(body.target_ip.strip(), body.text, shop)
     if not ok:
         raise HTTPException(status_code=400, detail=f"Could not send clipboard to {body.target_ip}.")
@@ -4669,7 +4669,7 @@ async def ws_kiosk(ws: WebSocket):
 # Owner /, Staff /staff, Remote PC, Telemetry & Counter APIs DO NOT EXIST here!
 # ============================================================
 
-kiosk_app = FastAPI(title="LANPulse Kiosk Only", docs_url=None, redoc_url=None, openapi_url=None)
+kiosk_app = FastAPI(title="TrayBeam Kiosk Only", docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @kiosk_app.middleware("http")
@@ -4746,7 +4746,7 @@ class EmbeddedCafeController:
             probe.close()
             return False, (
                 f"Port {port} is already in use!\n\n"
-                "Close any open 'LANPulse Cyber Cafe' black terminal window (start_cafe_cli.bat) "
+                "Close any open 'TrayBeam Cyber Cafe' black terminal window (start_cafe_cli.bat) "
                 "or duplicate GUI window, then click Start again."
             )
         finally:
@@ -4873,7 +4873,7 @@ class EmbeddedCafeController:
 
 def main() -> None:
     global _active_https, _active_port
-    parser = argparse.ArgumentParser(description="LANPulse Cyber Cafe Edition")
+    parser = argparse.ArgumentParser(description="TrayBeam Cyber Cafe Edition")
     parser.add_argument("--port", type=int, default=8444)
     parser.add_argument("--http", action="store_true", help="Run unencrypted HTTP instead of default HTTPS")
     args = parser.parse_args()
@@ -4889,7 +4889,7 @@ def main() -> None:
         ssl_kwargs = {"ssl_certfile": str(c), "ssl_keyfile": str(k)}
 
     print("\n" + "=" * 64)
-    print("  LANPulse Cyber Cafe & Print Shop Edition")
+    print("  TrayBeam Cyber Cafe & Print Shop Edition")
     print("=" * 64)
     print(f"  Owner / Staff Counter : {scheme}://{ips[0]}:{_active_port}/")
     print(f"  Customer QR Kiosk     : {_kiosk_url()}")

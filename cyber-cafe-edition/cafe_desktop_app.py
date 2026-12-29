@@ -1,10 +1,10 @@
 """
-LANPulse Cyber Café & Print Shop Edition — Dual-Window Native Desktop App (Edge WebView2)
+TrayBeam Cyber Café & Print Shop Edition — Dual-Window Native Desktop App (Edge WebView2)
 - Opens BOTH windows together inside the single EXE (NO external browser!):
   1) Counter Control Studio (manage customers, orders, printers, revenue, dropzone, files)
   2) Server & QR Launcher Window (Start/Stop Café, 5G/Wi-Fi/Staff QRs, Copy Links, PIN Reset)
 - Closing the QR Launcher window hides it while keeping the entire system running!
-- Re-open the QR Launcher window anytime from the Management window (top bar, LANPulse banner
+- Re-open the QR Launcher window anytime from the Management window (top bar, TrayBeam banner
   Profile modal, or near Updates under Audit Log) via loopback POST /api/launcher/show-window.
 - Closing the main Counter Control Studio window cleanly stops the tunnel & server and exits.
 """
@@ -26,11 +26,11 @@ if sys.stdout is None:
 if sys.stderr is None:
     sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
-# Set stable Windows AppUserModelID so the taskbar displays LANPulse's own logo icon
+# Set stable Windows AppUserModelID so the taskbar displays TrayBeam's own logo icon
 if os.name == "nt":
     try:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-            "LANPulse.CyberCafe.CounterStudio"
+            "TrayBeam.CyberCafe.CounterStudio"
         )
     except Exception:
         pass
@@ -39,16 +39,16 @@ from security import BASE_DIR, RESOURCE_DIR
 import server as cafe_server
 import tunnel_manager
 
-MAIN_TITLE = "LANPulse Cyber Café — Counter Control Studio"
-QR_TITLE = "LANPulse Cyber Café — Server & QR Window"
+MAIN_TITLE = "TrayBeam Cyber Café — Counter Control Studio"
+QR_TITLE = "TrayBeam Cyber Café — Server & QR Window"
 ADMIN_PORT = 8444
 KIOSK_PORT = 8445
 
 
 def _find_icon_path() -> Path | None:
     for candidate in (
-        RESOURCE_DIR / "assets" / "lanpulse.ico",
-        BASE_DIR / "assets" / "lanpulse.ico",
+        RESOURCE_DIR / "assets" / "traybeam.ico",
+        BASE_DIR / "assets" / "traybeam.ico",
     ):
         if candidate.is_file():
             return candidate
@@ -139,7 +139,7 @@ def main() -> None:
         <div style="max-width:460px;background:#2c313c;border:1px solid #ff5c72;padding:24px;border-radius:4px">
         <h2 style="margin-top:0;color:#ff5c72">Could Not Start Counter Server</h2>
         <p style="font-size:13px;line-height:1.5">{html.escape(str(err_info))}</p>
-        <p style="font-size:12px;color:#9ea7b5">Close any other running LANPulse Cafe window on port {ADMIN_PORT} and relaunch.</p>
+        <p style="font-size:12px;color:#9ea7b5">Close any other running TrayBeam Cafe window on port {ADMIN_PORT} and relaunch.</p>
         </div></body></html>"""
         win = webview.create_window(MAIN_TITLE, html=err_html, width=560, height=340, resizable=False)
         webview.start(lambda: _apply_win_icon(win, ico_path, MAIN_TITLE), ssl=True)

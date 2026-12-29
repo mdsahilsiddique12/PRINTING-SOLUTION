@@ -1,7 +1,7 @@
 """
-Build standalone LANPulseCafe.exe (native Edge WebView2 embedded UI + custom icon)
+Build standalone TrayBeamCafe.exe (native Edge WebView2 embedded UI + custom icon)
 Run: python cyber-cafe-edition/build_cafe_exe.py
-Output: releases/LANPulseCafe.exe
+Output: releases/TrayBeamCafe.exe
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BASE_DIR.parent
 RELEASES_DIR = REPO_ROOT / "releases"
-ICON_PATH = BASE_DIR / "assets" / "lanpulse.ico"
+ICON_PATH = BASE_DIR / "assets" / "traybeam.ico"
 
 
 def main() -> None:
@@ -30,7 +30,7 @@ def main() -> None:
         "--onefile",
         "--windowed",
         "--name",
-        "LANPulseCafe",
+        "TrayBeamCafe",
         "--icon",
         str(ICON_PATH),
         "--distpath",
@@ -100,11 +100,11 @@ def main() -> None:
         str(BASE_DIR / "cafe_desktop_app.py"),
     ]
     RELEASES_DIR.mkdir(parents=True, exist_ok=True)
-    print("Building LANPulseCafe.exe (embedded WebView2 UI + icon)...")
+    print("Building TrayBeamCafe.exe (embedded WebView2 UI + icon)...")
     res = subprocess.run(cmd, cwd=str(BASE_DIR))
     if res.returncode != 0:
         sys.exit(res.returncode)
-    exe = RELEASES_DIR / "LANPulseCafe.exe"
+    exe = RELEASES_DIR / "TrayBeamCafe.exe"
     if exe.exists():
         mb = exe.stat().st_size / (1024 * 1024)
         print(f"\n[SUCCESS] Built {exe} ({mb:.1f} MB)")

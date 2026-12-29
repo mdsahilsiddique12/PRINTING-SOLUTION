@@ -1,4 +1,4 @@
-# LANPulse Cyber Café & Print Shop Edition
+# TrayBeam Cyber Café & Print Shop Edition
 
 A dedicated, **100% local, zero-cloud** counter system built specifically for **Cyber Cafés, Xerox Centres, Print Shops & Small Offices**.
 

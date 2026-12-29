@@ -1,7 +1,7 @@
 """
-One-command compiler for LANPulseCafe-Setup.exe using Inno Setup 6 (ISCC.exe).
+One-command compiler for TrayBeamCafe-Setup.exe using Inno Setup 6 (ISCC.exe).
 Run after build_cafe_exe.py: python cyber-cafe-edition/installer/build_installer.py
-Output: releases/LANPulseCafe-Setup.exe
+Output: releases/TrayBeamCafe-Setup.exe
 """
 
 from __future__ import annotations
@@ -12,8 +12,8 @@ import sys
 from pathlib import Path
 
 INSTALLER_DIR = Path(__file__).resolve().parent
-ISS_PATH = INSTALLER_DIR / "LANPulseCafe.iss"
-OUT_SETUP = INSTALLER_DIR.parent.parent / "releases" / "LANPulseCafe-Setup.exe"
+ISS_PATH = INSTALLER_DIR / "TrayBeamCafe.iss"
+OUT_SETUP = INSTALLER_DIR.parent.parent / "releases" / "TrayBeamCafe-Setup.exe"
 
 
 def _find_iscc() -> Path | None:

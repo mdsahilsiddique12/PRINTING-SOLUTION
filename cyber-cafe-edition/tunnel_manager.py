@@ -1,5 +1,5 @@
 """
-LANPulse Cyber Cafe Edition — 2-Mode Connectivity Controller
+TrayBeam Cyber Cafe Edition — 2-Mode Connectivity Controller
 Mode 1: '5g_drop' — Cloudflare Quick Tunnel (zero account, zero domain, valid green-lock HTTPS)
         pointing STRICTLY to the isolated Kiosk-Only local port (127.0.0.1:8445).
 Mode 2: 'wifi'    — Local Café Wi-Fi / Windows Mobile Hotspot (full LAN speed for 100 MB+ files)
@@ -60,7 +60,7 @@ def download_cloudflared(
         on_progress("Downloading official cloudflared helper (one-time)...")
 
     def _download_with_urllib() -> None:
-        req = urllib.request.Request(CLOUDFLARED_URL, headers={"User-Agent": "LANPulse-Cafe/2.0"})
+        req = urllib.request.Request(CLOUDFLARED_URL, headers={"User-Agent": "TrayBeam-Cafe/2.0"})
         ctx = _build_ssl_context()
         with urllib.request.urlopen(req, timeout=120, context=ctx) as resp, open(part, "wb") as out:
             total = int(resp.headers.get("Content-Length") or 0)
@@ -242,16 +242,16 @@ def apply_cafe_firewall_uac(admin_port: int = 8444, kiosk_port: int = 8445) -> t
     if os.name != "nt":
         return False, "Firewall setup is Windows-only."
     cmds = [
-        'netsh advfirewall firewall delete rule name="LANPulse Cyber Cafe (8444)" >nul 2>&1',
-        f'netsh advfirewall firewall add rule name="LANPulse Cyber Cafe (8444)" dir=in action=allow protocol=TCP localport={int(admin_port)} profile=private',
-        'netsh advfirewall firewall delete rule name="LANPulse Hotspot Kiosk (8444)" >nul 2>&1',
-        f'netsh advfirewall firewall add rule name="LANPulse Hotspot Kiosk (8444)" dir=in action=allow protocol=TCP localport={int(admin_port)} remoteip=192.168.137.0/24 localip=192.168.137.1',
-        'netsh advfirewall firewall delete rule name="LANPulse Hotspot Kiosk (8445)" >nul 2>&1',
-        f'netsh advfirewall firewall add rule name="LANPulse Hotspot Kiosk (8445)" dir=in action=allow protocol=TCP localport={int(kiosk_port)} remoteip=192.168.137.0/24 localip=192.168.137.1',
-        'netsh advfirewall firewall delete rule name="LANPulse Block Hotspot to Cafe LAN" >nul 2>&1',
+        'netsh advfirewall firewall delete rule name="TrayBeam Cyber Cafe (8444)" >nul 2>&1',
+        f'netsh advfirewall firewall add rule name="TrayBeam Cyber Cafe (8444)" dir=in action=allow protocol=TCP localport={int(admin_port)} profile=private',
+        'netsh advfirewall firewall delete rule name="TrayBeam Hotspot Kiosk (8444)" >nul 2>&1',
+        f'netsh advfirewall firewall add rule name="TrayBeam Hotspot Kiosk (8444)" dir=in action=allow protocol=TCP localport={int(admin_port)} remoteip=192.168.137.0/24 localip=192.168.137.1',
+        'netsh advfirewall firewall delete rule name="TrayBeam Hotspot Kiosk (8445)" >nul 2>&1',
+        f'netsh advfirewall firewall add rule name="TrayBeam Hotspot Kiosk (8445)" dir=in action=allow protocol=TCP localport={int(kiosk_port)} remoteip=192.168.137.0/24 localip=192.168.137.1',
+        'netsh advfirewall firewall delete rule name="TrayBeam Block Hotspot to Cafe LAN" >nul 2>&1',
         # Exclude 192.168.137.0/24 so Hotspot clients can still reach the host gateway/kiosk (192.168.137.1)
         # while remaining strictly blocked from every other private LAN subnet (192.168.1.x, 192.168.29.x, 10.x, 172.16.x).
-        'netsh advfirewall firewall add rule name="LANPulse Block Hotspot to Cafe LAN" dir=in action=block remoteip=192.168.137.0/24 localip=192.168.0.0-192.168.136.255,192.168.138.0-192.168.255.255,10.0.0.0/8,172.16.0.0/12',
+        'netsh advfirewall firewall add rule name="TrayBeam Block Hotspot to Cafe LAN" dir=in action=block remoteip=192.168.137.0/24 localip=192.168.0.0-192.168.136.255,192.168.138.0-192.168.255.255,10.0.0.0/8,172.16.0.0/12',
     ]
     joined = " & ".join(cmds)
     try:

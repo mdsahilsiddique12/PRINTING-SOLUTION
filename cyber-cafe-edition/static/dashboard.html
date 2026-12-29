@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#262B34" />
   <link rel="icon" type="image/png" sizes="192x192" href="/static/kiosk-icon-192.png" />
   <link rel="apple-touch-icon" href="/static/kiosk-icon-192.png" />
-  <title>LANPulse // Counter Control</title>
+  <title>TrayBeam // Counter Control</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
@@ -16,9 +16,9 @@
   <!-- Login Gate -->
   <div id="loginView" class="login-wrap hidden">
     <div class="login-card">
-      <img src="/static/kiosk-icon-192.png" alt="LANPulse" class="login-logo" />
+      <img src="/static/kiosk-icon-192.png" alt="TrayBeam" class="login-logo" />
       <div class="tag" id="loginPortalTag">CYBER CAFE &amp; PRINT SHOP EDITION</div>
-      <h1 id="loginHeading">LANPulse Counter</h1>
+      <h1 id="loginHeading">TrayBeam Counter</h1>
       <div class="filters" style="justify-content:center;margin:14px 0 12px">
         <button type="button" class="chip active" id="modeOwnerBtn">Owner</button>
         <button type="button" class="chip" id="modeStaffBtn">Staff</button>
@@ -36,9 +36,9 @@
   <div id="appView" class="shell hidden">
     <aside class="side">
       <button type="button" id="profileOpenBtn" class="brand" title="View profile details, QR launcher &amp; updates">
-        <img src="/static/kiosk-icon-192.png" alt="LANPulse" class="brand-logo" />
+        <img src="/static/kiosk-icon-192.png" alt="TrayBeam" class="brand-logo" />
         <div style="min-width:0;flex:1">
-          <strong>LANPULSE.CAFE</strong>
+          <strong>TRAYBEAM.CAFE</strong>
           <small id="roleBadge">OWNER</small>
         </div>
       </button>
@@ -412,8 +412,8 @@
           <div class="grid2 mt">
             <div class="card">
               <div class="card-h"><h3>Activate 1-Year License Key</h3></div>
-              <p class="muted" style="margin-top:-6px">Paste the digitally signed <code>LPC1...</code> key issued for your Organisation ID. Verification works 100% offline.</p>
-              <textarea id="licKeyInput" class="input" rows="4" placeholder="LPC1.eyJ..."></textarea>
+              <p class="muted" style="margin-top:-6px">Paste the digitally signed <code>TBC1...</code> key issued for your Organisation ID. Verification works 100% offline.</p>
+              <textarea id="licKeyInput" class="input" rows="4" placeholder="TBC1.eyJ..."></textarea>
               <div class="row-btns mt" style="justify-content:space-between">
                 <span id="licActMsg" class="jmeta"></span>
                 <button type="button" id="licActivateBtn" class="btn btn-hot">Activate License Key</button>
@@ -448,10 +448,10 @@
         <div class="card mt" id="updatesCard">
           <div class="card-h">
             <div style="display:flex;align-items:center;gap:10px">
-              <img src="/static/kiosk-icon-192.png" alt="LANPulse" class="modal-logo" />
+              <img src="/static/kiosk-icon-192.png" alt="TrayBeam" class="modal-logo" />
               <div>
                 <h3 style="margin:0">Software &amp; Website Updates</h3>
-                <div class="jmeta" id="updSubMeta">Installed: v2.5.0</div>
+                <div class="jmeta" id="updSubMeta">Installed: v3.0.0</div>
               </div>
             </div>
             <div class="row-btns">
@@ -460,7 +460,7 @@
             </div>
           </div>
           <div class="row-btns" style="justify-content:space-between;align-items:center;gap:10px">
-            <span id="updStatusText" class="muted">Updates are checked quietly from the LANPulse server. Dismissing a notice hides it until the next server push.</span>
+            <span id="updStatusText" class="muted">Updates are checked quietly from the TrayBeam server. Dismissing a notice hides it until the next server push.</span>
             <span id="updBadge" class="badge">UP TO DATE</span>
           </div>
           <div id="updNotesBox" class="update-notes hidden"></div>
@@ -482,8 +482,7 @@
             <div class="support-links">
               <a class="support-link" href="tel:+918581868466">+91 8581868466</a>
               <a class="support-link" href="mailto:mdsahilsiddique12@gmail.com">mdsahilsiddique12@gmail.com</a>
-              <a class="support-link" href="https://lanpulse.in" target="_blank" rel="noopener">lanpulse.in ↗</a>
-              <a class="support-link" href="https://lanpulse.netlify.app" target="_blank" rel="noopener">lanpulse.netlify.app ↗</a>
+              <a class="support-link" href="https://traybeam.co" target="_blank" rel="noopener">traybeam.co ↗</a>
             </div>
           </div>
         </div>
@@ -737,7 +736,7 @@
               <label class="chk" style="margin:0"><input type="checkbox" id="wfEnabled" /> Enable Watched Folder</label>
             </div>
             <p class="muted" style="margin-top:-6px;margin-bottom:12px">
-              Export PDFs or images from CorelDRAW, Photoshop, or external tools into this folder. LANPulse automatically queues (or prints) them and moves originals into a <code>processed/</code> subfolder so nothing loops.
+              Export PDFs or images from CorelDRAW, Photoshop, or external tools into this folder. TrayBeam automatically queues (or prints) them and moves originals into a <code>processed/</code> subfolder so nothing loops.
             </p>
             <div class="grid2" style="align-items:end">
               <div class="field">
@@ -776,7 +775,7 @@
           </div>
           <div class="card">
             <div class="card-h"><h3>Beam Clipboard to ANY Computer</h3></div>
-            <p class="muted" style="margin-top:-6px">Transfer the text on the left directly to another LANPulse PC on your Wi-Fi.</p>
+            <p class="muted" style="margin-top:-6px">Transfer the text on the left directly to another TrayBeam PC on your Wi-Fi.</p>
             <div class="field"><label>Select Discovered Peer PC</label><select id="clPeerSel" class="select"></select></div>
             <div class="field"><label>Or Enter Target PC IP Address</label><input id="clPeerIp" class="input" placeholder="e.g. 192.168.1.12" /></div>
             <button id="clBeamBtn" class="btn btn-hot btn-block">⚡ Transfer Clipboard to PC</button>
@@ -973,7 +972,7 @@
     <div class="modal-card">
       <div class="modal-h">
         <div style="display:flex;align-items:center;gap:10px">
-          <img src="/static/kiosk-icon-192.png" alt="LANPulse" class="modal-logo" />
+          <img src="/static/kiosk-icon-192.png" alt="TrayBeam" class="modal-logo" />
           <div>
             <div class="tag" style="margin-bottom:2px">ACCOUNT // SESSION PROFILE</div>
             <strong id="profHeading" style="font-size:1.1rem">Profile Details</strong>
@@ -1006,8 +1005,7 @@
         <div class="support-links">
           <a class="support-link" href="tel:+918581868466">+91 8581868466</a>
           <a class="support-link" href="mailto:mdsahilsiddique12@gmail.com">mdsahilsiddique12@gmail.com</a>
-          <a class="support-link" href="https://lanpulse.in" target="_blank" rel="noopener">lanpulse.in ↗</a>
-          <a class="support-link" href="https://lanpulse.netlify.app" target="_blank" rel="noopener">lanpulse.netlify.app ↗</a>
+          <a class="support-link" href="https://traybeam.co" target="_blank" rel="noopener">traybeam.co ↗</a>
         </div>
       </div>
     </div>
@@ -1018,16 +1016,16 @@
     <div class="modal-card" style="max-width:920px;max-height:90vh;overflow-y:auto">
       <div class="modal-h">
         <div style="display:flex;align-items:center;gap:10px">
-          <img src="/static/kiosk-icon-192.png" alt="LANPulse" class="modal-logo" />
+          <img src="/static/kiosk-icon-192.png" alt="TrayBeam" class="modal-logo" />
           <div>
             <div class="tag" style="margin-bottom:2px">1-YEAR COMMERCIAL PLANS // COMPARE FEATURES</div>
-            <strong style="font-size:1.15rem">Choose Your LANPulse Plan</strong>
+            <strong style="font-size:1.15rem">Choose Your TrayBeam Plan</strong>
           </div>
         </div>
         <button type="button" id="plansCloseBtn" class="btn btn-sm">✕</button>
       </div>
       <div id="plansGrid" class="plans-grid"></div>
-      <p class="jmeta" style="margin:12px 0 0;text-align:center">All prices are fetched from your latest LANPulse update feed · Direct support: +91 8581868466 · mdsahilsiddique12@gmail.com</p>
+      <p class="jmeta" style="margin:12px 0 0;text-align:center">All prices are fetched from your latest TrayBeam update feed · Direct support: +91 8581868466 · mdsahilsiddique12@gmail.com</p>
     </div>
   </div>
 

@@ -1,5 +1,5 @@
 """
-LANPulse Remote PC Control & Telemetry Module
+TrayBeam Remote PC Control & Telemetry Module
 - Live screen capture (fast resized JPEG bytes with cursor indicator option)
 - Precision relative trackpad & absolute screen-tap mouse control
 - Keyboard typing & hotkeys (Ctrl+C/V/Z/A/S, Alt+Tab, Win+D, arrows, media keys)
@@ -255,7 +255,7 @@ def terminate_process(pid: int) -> tuple[bool, str]:
     """Safely terminate a non-system process by PID (Owner only)."""
     pid = int(pid)
     if pid <= 4 or pid == os.getpid():
-        return False, "Cannot terminate critical system or LANPulse process."
+        return False, "Cannot terminate critical system or TrayBeam process."
     try:
         proc = psutil.Process(pid)
         name = proc.name()

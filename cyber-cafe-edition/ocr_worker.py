@@ -1,5 +1,5 @@
 """
-Isolated persistent OCR worker for LANPulse Cyber Cafe Edition.
+Isolated persistent OCR worker for TrayBeam Cyber Cafe Edition.
 Runs RapidOCR (ONNX Runtime) in a clean child Python process WITHOUT PyQt5 loaded so
 PyQt5's older bundled msvcp140.dll (14.26) can never trigger 0xC0000005 in onnxruntime.
 

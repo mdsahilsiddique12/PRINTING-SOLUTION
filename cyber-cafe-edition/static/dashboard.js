@@ -10,11 +10,11 @@
     allowRemote: false,
     isHostPc: false,
     orgId: "",
-    appVersion: "2.5.0",
+    appVersion: "3.0.0",
     serverUrl: location.origin,
     lastUpdate: null,
     license: null,
-    shopName: "LANPulse Cafe",
+    shopName: "TrayBeam Cafe",
     lang: (localStorage.getItem("lp_lang") === "hi") ? "hi" : "en",
     theme: (localStorage.getItem("lp_theme") === "light") ? "light" : "dark",
     loginMode: location.pathname.startsWith("/staff") || location.pathname.startsWith("/s") ? "staff" : "owner",
@@ -194,7 +194,7 @@
     });
     if ($("#refreshBtn")) $("#refreshBtn").textContent = dict.refresh;
     if ($("#logoutBtn")) $("#logoutBtn").textContent = dict.logout;
-    if ($("#pageTitle")) $("#pageTitle").textContent = dict.titles[state.activeTab] || "LANPulse Cafe";
+    if ($("#pageTitle")) $("#pageTitle").textContent = dict.titles[state.activeTab] || "TrayBeam Cafe";
     if ($("#moduleTag") && dict.tags[state.activeTab]) $("#moduleTag").textContent = dict.tags[state.activeTab];
   }
 
@@ -298,7 +298,7 @@
     state.allowRemote = typeof me === "object" ? Boolean(me.allow_remote) : state.role === "owner";
     state.isHostPc = typeof me === "object" ? Boolean(me.is_host_pc) : false;
     state.orgId = (typeof me === "object" && me.org_id) || state.orgId || "";
-    state.appVersion = (typeof me === "object" && me.app_version) || state.appVersion || "2.5.0";
+    state.appVersion = (typeof me === "object" && me.app_version) || state.appVersion || "3.0.0";
     state.serverUrl = (typeof me === "object" && me.server_url) || location.origin;
     if (typeof me === "object" && me.license) applyLicenseState(me.license);
 
@@ -334,7 +334,7 @@
     $$(".tab").forEach((t) => t.classList.toggle("active", t.id === `tab-${tab}`));
     $$(".nbtn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
     const dict = DASH_I18N[state.lang] || DASH_I18N.en;
-    $("#pageTitle").textContent = dict.titles[tab] || "LANPulse Cafe";
+    $("#pageTitle").textContent = dict.titles[tab] || "TrayBeam Cafe";
     if ($("#moduleTag") && dict.tags[tab]) $("#moduleTag").textContent = dict.tags[tab];
     if (tab !== "remote") closeOwnerScreen();
     clearInterval(window._hpTimer);
@@ -738,7 +738,7 @@
     $("#profOrgId").textContent = state.orgId || "—";
     $("#profRemote").textContent = (state.role === "owner" || state.allowRemote) ? "ALLOWED" : "RESTRICTED";
     $("#profHost").textContent = state.isHostPc ? "HOST PC (LOCAL)" : "REMOTE CLIENT";
-    $("#profVersion").textContent = `v${state.appVersion || "2.5.0"}`;
+    $("#profVersion").textContent = `v${state.appVersion || "3.0.0"}`;
     $("#profServerUrl").textContent = state.serverUrl || location.origin;
     if ($("#profLicense")) {
       const l = state.license;
@@ -839,11 +839,11 @@
     const chosen = plans.find((p) => p.code === reqCode) || { name: reqCode, price_inr: "" };
     const shop = ($("#sShopName")?.value || state.shopName || "My Cyber Cafe").trim();
     const notes = ($("#licReqNotes")?.value || "").trim() || "(Please send 1-year activation key)";
-    const subject = `LANPulse Cafe License Request — ${chosen.name} (${l.org_id || state.orgId || "NEW"})`;
+    const subject = `TrayBeam Cafe License Request — ${chosen.name} (${l.org_id || state.orgId || "NEW"})`;
     const body = [
-      "Hello LANPulse Team,",
+      "Hello TrayBeam Team,",
       "",
-      "I would like to purchase / upgrade my LANPulse Cyber Café 1-year license.",
+      "I would like to purchase / upgrade my TrayBeam Cyber Café 1-year license.",
       "",
       `Shop Name: ${shop}`,
       `Owner / Account: ${state.staffName || "Owner"}`,
@@ -895,7 +895,7 @@
   async function activateLicenseKey() {
     const raw = ($("#licKeyInput")?.value || "").trim();
     const msgEl = $("#licActMsg");
-    if (!raw) { if (msgEl) msgEl.textContent = "Paste your LPC1... key first."; return; }
+    if (!raw) { if (msgEl) msgEl.textContent = "Paste your TBC1... key first."; return; }
     const btn = $("#licActivateBtn");
     if (btn) { btn.disabled = true; btn.textContent = "Verifying..."; }
     try {
@@ -1597,7 +1597,7 @@
       const m = cd.match(/filename="([^"]+)"/);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url; a.download = m ? m[1] : "lanpulse_cafe_backup.lpbackup";
+      a.href = url; a.download = m ? m[1] : "traybeam_cafe_backup.lpbackup";
       document.body.appendChild(a); a.click(); a.remove();
       URL.revokeObjectURL(url);
       $("#bkExportPass").value = "";
@@ -1735,7 +1735,7 @@
     const data = await api("/api/owner/clipboard");
     $("#clBox").value = data.current || "";
     const peers = data.peers || [];
-    $("#clPeerSel").innerHTML = `<option value="">— Choose nearby LANPulse PC (${peers.length}) —</option>` +
+    $("#clPeerSel").innerHTML = `<option value="">— Choose nearby TrayBeam PC (${peers.length}) —</option>` +
       peers.map((p) => `<option value="${esc(p.ip)}">${esc(p.name)} (${esc(p.ip)})</option>`).join("");
     $("#clHistList").innerHTML = (data.history || []).map((h) =>
       `<div class="row-item"><div><strong>${esc(h.preview)}</strong><div class="jmeta">${esc(h.source)} · ${new Date(h.ts * 1000).toLocaleTimeString()}</div></div><button class="btn btn-sm" data-cluse="${esc(h.text)}">Load</button></div>`
@@ -2236,7 +2236,7 @@
         return;
       }
       if (data.url) {
-        window.open(data.url, "lanpulse_launcher", "width=980,height=700");
+        window.open(data.url, "traybeam_launcher", "width=980,height=700");
         return;
       }
       toast(data.detail || "Launcher is only available on the host counter PC.");

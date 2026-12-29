@@ -1,5 +1,5 @@
 """
-LANPulse Cyber Cafe — Optional Full-Control Staff PC Agent
+TrayBeam Cyber Cafe — Optional Full-Control Staff PC Agent
 Run on any Windows Staff PC to share its screen AND allow the Owner to remotely
 control mouse, keyboard, media & power from the Owner's Remote Viewing section.
 Uses Staff ID + PIN created by the Owner in the Admin Dashboard.
@@ -84,7 +84,7 @@ async def run_agent(server_url: str, staff_id: str, pin: str, fps: float = 5.0, 
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="LANPulse Cyber Cafe Staff PC Agent")
+    p = argparse.ArgumentParser(description="TrayBeam Cyber Cafe Staff PC Agent")
     p.add_argument("--server", required=True, help="Owner server URL, e.g. https://192.168.1.4:8444")
     p.add_argument("--id", required=True, help="Staff ID created by Owner, e.g. S101")
     p.add_argument("--pin", required=True, help="Staff PIN")

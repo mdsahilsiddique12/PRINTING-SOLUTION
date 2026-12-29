@@ -30,7 +30,7 @@
       modeCam: "Camera Scan → PDF",
       dropTitleFile: "Drop or Share<br />from WhatsApp",
       dropBtnFile: "Select File from Recent",
-      dropSubFile: "💡 Long-press in WhatsApp → Tap Share → select LANPulse",
+      dropSubFile: "💡 Long-press in WhatsApp → Tap Share → select TrayBeam",
       dropTitleCam: "Scan Document<br />Pages to PDF",
       dropBtnCam: "Open Phone Camera",
       dropSubCam: "Snap pages or choose from Gallery — merged into 1 clean PDF",
@@ -68,7 +68,7 @@
       modeCam: "कैमरा स्कैन → PDF",
       dropTitleFile: "WhatsApp से फ़ाइल<br />चुनें या शेयर करें",
       dropBtnFile: "फ़ाइल चुनें (Recent)",
-      dropSubFile: "💡 WhatsApp में फ़ाइल दबाए रखें → Share → LANPulse चुनें",
+      dropSubFile: "💡 WhatsApp में फ़ाइल दबाए रखें → Share → TrayBeam चुनें",
       dropTitleCam: "डॉक्यूमेंट स्कैन<br />करके PDF बनाएं",
       dropBtnCam: "कैमरा खोलें",
       dropSubCam: "फ़ोटो खींचें या गैलरी से चुनें — एक साफ़ PDF में जुड़ेंगी",
@@ -525,7 +525,7 @@
     const params = new URLSearchParams(location.search);
     if (params.has("shared") && "caches" in window) {
       try {
-        const cache = await caches.open("lanpulse-shared-incoming");
+        const cache = await caches.open("traybeam-shared-incoming");
         const keys = await cache.keys();
         const incoming = [];
         for (const req of keys) {

@@ -1,5 +1,5 @@
 """
-LANPulse Cyber Café — PRIVATE VENDOR KEY GENERATOR & ANALYTICS DASHBOARD
+TrayBeam Cyber Café — PRIVATE VENDOR KEY GENERATOR & ANALYTICS DASHBOARD
 ONLY FOR THE SOFTWARE OWNER! Never ship this folder or private_key.pem to customers.
 Run: start_vendor.bat  (opens http://127.0.0.1:9090)
 
@@ -79,7 +79,7 @@ def sign_license_key(
     }
     payload_bytes = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     sig = _load_priv_key().sign(payload_bytes)
-    key_str = f"LPC1.{_b64u(payload_bytes)}.{_b64u(sig)}"
+    key_str = f"TBC1.{_b64u(payload_bytes)}.{_b64u(sig)}"
     return key_str, payload
 
 
@@ -116,7 +116,7 @@ def _init_db() -> None:
 
 
 _init_db()
-app = FastAPI(title="LANPulse Vendor License Studio", docs_url=None, redoc_url=None)
+app = FastAPI(title="TrayBeam Vendor License Studio", docs_url=None, redoc_url=None)
 
 
 class GenerateBody(BaseModel):
@@ -290,14 +290,14 @@ async def vendor_export_csv():
             datetime.datetime.fromtimestamp(r["expires_at"]).strftime("%Y-%m-%d"),
             r["notes"],
         ])
-    return Response(content=buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="lanpulse_customers.csv"'})
+    return Response(content=buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="traybeam_customers.csv"'})
 
 
 @app.get("/", response_class=HTMLResponse)
 async def vendor_ui():
     return HTMLResponse("""<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LANPulse — Vendor License & Analytics Studio (PRIVATE)</title>
+<title>TrayBeam — Vendor License & Analytics Studio (PRIVATE)</title>
 <style>
   :root{--bg:#1f232b;--surf:#2a2f3a;--rec:#191c23;--ink:#eef0f4;--mut:#95a0b2;--line:#3e4554;--acc:#ff4a1c;--ok:#14d390;--warn:#f5aa2a;--bad:#ff5c72;}
   *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",system-ui,sans-serif;padding:20px}
@@ -326,7 +326,7 @@ async def vendor_ui():
   @media(max-width:900px){.kpis,.grid2,.fgrid{grid-template-columns:1fr}}
 </style></head><body><div class="wrap">
   <div class="top">
-    <div><div class="tag">PRIVATE OWNER TOOL // DO NOT SHARE</div><h1>LANPulse License Generator &amp; Customer Analytics</h1></div>
+    <div><div class="tag">PRIVATE OWNER TOOL // DO NOT SHARE</div><h1>TrayBeam License Generator &amp; Customer Analytics</h1></div>
     <div style="display:flex;gap:8px"><a class="btn" href="/api/vendor/export.csv">Export CSV</a><button class="btn" onclick="loadAll()">↻ Refresh</button></div>
   </div>
   <div class="kpis">
@@ -397,8 +397,8 @@ async function genKey(){
   const resp = await fetch("/api/vendor/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const d = await resp.json(); if(!resp.ok){alert(d.detail||"Failed");return;}
   lastKey = d.license_key; $("#keyOut").textContent = lastKey; $("#keyOut").style.display="block"; $("#keyBtns").style.display="flex";
-  const subj = encodeURIComponent(`Your LANPulse Cafe ${body.plan} 1-Year License Key (${body.org_id})`);
-  const txt = encodeURIComponent(`Hello ${body.owner_name||"Partner"},\n\nThank you for upgrading ${body.shop_name||"your café"}!\n\nYour 1-Year License Key (${body.plan}):\n${lastKey}\n\nHow to activate:\n1. Open LANPulse Counter Studio -> Settings -> License & Plans\n2. Paste the key above and click Activate License Key.\n\nSupport: +91 8581868466`);
+  const subj = encodeURIComponent(`Your TrayBeam Cafe ${body.plan} 1-Year License Key (${body.org_id})`);
+  const txt = encodeURIComponent(`Hello ${body.owner_name||"Partner"},\n\nThank you for upgrading ${body.shop_name||"your café"}!\n\nYour 1-Year License Key (${body.plan}):\n${lastKey}\n\nHow to activate:\n1. Open TrayBeam Counter Studio -> Settings -> License & Plans\n2. Paste the key above and click Activate License Key.\n\nSupport: +91 8581868466`);
   $("#replyMail").href = `mailto:${encodeURIComponent(body.email||"")}?subject=${subj}&body=${txt}`;
   loadAll();
 }
