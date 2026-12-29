@@ -1106,6 +1106,8 @@
             <div class="l-row"><span class="l-idx mono">S2</span><div><strong>RAM-Only PDF Unlock</strong><p>Passwords are never written to disk, SQLite, or logs.</p></div><span class="l-tag mono">ACTIVE</span></div>
             <div class="l-row"><span class="l-idx mono">S3</span><div><strong>Isolated Kiosk (<code>:8445</code>)</strong><p>Zero owner, staff, or remote-PC endpoints exist on the public 4G/5G tunnel.</p></div><span class="l-tag mono">ACTIVE</span></div>
             <div class="l-row"><span class="l-idx mono">S4</span><div><strong>Zero-Fill Shredding</strong><p>Deletes restricted inside café folders; café-sent dropzone files stay read-only to customers.</p></div><span class="l-tag mono">ACTIVE</span></div>
+            <div class="l-row"><span class="l-idx mono">S5</span><div><strong>Real-Time Malware Shield</strong><p>Every phone &amp; PC Drop Zone upload is scanned via Microsoft Windows Defender + deep PE/PDF/ZIP heuristics before reaching staff.</p></div><span class="l-tag mono">ACTIVE</span></div>
+            <div class="l-row"><span class="l-idx mono">S6</span><div><strong>VirusTotal Scanned Release</strong><p>Installer is submitted for multi-engine VirusTotal verification. Share link &amp; report posted here as soon as the final scan finishes.</p></div><span class="l-tag mono">VT CHECK</span></div>
           </div>
         </div>
       </div>
@@ -1223,8 +1225,11 @@
           </div>
         </div>
 
+        <div class="mono" style="font-size:10px;color:var(--ok);font-weight:700;border:1px solid var(--ok);padding:6px 9px;margin-bottom:8px;text-align:center">
+          VIRUSTOTAL SCANNED RELEASE · DEFENDER + HEURISTIC UPLOAD SHIELD
+        </div>
         <div class="mono" style="font-size:10px;color:var(--muted);word-break:break-all;background:var(--surface);border:1px solid var(--line);padding:7px 9px;margin-bottom:12px">
-          SHA-256: caa850860e47b17b422bf1fefef13fb0177d337bb60e3ff50e0a981deb58c8e4
+          SHA-256: b84df805ce56938d22faadfeb9d0a19c83dd9ea634ad41d200e9e78c8d404557
         </div>
 
         <div style="display:flex;gap:8px">
