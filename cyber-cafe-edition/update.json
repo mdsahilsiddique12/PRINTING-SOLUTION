@@ -3,7 +3,7 @@
   "notice_id": "2.5.0-r1",
   "released_at": "2026-12-29",
   "notes": "Real-time multi-layer Malware Scanner (Windows Defender + Deep Heuristic PE/PDF/ZIP inspection) on every Drop Zone & Print upload, strict %LOCALAPPDATA% folder isolation (never Downloads), and VirusTotal verification badge support.",
-  "virustotal_url": "",
+  "virustotal_url": "https://www.virustotal.com/gui/file/caa850860e47b17b422bf1fefef13fb0177d337bb60e3ff50e0a981deb58c8e4/detection",
   "download_url": "https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/LANPulseCafe-Setup.exe",
   "web_base_url": "https://raw.githubusercontent.com/mdsahilsiddique12/PRINTING-SOLUTION/main/cyber-cafe-edition/static",
   "web_files": [
