@@ -9,8 +9,8 @@
 #define MyAppDisplayName "TrayBeam Cyber Café"
 #define MyAppVersion "3.0.0"
 #define MyAppPublisher "TrayBeam"
-#define MyAppURL "https://traybeam.co"
-#define MyAppSupportURL "https://traybeam.co"
+#define MyAppURL "https://traybeam.in"
+#define MyAppSupportURL "https://traybeam.in"
 #define MyAppSupportPhone "+91 8581868466"
 #define MyAppExeName "TrayBeamCafe.exe"
 
