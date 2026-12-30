@@ -36,6 +36,7 @@
         printers: "02 PRINTERS & ROUTE",
         revenue: "03 REVENUE / LEDGER",
         files: "04 FILE DROPZONE",
+        tools: "11 COMPRESS & TOOLS",
         clip: "05 CLIPBOARD BEAM",
         remote: "06 REMOTE PC CTRL",
         poster: "07 QR ACCESS LINKS",
@@ -51,6 +52,7 @@
         remote: "REMOTE PC CONTROL",
         health: "SYSTEM TELEMETRY",
         files: "FILE DROPZONE",
+        tools: "COMPRESSOR & IMAGE TOOLS",
         clip: "CLIPBOARD & BEAM",
         settings: "PRICING & STAFF",
         audit: "AUDIT LOG",
@@ -60,6 +62,7 @@
         printers: "HARDWARE // SMART ROUTING MATRIX",
         revenue: "FINANCE // DAILY & MONTHLY LEDGER",
         files: "EXCHANGE // TWO-WAY DROPZONE & STORAGE",
+        tools: "WORKBENCH // STANDALONE COMPRESS & IMAGE TOOLS",
         clip: "SYNC // CROSS-PC CLIPBOARD BEAM",
         remote: "CONTROL // AUTHORIZED REMOTE SESSIONS",
         poster: "ACCESS // CUSTOMER & STAFF QR LINKS",
@@ -84,6 +87,7 @@
         printers: "02 प्रिंटर व रूटिंग",
         revenue: "03 कमाई व रिपोर्ट",
         files: "04 फ़ाइल ड्रॉपज़ोन",
+        tools: "11 कंप्रेसर व फ़ाइल टूल",
         clip: "05 क्लिपबोर्ड बीम",
         remote: "06 रिमोट PC कंट्रोल",
         poster: "07 ग्राहक व स्टाफ़ QR",
@@ -99,6 +103,7 @@
         remote: "रिमोट PC कंट्रोल",
         health: "सिस्टम टेलीमेट्री",
         files: "फ़ाइल ड्रॉपज़ोन",
+        tools: "कंप्रेसर व इमेज फ़ाइल टूल्स",
         clip: "क्लिपबोर्ड बीम",
         settings: "रेट और स्टाफ़",
         audit: "ऑडिट लॉग",
@@ -108,6 +113,7 @@
         printers: "हार्डवेयर // स्मार्ट रूटिंग मैट्रिक्स",
         revenue: "वित्त // दैनिक व मासिक लेजर",
         files: "एक्सचेंज // टू-वे ड्रॉपज़ोन व स्टोरेज",
+        tools: "वर्कबेंच // स्टैंडअलोन कंप्रेस व इमेज टूल्स",
         clip: "सिंक // क्रॉस-PC क्लिपबोर्ड बीम",
         remote: "कंट्रोल // अधिकृत रिमोट सेशन",
         poster: "एक्सेस // ग्राहक व स्टाफ़ QR लिंक",
@@ -140,7 +146,7 @@
   function toggleTheme() {
     state.theme = state.theme === "light" ? "dark" : "light";
     localStorage.setItem("lp_theme", state.theme);
-    applyTheme();
+  applyTheme();
   }
 
   function updateTelemetryStrip() {
@@ -317,7 +323,7 @@
     if ($("#hostSelfNotice")) $("#hostSelfNotice").classList.toggle("hidden", !state.isHostPc);
 
     connectWs();
-    applyTheme();
+  applyTheme();
     applyDashLang();
     loadPrinters();
     loadJobs();
@@ -347,6 +353,7 @@
       window._hpTimer = setInterval(loadHealth, 3500);
     }
     if (tab === "files") { loadExchangeCounter(); loadDropzone(); loadStorage(); loadScannerStatus(); }
+    if (tab === "tools") loadToolsWorkbench();
     if (tab === "clip") loadClipboard();
     if (tab === "remote" && state.role === "owner") loadStaffScreens();
     if (tab === "settings" && state.role === "owner") { loadSettings(); loadStaffAccounts(); loadLicenseStatus(); }
@@ -1386,9 +1393,16 @@
     $("#hpScore").textContent = `${t.health_score}/100`;
     $("#hpAlerts").textContent = t.alerts.length ? t.alerts.join(" · ") : "All systems healthy";
     $("#hpCpu").textContent = `${t.cpu_percent}%`;
-    $("#hpCpuSub").textContent = `${t.cpu_cores} cores${t.cpu_mhz ? ` · ${t.cpu_mhz} MHz` : ""}`;
+    const coreLabel = t.cpu_cores_physical && t.cpu_cores_logical && t.cpu_cores_physical !== t.cpu_cores_logical
+      ? `${t.cpu_cores_physical} cores / ${t.cpu_cores_logical} threads`
+      : `${t.cpu_cores} cores`;
+    $("#hpCpuSub").textContent = `${coreLabel}${t.cpu_mhz ? ` · ${t.cpu_mhz} MHz` : ""}`;
     $("#hpRam").textContent = `${t.ram_percent}%`;
-    $("#hpRamSub").textContent = `${t.ram_used_gb} / ${t.ram_total_gb} GB`;
+    const instNote = t.ram_installed_gb && Math.abs(t.ram_installed_gb - t.ram_total_gb) >= 0.3
+      ? ` (${t.ram_installed_gb} GB installed)`
+      : "";
+    $("#hpRamSub").textContent = `${t.ram_used_gb} / ${t.ram_total_gb} GB usable${instNote}`;
+    if ($("#hpHost")) $("#hpHost").textContent = t.hostname ? `Server Host: ${t.hostname}` : "Server Host PC";
     $("#hpNet").textContent = `↓${t.net_down_kbps} ↑${t.net_up_kbps} KB/s`;
     $("#hpDiskSub").textContent = `Disk ${t.disk_percent}% (${t.disk_free_gb} GB free)`;
     const hrs = Math.floor(t.uptime_seconds / 3600), mins = Math.floor((t.uptime_seconds % 3600) / 60);
@@ -1723,11 +1737,38 @@
   async function loadDropzone() {
     const { files } = await api("/api/owner/dropzone");
     $("#dzList").innerHTML = (files || []).map((f) =>
-      `<div class="row-item"><div><strong>${esc(f.name)}</strong><div class="jmeta">${Math.max(1, Math.round(f.size / 1024))} KB</div></div><div class="row-btns"><a class="btn btn-sm" href="/api/owner/dropzone/download/${encodeURIComponent(f.name)}" download>↓ Download</a><button class="btn btn-danger btn-sm" data-dzdel="${esc(f.name)}">Shred</button></div></div>`
+      `<div class="row-item"><div><strong>${esc(f.name)}</strong><div class="jmeta">${Math.max(1, Math.round(f.size / 1024))} KB</div></div><div class="row-btns"><button class="btn btn-hot btn-sm" data-dzedit="${esc(f.name)}">✎ Edit / Tools</button><a class="btn btn-sm" href="/api/owner/dropzone/download/${encodeURIComponent(f.name)}" download>↓ Download</a><button class="btn btn-danger btn-sm" data-dzdel="${esc(f.name)}">Shred</button></div></div>`
     ).join("") || `<div class="empty">No files in Owner Dropzone yet.</div>`;
+    $("#dzList").querySelectorAll("[data-dzedit]").forEach((b) => b.addEventListener("click", () => {
+      openPrep("dropzone", b.dataset.dzedit);
+    }));
     $("#dzList").querySelectorAll("[data-dzdel]").forEach((b) => b.addEventListener("click", async () => {
       await api(`/api/owner/dropzone/${encodeURIComponent(b.dataset.dzdel)}`, { method: "DELETE" });
-      toast("File shredded."); loadDropzone();
+      toast("File shredded."); loadDropzone(); if (state.activeTab === "tools") loadToolsWorkbench();
+    }));
+  }
+
+  async function loadToolsWorkbench() {
+    const sel = $("#tlSelectFile");
+    const list = $("#tlFileList");
+    if (!sel || !list) return;
+    const prev = sel.value;
+    const { files } = await api("/api/owner/dropzone");
+    const arr = files || [];
+    if ($("#tlCountBadge")) $("#tlCountBadge").textContent = `${arr.length} file${arr.length === 1 ? "" : "s"}`;
+    sel.innerHTML = arr.length
+      ? arr.map((f) => `<option value="${esc(f.name)}">${esc(f.name)} (${Math.max(1, Math.round(f.size / 1024))} KB)</option>`).join("")
+      : `<option value="">— Upload an image or PDF above first —</option>`;
+    if (prev && arr.some((f) => f.name === prev)) sel.value = prev;
+    list.innerHTML = arr.map((f) =>
+      `<div class="row-item"><div><strong>${esc(f.name)}</strong><div class="jmeta">${Math.max(1, Math.round(f.size / 1024))} KB</div></div><div class="row-btns"><button class="btn btn-hot btn-sm" data-tledit="${esc(f.name)}">✎ Edit Studio</button><a class="btn btn-sm" href="/api/owner/dropzone/download/${encodeURIComponent(f.name)}" download>↓ Download</a><button class="btn btn-danger btn-sm" data-tldel="${esc(f.name)}">Shred</button></div></div>`
+    ).join("") || `<div class="empty">Upload any image or PDF above to compress, convert, or edit — zero customer needed.</div>`;
+    list.querySelectorAll("[data-tledit]").forEach((b) => b.addEventListener("click", () => {
+      openPrep("dropzone", b.dataset.tledit);
+    }));
+    list.querySelectorAll("[data-tldel]").forEach((b) => b.addEventListener("click", async () => {
+      await api(`/api/owner/dropzone/${encodeURIComponent(b.dataset.tldel)}`, { method: "DELETE" });
+      toast("File shredded."); loadToolsWorkbench(); loadDropzone();
     }));
   }
 
@@ -1908,7 +1949,9 @@
     const p = state.prep;
     const base = p.sourceType === "exchange"
       ? `/api/counter/exchange/${encodeURIComponent(p.itemId)}/preview`
-      : `/api/counter/jobs/${encodeURIComponent(p.itemId)}/preview`;
+      : (p.sourceType === "dropzone"
+        ? `/api/owner/dropzone/preview/${encodeURIComponent(p.itemId)}`
+        : `/api/counter/jobs/${encodeURIComponent(p.itemId)}/preview`);
     return `${base}?page=${p.page}&t=${Date.now()}`;
   }
 
@@ -1967,6 +2010,7 @@
     toast(msg);
     await refreshPrepInfo();
     if (state.prep.sourceType === "job") loadJobs();
+    else if (state.prep.sourceType === "dropzone") { loadDropzone(); loadToolsWorkbench(); }
     else loadExchangeCounter();
   }
 
@@ -2288,6 +2332,109 @@
     switchTab("audit");
     setTimeout(() => $("#updatesCard")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
   });
+
+  // Standalone Compressor & Image File Tools (Section 11 — No customer required)
+  if ($("#tlRefreshBtn")) $("#tlRefreshBtn").addEventListener("click", loadToolsWorkbench);
+  if ($("#tlUploadBtn")) $("#tlUploadBtn").addEventListener("click", async () => {
+    const inp = $("#tlFileInput");
+    if (!inp || !inp.files.length) return toast("Select an image or PDF first.");
+    const fd = new FormData();
+    for (const f of inp.files) fd.append("files", f);
+    const res = await fetch("/api/owner/dropzone/upload", { method: "POST", body: fd, credentials: "same-origin" });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) {
+      inp.value = "";
+      toast(`Uploaded ${(data.uploaded || []).length} file(s) to Workbench.`);
+      await loadToolsWorkbench();
+      if ((data.uploaded || []).length && $("#tlSelectFile")) $("#tlSelectFile").value = data.uploaded[0];
+      loadDropzone();
+    } else {
+      toast((data.errors && data.errors[0]) || data.detail || "Upload failed.");
+    }
+  });
+  function _tlSelected() {
+    const v = ($("#tlSelectFile") && $("#tlSelectFile").value) || "";
+    if (!v) toast("Upload & select a file first.");
+    return v;
+  }
+  if ($("#tlOpenStudioBtn")) $("#tlOpenStudioBtn").addEventListener("click", () => {
+    const fn = _tlSelected();
+    if (fn) openPrep("dropzone", fn);
+  });
+  if ($("#tlDownloadBtn")) $("#tlDownloadBtn").addEventListener("click", () => {
+    const fn = _tlSelected();
+    if (!fn) return;
+    const a = document.createElement("a");
+    a.href = `/api/owner/dropzone/download/${encodeURIComponent(fn)}`;
+    a.download = fn;
+    a.click();
+  });
+  if ($("#tlCompressBtn")) $("#tlCompressBtn").addEventListener("click", async () => {
+    const fn = _tlSelected();
+    if (!fn) return;
+    const preset = ($("#tlPreset") && $("#tlPreset").value) || "balanced";
+    const tkbRaw = ($("#tlTargetKb") && $("#tlTargetKb").value || "").trim();
+    const target_kb = tkbRaw ? Math.max(5, parseInt(tkbRaw, 10)) : null;
+    try {
+      const r = await api("/api/counter/prep/compress", {
+        method: "POST",
+        body: JSON.stringify({ source_type: "dropzone", item_id: fn, preset, target_kb }),
+      });
+      toast(`Compressed ${fn} → ${r.size_kb} KB`);
+      await loadToolsWorkbench();
+      loadDropzone();
+    } catch (e) { toast(e.message); }
+  });
+  if ($("#tlConvertBtn")) $("#tlConvertBtn").addEventListener("click", async () => {
+    const fn = _tlSelected();
+    if (!fn) return;
+    const out_fmt = ($("#tlConvFmt") && $("#tlConvFmt").value) || "jpg";
+    const quality = Math.min(100, Math.max(10, parseInt(($("#tlConvQual") && $("#tlConvQual").value) || "88", 10)));
+    const wRaw = ($("#tlConvW") && $("#tlConvW").value || "").trim();
+    const hRaw = ($("#tlConvH") && $("#tlConvH").value || "").trim();
+    try {
+      const res = await fetch("/api/counter/prep/img-convert", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          source_type: "dropzone",
+          item_id: fn,
+          out_fmt,
+          width: wRaw ? parseInt(wRaw, 10) : null,
+          height: hRaw ? parseInt(hRaw, 10) : null,
+          quality,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Conversion failed (select an image file).");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${fn.replace(/\.[^.]+$/, "")}_converted.${out_fmt}`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      toast(`Converted & downloaded ${a.download}`);
+    } catch (e) { toast(e.message); }
+  });
+  async function _tlApplyFilter(scan_filter, label) {
+    const fn = _tlSelected();
+    if (!fn) return;
+    try {
+      await api("/api/counter/prep/filter", {
+        method: "POST",
+        body: JSON.stringify({ source_type: "dropzone", item_id: fn, scan_filter }),
+      });
+      toast(`${label} applied to ${fn}`);
+      await loadToolsWorkbench();
+      loadDropzone();
+    } catch (e) { toast(e.message); }
+  }
+  if ($("#tlBwBtn")) $("#tlBwBtn").addEventListener("click", () => _tlApplyFilter("crisp_bw", "Crisp B&W"));
+  if ($("#tlColorBtn")) $("#tlColorBtn").addEventListener("click", () => _tlApplyFilter("magic_color", "Magic Color"));
 
   applyTheme();
   applyDashLang();

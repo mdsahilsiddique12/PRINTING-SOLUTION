@@ -1,8 +1,8 @@
 {
-  "version": "3.0.0",
-  "notice_id": "3.0.0-r1",
-  "released_at": "2026-12-29",
-  "notes": "Rebranded to TrayBeam (traybeam.in)! Real-time multi-layer Malware Scanner (Windows Defender + Deep Heuristic PE/PDF/ZIP inspection) on every Drop Zone & Print upload, strict %LOCALAPPDATA% folder isolation (never Downloads), and VirusTotal verification badge support.",
+  "version": "3.0.1",
+  "notice_id": "3.0.1-r1",
+  "released_at": "2026-12-30",
+  "notes": "Fixed desktop close 'Not Responding' hang (instant non-blocking shutdown), added standalone '11 COMPRESS & TOOLS' section (CSC 20/50/100/200 KB compressor, image convert, Crisp B&W/Magic Color, full Edit Studio without needing a customer), improved telemetry (Server Host PC name, physical cores / threads, installed vs usable RAM), and updated Windows metadata to traybeam.in.",
   "virustotal_url": "https://www.virustotal.com/gui/file/caa850860e47b17b422bf1fefef13fb0177d337bb60e3ff50e0a981deb58c8e4/detection",
   "download_url": "https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/TrayBeamCafe-Setup.exe",
   "web_base_url": "https://raw.githubusercontent.com/mdsahilsiddique12/PRINTING-SOLUTION/main/cyber-cafe-edition/static",

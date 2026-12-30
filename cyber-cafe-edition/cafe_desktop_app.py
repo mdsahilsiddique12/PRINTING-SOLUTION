@@ -16,6 +16,7 @@ import html
 import os
 import ssl
 import sys
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -146,6 +147,38 @@ def main() -> None:
         return
 
     exiting = {"flag": False}
+    cleanup_started = threading.Event()
+
+    def _begin_async_shutdown() -> None:
+        """Stop tunnel & embedded servers OFF the WinForms UI thread so close is instant and never hangs."""
+        exiting["flag"] = True
+        if cleanup_started.is_set():
+            return
+        cleanup_started.set()
+
+        def _cleanup_worker() -> None:
+            try:
+                controller.set_tunnel_url("")
+            except Exception:
+                pass
+            try:
+                tunnel.stop(timeout=1.0)
+            except Exception:
+                pass
+            try:
+                if controller.running:
+                    controller.stop()
+            except Exception:
+                pass
+
+        threading.Thread(target=_cleanup_worker, daemon=True, name="traybeam-shutdown").start()
+
+        # Hard watchdog: never leave WebView2 or a dangling server stuck in "Not Responding" / holding :8444
+        def _force_exit_watchdog() -> None:
+            time.sleep(1.5)
+            os._exit(0)
+
+        threading.Thread(target=_force_exit_watchdog, daemon=True, name="traybeam-exit-watchdog").start()
 
     # Window 1: Main Counter Control Studio (Customer Management)
     main_url = (
@@ -217,24 +250,23 @@ def main() -> None:
 
     qr_win.events.closing += _on_qr_closing
 
-    # Closing the main Management window shuts down the server, tunnel, and QR window cleanly.
-    def _on_main_closed() -> None:
+    # Closing the main Management window initiates instant non-blocking shutdown (zero UI freeze!).
+    def _on_main_closing() -> bool:
         exiting["flag"] = True
-        try:
-            qr_win.destroy()
-        except Exception:
-            pass
-        try:
-            tunnel.stop()
-        except Exception:
-            pass
-        try:
-            controller.set_tunnel_url("")
-            if controller.running:
-                controller.stop()
-        except Exception:
-            pass
+        _begin_async_shutdown()
+        return True
 
+    def _on_main_closed() -> None:
+        _begin_async_shutdown()
+        # Only hide/signal qr_win asynchronously; never call qr_win.destroy() synchronously inside closed handler!
+        def _hide_qr() -> None:
+            try:
+                qr_win.hide()
+            except Exception:
+                pass
+        threading.Thread(target=_hide_qr, daemon=True).start()
+
+    main_win.events.closing += _on_main_closing
     main_win.events.closed += _on_main_closed
 
     def _on_started() -> None:

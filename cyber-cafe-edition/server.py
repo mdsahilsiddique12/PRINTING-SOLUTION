@@ -132,7 +132,7 @@ def _dropzone_dir() -> Path:
 
 ADMIN_COOKIE = "traybeam_cafe_session"
 CUSTOMER_COOKIE = "traybeam_cafe_customer"
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.0.1"
 DEFAULT_UPDATE_FEED_URL = (
     "https://raw.githubusercontent.com/mdsahilsiddique12/"
     "PRINTING-SOLUTION/main/cyber-cafe-edition/update.json"
@@ -2661,7 +2661,14 @@ def _resolve_prep_item(source_type: str, item_id: str) -> tuple[dict[str, Any], 
         if not p.is_file():
             raise HTTPException(status_code=404, detail="Exchange file missing on disk.")
         return obj, p, "exchange"
-    raise HTTPException(status_code=400, detail="source_type must be 'job' or 'exchange'.")
+    if st == "dropzone":
+        dz = _dropzone_dir()
+        safe = sanitize_filename(item_id)
+        p = (dz / safe).resolve()
+        if not p.is_file() or dz.resolve() not in p.parents:
+            raise HTTPException(status_code=404, detail="Workbench file not found.")
+        return {"id": p.name, "filename": p.name, "ext": p.suffix.lower(), "stored_path": str(p)}, p, "dropzone"
+    raise HTTPException(status_code=400, detail="source_type must be 'job', 'exchange', or 'dropzone'.")
 
 
 def _sync_after_prep_edit(st: str, obj: dict[str, Any], p: Path, new_pages: int | None = None) -> None:
@@ -2675,13 +2682,14 @@ def _sync_after_prep_edit(st: str, obj: dict[str, Any], p: Path, new_pages: int 
         u = db.update_job(obj["id"], **updates) if updates else db.get_job(obj["id"])
         if u:
             _notify_job(u)
-    else:
+    elif st == "exchange":
         with db._lock, db._conn() as conn:
             conn.execute("UPDATE exchange_files SET file_size = ? WHERE id = ?", (sz, obj["id"]))
             conn.commit()
         ref = db.get_exchange_file(obj["id"])
         if ref:
             _notify_exchange(ref, event="exchange_update")
+    # 'dropzone' standalone files live directly in DROPZONE_DIR; size updates automatically on refresh.
 
 
 @app.get("/api/counter/exchange/{file_id}/preview")
@@ -4352,6 +4360,17 @@ async def owner_dropzone_upload(files: list[UploadFile] = File(...), request: Re
         "scan_engine": ", ".join(sorted(scan_engines)) or "Windows Defender + Heuristics",
         "files": _owner_dropzone_list(),
     }
+
+
+@app.get("/api/owner/dropzone/preview/{filename}")
+async def owner_dropzone_preview(filename: str, page: int = 0, _sess: dict = Depends(require_counter)):
+    dz = _dropzone_dir()
+    safe = sanitize_filename(filename)
+    path = (dz / safe).resolve()
+    if not path.is_file() or dz.resolve() not in path.parents:
+        return Response(content=print_engine._fallback_preview(dz / safe, "File missing"), media_type="image/png")
+    png = print_engine.render_preview_png(path, page_index=page, max_width=640)
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/owner/dropzone/download/{filename}")

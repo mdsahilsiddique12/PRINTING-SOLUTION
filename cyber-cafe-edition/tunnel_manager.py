@@ -215,19 +215,31 @@ class QuickTunnelManager:
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    def stop(self) -> None:
+    def stop(self, timeout: float = 1.0) -> None:
         self._stop_evt.set()
         proc = self._proc
         self._proc = None
         if proc is not None:
+            pid = getattr(proc, "pid", None)
             try:
                 proc.terminate()
-                proc.wait(timeout=3)
+                proc.wait(timeout=timeout)
             except Exception:
                 try:
                     proc.kill()
                 except Exception:
                     pass
+                if os.name == "nt" and pid:
+                    try:
+                        subprocess.run(
+                            ["taskkill", "/F", "/T", "/PID", str(int(pid))],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                            timeout=2.0,
+                            creationflags=0x08000000,  # CREATE_NO_WINDOW
+                        )
+                    except Exception:
+                        pass
         self.public_url = ""
         self.status = "stopped"
 

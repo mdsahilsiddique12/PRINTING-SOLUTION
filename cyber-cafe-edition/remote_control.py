@@ -14,6 +14,7 @@ from __future__ import annotations
 import ctypes
 import io
 import os
+import platform
 import subprocess
 import threading
 import time
@@ -131,12 +132,32 @@ _perf_history: list[dict[str, Any]] = []
 _perf_lock = threading.Lock()
 
 
+def _get_installed_ram_gb(fallback_bytes: int) -> float:
+    """Return physical installed RAM in GB on Windows (matches Task Manager 'Installed RAM')."""
+    if os.name == "nt":
+        try:
+            kb = ctypes.c_ulonglong(0)
+            if ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kb)) and kb.value > 0:
+                return round(kb.value / (1024 ** 2), 1)
+        except Exception:
+            pass
+    return round(fallback_bytes / (1024 ** 3), 1)
+
+
+_cpu_primed = False
+
+
 def get_system_telemetry() -> dict[str, Any]:
-    """Return fast local system stats + network throughput + health score + history."""
-    global _net_prev, _net_prev_ts
+    """Return accurate live host PC stats + network throughput + health score + history."""
+    global _net_prev, _net_prev_ts, _cpu_primed
     now = time.time()
     mem = psutil.virtual_memory()
-    cpu_pct = round(psutil.cpu_percent(interval=None), 1)
+    if not _cpu_primed:
+        psutil.cpu_percent(interval=None)
+        _cpu_primed = True
+        cpu_pct = round(psutil.cpu_percent(interval=0.15), 1)
+    else:
+        cpu_pct = round(psutil.cpu_percent(interval=None), 1)
 
     try:
         freq = psutil.cpu_freq()
@@ -208,12 +229,17 @@ def get_system_telemetry() -> dict[str, Any]:
         hist_copy = list(_perf_history)
 
     return {
+        "hostname": platform.node() or os.environ.get("COMPUTERNAME", ""),
         "cpu_percent": cpu_pct,
         "cpu_cores": psutil.cpu_count(logical=True) or 0,
+        "cpu_cores_logical": psutil.cpu_count(logical=True) or 0,
+        "cpu_cores_physical": psutil.cpu_count(logical=False) or psutil.cpu_count(logical=True) or 0,
         "cpu_mhz": cpu_mhz,
         "ram_percent": round(mem.percent, 1),
         "ram_used_gb": round(mem.used / (1024 ** 3), 1),
+        "ram_available_gb": round(mem.available / (1024 ** 3), 1),
         "ram_total_gb": round(mem.total / (1024 ** 3), 1),
+        "ram_installed_gb": _get_installed_ram_gb(mem.total),
         "disk_percent": disk_pct,
         "disk_free_gb": disk_free_gb,
         "disk_total_gb": disk_total_gb,

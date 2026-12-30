@@ -48,6 +48,7 @@
         <button class="nbtn" data-tab="printers">02 PRINTERS &amp; ROUTE</button>
         <button class="nbtn" data-tab="revenue">03 REVENUE / LEDGER</button>
         <button class="nbtn" data-tab="files">04 FILE DROPZONE</button>
+        <button class="nbtn" data-tab="tools">11 COMPRESS &amp; TOOLS</button>
         <button class="nbtn" data-tab="clip">05 CLIPBOARD BEAM</button>
         <button class="nbtn remote-perm" data-tab="remote">06 REMOTE PC CTRL</button>
         <button class="nbtn owner-only" data-tab="poster">07 QR ACCESS LINKS</button>
@@ -576,7 +577,7 @@
           <div class="kpi"><span>Network / Disk</span><strong id="hpNet">—</strong><small id="hpDiskSub">—</small></div>
         </div>
         <div class="card mt">
-          <div class="card-h"><h3>Live CPU History</h3><span id="hpUp" class="badge">—</span></div>
+          <div class="card-h"><h3>Live CPU History <span id="hpHost" class="badge" style="margin-left:8px;font-weight:500">Host PC</span></h3><span id="hpUp" class="badge">—</span></div>
           <div id="cpuChart" class="chart"></div>
         </div>
         <div class="card mt">
@@ -759,6 +760,94 @@
               <button type="button" id="wfSaveBtn" class="btn btn-hot">Save Watched Folder</button>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- TAB: COMPRESSOR & IMAGE FILE TOOLS (STANDALONE — NO CUSTOMER REQUIRED) -->
+      <section id="tab-tools" class="tab">
+        <div class="card">
+          <div class="card-h">
+            <h3>Standalone Compressor &amp; Image File Tools</h3>
+            <span class="badge b-paid">No Customer Required</span>
+          </div>
+          <p class="muted" style="margin-top:-6px;margin-bottom:12px">
+            Upload any image or PDF directly from this PC to compress (20 KB signature, 50 KB photo, 100/200 KB PDF, or custom KB), convert JPG/PNG/WEBP, apply Crisp B&amp;W / Magic Color, Sign, Watermark, OCR, Merge/Split, or Lock/Unlock — without selecting any customer or job.
+          </p>
+          <div class="grid2" style="align-items:end">
+            <div class="field">
+              <label>Upload Image / PDF to Tools Workbench (malware-scanned)</label>
+              <input id="tlFileInput" class="input" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.jfif,.webp,.bmp,.tif,.tiff" />
+            </div>
+            <div class="row-btns" style="padding-bottom:10px">
+              <button type="button" id="tlUploadBtn" class="btn btn-hot">+ Upload to Workbench</button>
+              <button type="button" id="tlRefreshBtn" class="btn">↻ Refresh</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid2 mt">
+          <div class="card">
+            <div class="card-h"><h3>Quick CSC / Form Compressor</h3><span class="badge">Direct Edit</span></div>
+            <div class="field">
+              <label>Select Workbench File</label>
+              <select id="tlSelectFile" class="select"></select>
+            </div>
+            <div class="grid2" style="align-items:end">
+              <div class="field">
+                <label>Compression Preset</label>
+                <select id="tlPreset" class="select">
+                  <option value="20kb">20 KB Signature (CSC / SSC)</option>
+                  <option value="50kb">50 KB Passport Photo</option>
+                  <option value="100kb">100 KB Form / ID PDF</option>
+                  <option value="200kb">200 KB Govt Portal PDF</option>
+                  <option value="balanced" selected>Balanced (Sharp &amp; Small)</option>
+                  <option value="small">Small Size</option>
+                  <option value="high">High Quality</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Or Custom Target (KB, optional)</label>
+                <input id="tlTargetKb" class="input" type="number" min="5" max="20000" placeholder="e.g. 45" />
+              </div>
+            </div>
+            <div class="row-btns">
+              <button type="button" id="tlCompressBtn" class="btn btn-hot">Compress Selected</button>
+              <button type="button" id="tlOpenStudioBtn" class="btn">✎ Open Full Edit Studio</button>
+              <button type="button" id="tlDownloadBtn" class="btn">↓ Download</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h3>Quick Image Convert &amp; Resize</h3><span class="badge">Images</span></div>
+            <div class="grid2">
+              <div class="field">
+                <label>Output Format</label>
+                <select id="tlConvFmt" class="select">
+                  <option value="jpg">JPG (.jpg)</option>
+                  <option value="png">PNG (.png)</option>
+                  <option value="webp">WEBP (.webp)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Quality (10–100)</label>
+                <input id="tlConvQual" class="input" type="number" min="10" max="100" value="88" />
+              </div>
+            </div>
+            <div class="grid2">
+              <div class="field"><label>Width (px, optional)</label><input id="tlConvW" class="input" type="number" min="16" max="8000" placeholder="auto" /></div>
+              <div class="field"><label>Height (px, optional)</label><input id="tlConvH" class="input" type="number" min="16" max="8000" placeholder="auto" /></div>
+            </div>
+            <div class="row-btns">
+              <button type="button" id="tlConvertBtn" class="btn btn-hot">Convert &amp; Download ↓</button>
+              <button type="button" id="tlBwBtn" class="btn">Crisp B&amp;W</button>
+              <button type="button" id="tlColorBtn" class="btn">Magic Color</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mt">
+          <div class="card-h"><h3>Workbench Files (Saved in Owner Dropzone)</h3><span id="tlCountBadge" class="badge">0 files</span></div>
+          <div id="tlFileList" class="list"><div class="empty">Upload any image or PDF above to compress, convert, or open the full Edit Studio.</div></div>
         </div>
       </section>
 
