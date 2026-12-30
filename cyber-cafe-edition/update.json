@@ -1,8 +1,8 @@
 {
   "version": "3.0.1",
-  "notice_id": "3.0.1-r1",
+  "notice_id": "3.0.1-r2",
   "released_at": "2026-12-30",
-  "notes": "Fixed desktop close 'Not Responding' hang (instant non-blocking shutdown), added standalone '11 COMPRESS & TOOLS' section (CSC 20/50/100/200 KB compressor, image convert, Crisp B&W/Magic Color, full Edit Studio without needing a customer), improved telemetry (Server Host PC name, physical cores / threads, installed vs usable RAM), and updated Windows metadata to traybeam.in.",
+  "notes": "Web UI update: Added '+ Upload Files' and '+ Upload Folder' pickers (with batch upload of 10 files at a time & malware scanning) in both '04 FILE DROPZONE' and '11 COMPRESS & TOOLS'. Click 'Update Web UI Now' — no reinstall required!",
   "virustotal_url": "https://www.virustotal.com/gui/file/caa850860e47b17b422bf1fefef13fb0177d337bb60e3ff50e0a981deb58c8e4/detection",
   "download_url": "https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/TrayBeamCafe-Setup.exe",
   "web_base_url": "https://raw.githubusercontent.com/mdsahilsiddique12/PRINTING-SOLUTION/main/cyber-cafe-edition/static",

@@ -1855,15 +1855,61 @@
       toast(data.detail || "Could not send file.");
     }
   });
+  const TOOL_ALLOWED_EXTS = new Set([".pdf", ".png", ".jpg", ".jpeg", ".jfif", ".webp", ".bmp", ".tif", ".tiff"]);
+
+  async function _uploadDropzoneFiles(fileList, opts = {}) {
+    const all = Array.from(fileList || []);
+    if (!all.length) return [];
+    const filterExt = Boolean(opts.toolsOnly);
+    const chosen = filterExt
+      ? all.filter((f) => {
+          const m = (f.name || "").toLowerCase().match(/\.[^.]+$/);
+          return m && TOOL_ALLOWED_EXTS.has(m[0]);
+        })
+      : all;
+    const skipped = all.length - chosen.length;
+    if (!chosen.length) {
+      toast(filterExt ? "No supported PDF/image files found in selection." : "No files selected.");
+      return [];
+    }
+    const statusEl = opts.statusEl || null;
+    const uploadedAll = [];
+    const errorsAll = [];
+    const BATCH = 10;
+    for (let i = 0; i < chosen.length; i += BATCH) {
+      const slice = chosen.slice(i, i + BATCH);
+      if (statusEl) statusEl.textContent = `Uploading ${Math.min(i + slice.length, chosen.length)} / ${chosen.length}...`;
+      const fd = new FormData();
+      slice.forEach((f) => fd.append("files", f, f.name));
+      const res = await fetch("/api/owner/dropzone/upload", { method: "POST", body: fd, credentials: "same-origin" });
+      const data = await res.json().catch(() => ({}));
+      if (data.uploaded && data.uploaded.length) uploadedAll.push(...data.uploaded);
+      if (data.errors && data.errors.length) errorsAll.push(...data.errors);
+      else if (!res.ok) errorsAll.push(data.detail || `Batch failed (${res.status})`);
+    }
+    const skipNote = skipped ? ` · ${skipped} skipped (unsupported)` : "";
+    const errNote = errorsAll.length ? ` · ${errorsAll.length} rejected` : "";
+    if (statusEl) statusEl.textContent = `Uploaded ${uploadedAll.length} file(s)${skipNote}${errNote}`;
+    if (uploadedAll.length) {
+      toast(`Uploaded ${uploadedAll.length} file(s)${skipNote}${errNote}`);
+    } else {
+      toast(errorsAll[0] || "Upload failed.");
+    }
+    return uploadedAll;
+  }
+
   $("#dzRefreshBtn").addEventListener("click", loadDropzone);
-  $("#dzUploadBtn").addEventListener("click", async () => {
-    const inp = $("#dzInput");
-    if (!inp.files.length) return;
-    const fd = new FormData();
-    Array.from(inp.files).forEach((f) => fd.append("files", f));
-    const res = await fetch("/api/owner/dropzone/upload", { method: "POST", body: fd, credentials: "same-origin" });
-    if (res.ok) { inp.value = ""; toast("Uploaded to Owner Dropzone!"); loadDropzone(); }
-  });
+  if ($("#dzPickFilesBtn")) $("#dzPickFilesBtn").addEventListener("click", () => $("#dzInput") && $("#dzInput").click());
+  if ($("#dzPickFolderBtn")) $("#dzPickFolderBtn").addEventListener("click", () => $("#dzFolderInput") && $("#dzFolderInput").click());
+  async function _handleDzPick(inp) {
+    if (!inp || !inp.files || !inp.files.length) return;
+    await _uploadDropzoneFiles(inp.files, { toolsOnly: false, statusEl: $("#dzSelStatus") });
+    inp.value = "";
+    loadDropzone();
+    if (state.activeTab === "tools") loadToolsWorkbench();
+  }
+  if ($("#dzInput")) $("#dzInput").addEventListener("change", (e) => _handleDzPick(e.target));
+  if ($("#dzFolderInput")) $("#dzFolderInput").addEventListener("change", (e) => _handleDzPick(e.target));
   $("#clPullBtn").addEventListener("click", loadClipboard);
   $("#clPushBtn").addEventListener("click", async () => {
     await api("/api/owner/clipboard", { method: "POST", body: JSON.stringify({ text: $("#clBox").value }) });
@@ -2335,23 +2381,18 @@
 
   // Standalone Compressor & Image File Tools (Section 11 — No customer required)
   if ($("#tlRefreshBtn")) $("#tlRefreshBtn").addEventListener("click", loadToolsWorkbench);
-  if ($("#tlUploadBtn")) $("#tlUploadBtn").addEventListener("click", async () => {
-    const inp = $("#tlFileInput");
-    if (!inp || !inp.files.length) return toast("Select an image or PDF first.");
-    const fd = new FormData();
-    for (const f of inp.files) fd.append("files", f);
-    const res = await fetch("/api/owner/dropzone/upload", { method: "POST", body: fd, credentials: "same-origin" });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok && data.ok) {
-      inp.value = "";
-      toast(`Uploaded ${(data.uploaded || []).length} file(s) to Workbench.`);
-      await loadToolsWorkbench();
-      if ((data.uploaded || []).length && $("#tlSelectFile")) $("#tlSelectFile").value = data.uploaded[0];
-      loadDropzone();
-    } else {
-      toast((data.errors && data.errors[0]) || data.detail || "Upload failed.");
-    }
-  });
+  if ($("#tlPickFilesBtn")) $("#tlPickFilesBtn").addEventListener("click", () => $("#tlFileInput") && $("#tlFileInput").click());
+  if ($("#tlPickFolderBtn")) $("#tlPickFolderBtn").addEventListener("click", () => $("#tlFolderInput") && $("#tlFolderInput").click());
+  async function _handleTlPick(inp) {
+    if (!inp || !inp.files || !inp.files.length) return;
+    const uploaded = await _uploadDropzoneFiles(inp.files, { toolsOnly: true, statusEl: $("#tlSelStatus") });
+    inp.value = "";
+    await loadToolsWorkbench();
+    if (uploaded.length && $("#tlSelectFile")) $("#tlSelectFile").value = uploaded[0];
+    loadDropzone();
+  }
+  if ($("#tlFileInput")) $("#tlFileInput").addEventListener("change", (e) => _handleTlPick(e.target));
+  if ($("#tlFolderInput")) $("#tlFolderInput").addEventListener("change", (e) => _handleTlPick(e.target));
   function _tlSelected() {
     const v = ($("#tlSelectFile") && $("#tlSelectFile").value) || "";
     if (!v) toast("Upload & select a file first.");

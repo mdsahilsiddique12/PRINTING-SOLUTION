@@ -653,9 +653,12 @@
           <div class="card">
             <div class="card-h"><h3>Private PC File Dropzone</h3><button id="dzRefreshBtn" class="btn btn-sm">↻ Refresh</button></div>
             <p class="muted" style="margin-top:-6px">Send files between Staff &amp; Owner PCs at full Wi-Fi speed without compression. Never visible to customers.</p>
-            <div class="row-btns">
-              <input type="file" id="dzInput" multiple class="input" style="flex:1" />
-              <button id="dzUploadBtn" class="btn btn-hot">Upload to PC</button>
+            <div class="row-btns" style="flex-wrap:wrap;gap:8px;align-items:center">
+              <input type="file" id="dzInput" multiple class="hidden" />
+              <input type="file" id="dzFolderInput" webkitdirectory directory multiple class="hidden" />
+              <button type="button" id="dzPickFilesBtn" class="btn btn-hot">+ Choose Files</button>
+              <button type="button" id="dzPickFolderBtn" class="btn">+ Choose Folder</button>
+              <span id="dzSelStatus" class="muted" style="font-size:12px">Pick individual files or an entire folder</span>
             </div>
             <div id="dzList" class="list mt"></div>
           </div>
@@ -773,15 +776,13 @@
           <p class="muted" style="margin-top:-6px;margin-bottom:12px">
             Upload any image or PDF directly from this PC to compress (20 KB signature, 50 KB photo, 100/200 KB PDF, or custom KB), convert JPG/PNG/WEBP, apply Crisp B&amp;W / Magic Color, Sign, Watermark, OCR, Merge/Split, or Lock/Unlock — without selecting any customer or job.
           </p>
-          <div class="grid2" style="align-items:end">
-            <div class="field">
-              <label>Upload Image / PDF to Tools Workbench (malware-scanned)</label>
-              <input id="tlFileInput" class="input" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.jfif,.webp,.bmp,.tif,.tiff" />
-            </div>
-            <div class="row-btns" style="padding-bottom:10px">
-              <button type="button" id="tlUploadBtn" class="btn btn-hot">+ Upload to Workbench</button>
-              <button type="button" id="tlRefreshBtn" class="btn">↻ Refresh</button>
-            </div>
+          <div class="row-btns" style="flex-wrap:wrap;gap:8px;align-items:center">
+            <input id="tlFileInput" class="hidden" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.jfif,.webp,.bmp,.tif,.tiff" />
+            <input id="tlFolderInput" class="hidden" type="file" webkitdirectory directory multiple />
+            <button type="button" id="tlPickFilesBtn" class="btn btn-hot">+ Upload Files</button>
+            <button type="button" id="tlPickFolderBtn" class="btn">+ Upload Folder</button>
+            <button type="button" id="tlRefreshBtn" class="btn">↻ Refresh</button>
+            <span id="tlSelStatus" class="muted" style="font-size:12px">Select one or more PDF/image files, or an entire folder</span>
           </div>
         </div>
 
