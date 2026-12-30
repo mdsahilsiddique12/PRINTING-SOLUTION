@@ -19,7 +19,7 @@
       <img src="/static/kiosk-icon-192.png" alt="TrayBeam" class="login-logo" />
       <div class="tag" id="loginPortalTag">CYBER CAFE &amp; PRINT SHOP EDITION</div>
       <h1 id="loginHeading">TrayBeam Counter</h1>
-      <div class="filters" style="justify-content:center;margin:14px 0 12px">
+      <div id="loginModeRow" class="filters" style="justify-content:center;margin:14px 0 12px">
         <button type="button" class="chip active" id="modeOwnerBtn">Owner</button>
         <button type="button" class="chip" id="modeStaffBtn">Staff</button>
       </div>
@@ -515,6 +515,11 @@
           <div class="card-h">
             <h3>Owner Remote PC Control <span id="remBadge" class="badge">Paused</span></h3>
             <div class="row-btns">
+              <select id="remPresetSel" class="select" style="width:auto;padding:4px 8px;font-size:12px" title="Remote stream speed vs clarity">
+                <option value="fast">Fast (18 FPS)</option>
+                <option value="balanced" selected>Balanced (15 FPS)</option>
+                <option value="sharp">Sharp (10 FPS)</option>
+              </select>
               <button id="remPauseBtn" class="btn btn-sm btn-hot">Resume</button>
               <button id="remRightBtn" class="btn btn-sm">Click: Left</button>
               <button id="remKbBtn" class="btn btn-sm">⌨ Keys: Off</button>

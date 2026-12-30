@@ -17,7 +17,8 @@
     shopName: "TrayBeam Cafe",
     lang: (localStorage.getItem("lp_lang") === "hi") ? "hi" : "en",
     theme: (localStorage.getItem("lp_theme") === "light") ? "light" : "dark",
-    loginMode: location.pathname.startsWith("/staff") || location.pathname.startsWith("/s") ? "staff" : "owner",
+    isStaffPortal: /^\/(staff|s)(\/|$)/i.test(location.pathname),
+    loginMode: /^\/(staff|s)(\/|$)/i.test(location.pathname) ? "staff" : "owner",
     activeTab: "orders",
     filter: "",
     jobs: [],
@@ -271,28 +272,32 @@
   }
 
   function setLoginMode(mode) {
-    state.loginMode = mode === "staff" ? "staff" : "owner";
-    $("#modeOwnerBtn").classList.toggle("active", state.loginMode === "owner");
-    $("#modeStaffBtn").classList.toggle("active", state.loginMode === "staff");
+    state.loginMode = state.isStaffPortal ? "staff" : (mode === "staff" ? "staff" : "owner");
+    if ($("#loginModeRow")) $("#loginModeRow").classList.toggle("hidden", state.isStaffPortal);
+    if ($("#modeOwnerBtn")) $("#modeOwnerBtn").classList.toggle("active", state.loginMode === "owner");
+    if ($("#modeStaffBtn")) $("#modeStaffBtn").classList.toggle("active", state.loginMode === "staff");
     $("#staffIdInput").classList.toggle("hidden", state.loginMode !== "staff");
     if (state.loginMode === "staff") {
       $("#loginPortalTag").textContent = "STAFF COUNTER PORTAL";
       $("#loginHeading").textContent = "Staff Sign-In";
-      $("#loginSub").innerHTML = "Enter your <strong>Staff ID</strong> and PIN (leave Staff ID blank for shared staff PIN).";
+      $("#loginSub").innerHTML = "Enter your <strong>Staff ID</strong> and <strong>PIN</strong>.";
+      if ($("#loginBtn")) $("#loginBtn").textContent = "Sign In as Staff";
     } else {
       $("#loginPortalTag").textContent = "OWNER ADMINISTRATION PORTAL";
       $("#loginHeading").textContent = "Owner Counter Login";
       $("#loginSub").innerHTML = "Enter your <strong>Owner PIN</strong> for full shop administration.";
+      if ($("#loginBtn")) $("#loginBtn").textContent = "Sign In to Counter";
     }
     $("#loginErr").textContent = "";
   }
 
   function showLogin(me) {
     if (me && typeof me.is_host_pc === "boolean") state.isHostPc = me.is_host_pc;
-    if ($("#hostLauncherBtn")) $("#hostLauncherBtn").classList.toggle("hidden", !state.isHostPc);
+    // Never show Owner/Host launcher button on /staff URL!
+    if ($("#hostLauncherBtn")) $("#hostLauncherBtn").classList.toggle("hidden", state.isStaffPortal || !state.isHostPc);
     $("#appView").classList.add("hidden");
     $("#loginView").classList.remove("hidden");
-    setLoginMode(state.loginMode);
+    setLoginMode(state.isStaffPortal ? "staff" : state.loginMode);
     if (state.loginMode === "staff") $("#staffIdInput").focus();
     else $("#pinInput").focus();
   }
@@ -323,16 +328,19 @@
     if ($("#hostSelfNotice")) $("#hostSelfNotice").classList.toggle("hidden", !state.isHostPc);
 
     connectWs();
-  applyTheme();
+    applyTheme();
     applyDashLang();
-    loadPrinters();
     loadJobs();
     refreshStripSummary();
-    if (state.role === "owner") {
-      loadPoster();
-      loadStaffScreens();
-      loadUpdateStatus(false);
-    }
+    // Defer heavier secondary loads briefly so dashboard renders instantaneously on login!
+    setTimeout(() => {
+      loadPrinters();
+      if (state.role === "owner") {
+        loadPoster();
+        loadStaffScreens();
+        loadUpdateStatus(false);
+      }
+    }, 120);
   }
 
   function switchTab(tab) {
@@ -941,18 +949,28 @@
     const dismissBtn = $("#updDismissBtn");
     const banner = $("#updateBanner");
 
+    const appUpd = Boolean(u.app_update_available);
+    const webUpd = Boolean(u.web_update_available);
     if (u.error && !u.update_available) {
       if (badge) { badge.textContent = "OFFLINE"; badge.className = "badge"; }
       if (statusText) statusText.textContent = u.error;
-    } else if (u.update_available) {
+    } else if (appUpd) {
       if (badge) {
         badge.textContent = u.dismissed ? `DISMISSED (${u.latest_version})` : `UPDATE v${u.latest_version}`;
         badge.className = u.dismissed ? "badge" : "badge b-unpaid";
       }
       if (statusText) {
         statusText.textContent = u.dismissed
-          ? `Update v${u.latest_version} (${u.notice_id}) is available whenever you're ready. You won't be prompted again until the next server push.`
-          : `New update v${u.latest_version} (${u.notice_id}) is available.`;
+          ? `New app version v${u.latest_version} is available whenever you're ready. You won't be prompted again until the next push.`
+          : `New app version v${u.latest_version} is available to download.`;
+      }
+    } else if (webUpd) {
+      if (badge) {
+        badge.textContent = u.dismissed ? `UI PATCH (${u.notice_id})` : `UI UPDATE (${u.notice_id})`;
+        badge.className = u.dismissed ? "badge" : "badge b-unpaid";
+      }
+      if (statusText) {
+        statusText.textContent = `App EXE v${u.current_version} is up to date. A quick Web UI patch (${u.notice_id}) is ready — no EXE reinstall needed.`;
       }
     } else {
       if (badge) { badge.textContent = "UP TO DATE"; badge.className = "badge b-paid"; }
@@ -960,26 +978,27 @@
     }
 
     if (notesBox) {
-      if (u.notes) {
+      if (u.notes && (appUpd || webUpd)) {
         notesBox.textContent = `${u.released_at ? `[${u.released_at}] ` : ""}${u.notes}`;
         notesBox.classList.remove("hidden");
       } else {
         notesBox.classList.add("hidden");
       }
     }
-    if (applyBtn) applyBtn.classList.toggle("hidden", !(u.web_base_url && (u.web_files || []).length));
+    // Only show "Update Web UI Now" when an actual update exists; only show "Download App (.EXE)" when a NEWER EXE version exists!
+    if (applyBtn) applyBtn.classList.toggle("hidden", !((appUpd || webUpd) && u.web_base_url && (u.web_files || []).length));
     if (dlLink) {
-      if (u.download_url) { dlLink.href = u.download_url; dlLink.classList.remove("hidden"); }
+      if (appUpd && u.download_url) { dlLink.href = u.download_url; dlLink.classList.remove("hidden"); }
       else dlLink.classList.add("hidden");
     }
     if ($("#updVtLink") && u.virustotal_url) {
       $("#updVtLink").href = u.virustotal_url;
     }
-    if (dismissBtn) dismissBtn.classList.toggle("hidden", !(u.update_available && u.notice_id && !u.dismissed));
+    if (dismissBtn) dismissBtn.classList.toggle("hidden", !((appUpd || webUpd) && u.notice_id && !u.dismissed));
 
     if (banner) {
       if (state.role === "owner" && u.should_notify) {
-        $("#updBannerTitle").textContent = `UPDATE v${u.latest_version}`;
+        $("#updBannerTitle").textContent = appUpd ? `UPDATE v${u.latest_version}` : `UI PATCH ${u.notice_id}`;
         $("#updBannerNotes").textContent = u.notes || "New release available under Audit Log.";
         banner.classList.remove("hidden");
       } else {
@@ -987,9 +1006,9 @@
       }
     }
     if ($("#profUpdateStatus")) {
-      $("#profUpdateStatus").textContent = u.update_available
+      $("#profUpdateStatus").textContent = appUpd
         ? (u.dismissed ? `v${u.latest_version} available (dismissed)` : `v${u.latest_version} available`)
-        : `v${u.current_version} · Up to date`;
+        : (webUpd ? `v${u.current_version} · UI patch ready` : `v${u.current_version} · Up to date`);
     }
   }
 
@@ -1128,22 +1147,30 @@
   });
 
   $("#loginBtn").addEventListener("click", async () => {
+    const btn = $("#loginBtn");
+    const origTxt = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Signing in...";
+    $("#loginErr").textContent = "";
     try {
       const res = await api("/api/auth/login", {
         method: "POST",
         body: JSON.stringify({
           pin: $("#pinInput").value,
-          mode: state.loginMode,
-          staff_id: state.loginMode === "staff" ? $("#staffIdInput").value.trim() : "",
+          mode: state.isStaffPortal ? "staff" : state.loginMode,
+          staff_id: (state.isStaffPortal || state.loginMode === "staff") ? $("#staffIdInput").value.trim() : "",
         }),
       });
       $("#pinInput").value = "";
-      $("#loginErr").textContent = "";
       showApp(res);
     } catch (e) {
       $("#loginErr").textContent = e.message;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origTxt;
     }
   });
+  $("#staffIdInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#pinInput").focus(); });
   $("#pinInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#loginBtn").click(); });
   $("#logoutBtn").addEventListener("click", async () => { await api("/api/auth/logout", { method: "POST" }); showLogin(); });
 
@@ -1362,7 +1389,19 @@
     $("#remPauseBtn").textContent = "Stop";
     $("#remOverlay").classList.remove("hidden");
     $("#remOverlay").textContent = `Connecting to ${label || targetId}...`;
-    remWs.onopen = () => { $("#remBadge").textContent = label ? `Live · ${label}` : "Live"; };
+    const REM_PRESETS = {
+      fast: { fps: 18, width: 920, quality: 46 },
+      balanced: { fps: 15, width: 1120, quality: 54 },
+      sharp: { fps: 10, width: 1366, quality: 68 },
+    };
+    const _sendRemPreset = () => {
+      if (!remWs || remWs.readyState !== 1) return;
+      const key = ($("#remPresetSel") && $("#remPresetSel").value) || "balanced";
+      const cfg = REM_PRESETS[key] || REM_PRESETS.balanced;
+      try { remWs.send(JSON.stringify({ type: "config", ...cfg })); } catch (_) {}
+    };
+    remWs.onopen = () => { $("#remBadge").textContent = label ? `Live · ${label}` : "Live"; _sendRemPreset(); };
+    if ($("#remPresetSel")) $("#remPresetSel").onchange = _sendRemPreset;
     remWs.onmessage = (ev) => {
       if (typeof ev.data === "string") {
         try {
@@ -1898,18 +1937,52 @@
     return uploadedAll;
   }
 
+  async function _uploadFolderAsZip(fileList, statusEl = null) {
+    const all = Array.from(fileList || []);
+    if (!all.length) return null;
+    const firstRel = (all[0].webkitRelativePath || all[0].name || "Folder").replace(/\\/g, "/");
+    const folderName = firstRel.includes("/") ? firstRel.split("/")[0] : "Folder";
+    if (statusEl) statusEl.textContent = `Zipping & uploading folder '${folderName}' (${all.length} files)...`;
+    const fd = new FormData();
+    fd.append("folder_name", folderName);
+    all.forEach((f) => {
+      fd.append("files", f, f.name);
+      fd.append("rel_paths", f.webkitRelativePath || f.name);
+    });
+    const res = await fetch("/api/owner/dropzone/upload-folder", { method: "POST", body: fd, credentials: "same-origin" });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) {
+      const mb = Math.max(0.1, (data.size_bytes || 0) / (1024 * 1024)).toFixed(1);
+      const blk = (data.blocked || []).length ? ` · ${data.blocked.length} blocked` : "";
+      if (statusEl) statusEl.textContent = `Ready: ${data.zip_name} (${data.file_count} files · ${mb} MB${blk})`;
+      toast(`Folder zipped & uploaded: ${data.zip_name} (${data.file_count} files)`);
+      return data.zip_name;
+    }
+    const errMsg = data.detail || "Folder upload failed.";
+    if (statusEl) statusEl.textContent = errMsg;
+    toast(errMsg);
+    return null;
+  }
+
   $("#dzRefreshBtn").addEventListener("click", loadDropzone);
   if ($("#dzPickFilesBtn")) $("#dzPickFilesBtn").addEventListener("click", () => $("#dzInput") && $("#dzInput").click());
   if ($("#dzPickFolderBtn")) $("#dzPickFolderBtn").addEventListener("click", () => $("#dzFolderInput") && $("#dzFolderInput").click());
-  async function _handleDzPick(inp) {
-    if (!inp || !inp.files || !inp.files.length) return;
+  if ($("#dzInput")) $("#dzInput").addEventListener("change", async (e) => {
+    const inp = e.target;
+    if (!inp.files || !inp.files.length) return;
     await _uploadDropzoneFiles(inp.files, { toolsOnly: false, statusEl: $("#dzSelStatus") });
     inp.value = "";
     loadDropzone();
     if (state.activeTab === "tools") loadToolsWorkbench();
-  }
-  if ($("#dzInput")) $("#dzInput").addEventListener("change", (e) => _handleDzPick(e.target));
-  if ($("#dzFolderInput")) $("#dzFolderInput").addEventListener("change", (e) => _handleDzPick(e.target));
+  });
+  if ($("#dzFolderInput")) $("#dzFolderInput").addEventListener("change", async (e) => {
+    const inp = e.target;
+    if (!inp.files || !inp.files.length) return;
+    await _uploadFolderAsZip(inp.files, $("#dzSelStatus"));
+    inp.value = "";
+    loadDropzone();
+    if (state.activeTab === "tools") loadToolsWorkbench();
+  });
   $("#clPullBtn").addEventListener("click", loadClipboard);
   $("#clPushBtn").addEventListener("click", async () => {
     await api("/api/owner/clipboard", { method: "POST", body: JSON.stringify({ text: $("#clBox").value }) });
@@ -2383,16 +2456,24 @@
   if ($("#tlRefreshBtn")) $("#tlRefreshBtn").addEventListener("click", loadToolsWorkbench);
   if ($("#tlPickFilesBtn")) $("#tlPickFilesBtn").addEventListener("click", () => $("#tlFileInput") && $("#tlFileInput").click());
   if ($("#tlPickFolderBtn")) $("#tlPickFolderBtn").addEventListener("click", () => $("#tlFolderInput") && $("#tlFolderInput").click());
-  async function _handleTlPick(inp) {
-    if (!inp || !inp.files || !inp.files.length) return;
+  if ($("#tlFileInput")) $("#tlFileInput").addEventListener("change", async (e) => {
+    const inp = e.target;
+    if (!inp.files || !inp.files.length) return;
     const uploaded = await _uploadDropzoneFiles(inp.files, { toolsOnly: true, statusEl: $("#tlSelStatus") });
     inp.value = "";
     await loadToolsWorkbench();
     if (uploaded.length && $("#tlSelectFile")) $("#tlSelectFile").value = uploaded[0];
     loadDropzone();
-  }
-  if ($("#tlFileInput")) $("#tlFileInput").addEventListener("change", (e) => _handleTlPick(e.target));
-  if ($("#tlFolderInput")) $("#tlFolderInput").addEventListener("change", (e) => _handleTlPick(e.target));
+  });
+  if ($("#tlFolderInput")) $("#tlFolderInput").addEventListener("change", async (e) => {
+    const inp = e.target;
+    if (!inp.files || !inp.files.length) return;
+    const zipName = await _uploadFolderAsZip(inp.files, $("#tlSelStatus"));
+    inp.value = "";
+    await loadToolsWorkbench();
+    if (zipName && $("#tlSelectFile")) $("#tlSelectFile").value = zipName;
+    loadDropzone();
+  });
   function _tlSelected() {
     const v = ($("#tlSelectFile") && $("#tlSelectFile").value) || "";
     if (!v) toast("Upload & select a file first.");

@@ -16,6 +16,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import ssl
 import sys
 import threading
@@ -132,7 +133,7 @@ def _dropzone_dir() -> Path:
 
 ADMIN_COOKIE = "traybeam_cafe_session"
 CUSTOMER_COOKIE = "traybeam_cafe_customer"
-APP_VERSION = "3.0.1"
+APP_VERSION = "3.1.0"
 DEFAULT_UPDATE_FEED_URL = (
     "https://raw.githubusercontent.com/mdsahilsiddique12/"
     "PRINTING-SOLUTION/main/cyber-cafe-edition/update.json"
@@ -1106,7 +1107,7 @@ async def auth_login(body: LoginBody, request: Request, response: Response):
             auth.failed_attempts.setdefault(ip, []).append(time.time())
             db.log_audit("anonymous", "login_failed", f"Unknown/disabled Staff ID {body.staff_id}", ip)
             raise HTTPException(status_code=401, detail="Invalid or disabled Staff ID.")
-        if not auth.verify_staff_account(body.pin, acc["pin_salt"], acc["pin_hash"]):
+        if not await asyncio.to_thread(auth.verify_staff_account, body.pin, acc["pin_salt"], acc["pin_hash"]):
             auth.failed_attempts.setdefault(ip, []).append(time.time())
             db.log_audit("anonymous", "login_failed", f"Wrong PIN for Staff ID {acc['staff_id']}", ip)
             raise HTTPException(status_code=401, detail="Incorrect PIN for this Staff ID.")
@@ -1118,12 +1119,14 @@ async def auth_login(body: LoginBody, request: Request, response: Response):
         staff_name = acc["display_name"]
         allow_remote = acc["allow_remote"]
     else:
-        token, role = auth.login_with_pin(body.pin, ip, request.headers.get("User-Agent", ""), mode=body.mode)
-    if role == "staff" and not lic.get_status().get("allow_staff"):
-        raise HTTPException(status_code=403, detail="Staff portal is disabled on the 1-PC Solo plan. Upgrade to 3-PC or 5-PC.")
+        token, role = await asyncio.to_thread(
+            auth.login_with_pin, body.pin, ip, request.headers.get("User-Agent", ""), mode=body.mode
+        )
         if not token or not role:
             db.log_audit("anonymous", "login_failed", "Wrong PIN attempt", ip)
             raise HTTPException(status_code=401, detail="Invalid PIN. Check Owner or Staff mode.")
+        if role == "staff" and not lic.get_status().get("allow_staff"):
+            raise HTTPException(status_code=403, detail="Staff portal is disabled on the 1-PC Solo plan. Upgrade to 3-PC or 5-PC.")
         if role == "owner":
             allow_remote = True
         else:
@@ -3992,8 +3995,8 @@ def _build_update_status(manifest: dict[str, Any] | None, feed_url: str, err: st
     latest_ver = str(manifest.get("version") or APP_VERSION).strip()
     notice_id = str(manifest.get("notice_id") or latest_ver).strip()[:80]
     ver_newer = _parse_version_tuple(latest_ver) > _parse_version_tuple(APP_VERSION)
-    # Prompt if a newer version exists OR if the server explicitly pushes a newer notice_id.
-    has_push = ver_newer or (bool(notice_id) and notice_id != f"{APP_VERSION}-r1")
+    web_newer = (not ver_newer) and bool(notice_id) and (notice_id != f"{APP_VERSION}-r1")
+    has_push = ver_newer or web_newer
     dismissed = bool(notice_id) and (notice_id == dismissed_id)
     should_notify = has_push and not dismissed
     web_files = [
@@ -4019,6 +4022,8 @@ def _build_update_status(manifest: dict[str, Any] | None, feed_url: str, err: st
         "virustotal_url": vt_url,
         "web_base_url": wb_url,
         "web_files": web_files,
+        "app_update_available": bool(ver_newer),
+        "web_update_available": bool(web_newer),
         "update_available": bool(has_push),
         "should_notify": bool(should_notify),
         "dismissed": dismissed,
@@ -4362,6 +4367,79 @@ async def owner_dropzone_upload(files: list[UploadFile] = File(...), request: Re
     }
 
 
+@app.post("/api/owner/dropzone/upload-folder")
+async def owner_dropzone_upload_folder(
+    files: list[UploadFile] = File(...),
+    folder_name: str = Form("Folder"),
+    rel_paths: list[str] = Form([]),
+    request: Request = None,
+    sess: dict = Depends(require_counter),
+):
+    """Instantly zip an uploaded folder (preserving nested subfolder paths) into ONE 1-click downloadable .zip."""
+    import tempfile
+    import zipfile
+
+    dz = _dropzone_dir()
+    safe_folder = sanitize_filename(Path(folder_name or "Folder").name).strip(" .") or "Folder"
+    if safe_folder.lower().endswith(".zip"):
+        safe_folder = safe_folder[:-4] or "Folder"
+    zip_target = dz / f"{safe_folder}.zip"
+    if zip_target.exists():
+        i = 1
+        while zip_target.exists():
+            zip_target = dz / f"{safe_folder} ({i}).zip"
+            i += 1
+
+    def _clean_rel(raw_rel: str, fallback: str) -> str:
+        norm = (raw_rel or fallback).replace("\\", "/").lstrip("/")
+        parts = [p for p in norm.split("/") if p and p not in (".", "..") and ":" not in p]
+        if not parts:
+            parts = [sanitize_filename(fallback)]
+        else:
+            parts = [sanitize_filename(p) if i == len(parts) - 1 else re.sub(r"[^A-Za-z0-9._ -]", "_", p).strip(" .") or "sub" for i, p in enumerate(parts)]
+        return "/".join(parts)
+
+    packed = 0
+    blocked: list[str] = []
+    with tempfile.TemporaryDirectory() as tmpd:
+        tmp_root = Path(tmpd)
+        tmp_zip = tmp_root / "bundle.zip"
+        with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as zf:
+            for idx, f in enumerate(files):
+                raw_name = f.filename or f"file_{idx}"
+                rel_raw = rel_paths[idx] if idx < len(rel_paths) else raw_name
+                arc_name = _clean_rel(rel_raw, raw_name)
+                tmp_file = tmp_root / f"item_{idx}"
+                with open(tmp_file, "wb") as out:
+                    while True:
+                        chunk = await f.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                scan = await asyncio.to_thread(scan_file_for_malware, tmp_file)
+                if not scan["clean"]:
+                    blocked.append(f"{arc_name}: {scan['reason']}")
+                    db.log_audit(_actor_label(sess), "malware_blocked", f"Blocked folder item '{arc_name}' ({scan['engine']}): {scan['reason']}", request.client.host if request and request.client else "")
+                    tmp_file.unlink(missing_ok=True)
+                    continue
+                zf.write(tmp_file, arcname=arc_name)
+                tmp_file.unlink(missing_ok=True)
+                packed += 1
+        if packed == 0:
+            raise HTTPException(status_code=400, detail=blocked[0] if blocked else "Folder had no valid files.")
+        shutil.move(str(tmp_zip), str(zip_target))
+
+    db.log_audit(_actor_label(sess), "dropzone_folder_zip", f"Zipped folder '{safe_folder}' ({packed} files) -> {zip_target.name}", request.client.host if request and request.client else "")
+    return {
+        "ok": True,
+        "zip_name": zip_target.name,
+        "file_count": packed,
+        "size_bytes": zip_target.stat().st_size,
+        "blocked": blocked,
+        "files": _owner_dropzone_list(),
+    }
+
+
 @app.get("/api/owner/dropzone/preview/{filename}")
 async def owner_dropzone_preview(filename: str, page: int = 0, _sess: dict = Depends(require_counter)):
     dz = _dropzone_dir()
@@ -4522,28 +4600,44 @@ async def ws_owner_watch(ws: WebSocket, target_id: str):
 
     await ws.accept()
     if target_id == "host":
-        # Reuse local host PC stream
-        state = {"fps": 6.0, "width": 1024, "quality": 58, "running": True}
+        # Fast Win32 BitBlt stream (15 FPS default + unchanged-frame skip + live config!)
+        state = {"fps": 15.0, "width": 1120, "quality": 54, "running": True}
 
         async def host_sender() -> None:
+            prev_sig: bytes | None = None
+            last_sent = 0.0
             while state["running"]:
                 t0 = time.perf_counter()
                 try:
-                    frame = await asyncio.to_thread(remote_control.capture_screen_jpeg, state["width"], state["quality"], True)
-                    await ws.send_bytes(frame)
+                    force = (time.monotonic() - last_sent) >= 1.2
+                    frame, prev_sig = await asyncio.to_thread(
+                        remote_control.capture_screen_jpeg_with_sig,
+                        int(state["width"]),
+                        int(state["quality"]),
+                        True,
+                        None if force else prev_sig,
+                    )
+                    if frame is not None:
+                        await ws.send_bytes(frame)
+                        last_sent = time.monotonic()
                 except Exception as e:
                     try:
                         await ws.send_json({"event": "screen_error", "detail": f"Host display unavailable: {e}"})
                     except Exception:
                         break
-                    await asyncio.sleep(1.0)
+                    await asyncio.sleep(0.8)
                     continue
-                await asyncio.sleep(max(0.02, (1.0 / state["fps"]) - (time.perf_counter() - t0)))
+                await asyncio.sleep(max(0.008, (1.0 / max(1.0, float(state["fps"]))) - (time.perf_counter() - t0)))
 
         async def host_recv() -> None:
             try:
                 while state["running"]:
                     msg = await ws.receive_json()
+                    if msg.get("type") == "config":
+                        for k in ("fps", "width", "quality"):
+                            if k in msg:
+                                state[k] = msg[k]
+                        continue
                     body = OwnerRemoteActionBody(**{k: v for k, v in msg.items() if k in OwnerRemoteActionBody.model_fields})
                     await asyncio.to_thread(_exec_owner_remote, body)
             except Exception:
@@ -4589,19 +4683,30 @@ async def ws_owner_screen(ws: WebSocket):
         await ws.close(code=4403)
         return
     await ws.accept()
-    state = {"fps": 6.0, "width": 1024, "quality": 58, "paused": False, "running": True}
+    state = {"fps": 15.0, "width": 1120, "quality": 54, "paused": False, "running": True}
 
     async def sender() -> None:
         fails = 0
+        prev_sig: bytes | None = None
+        last_sent = 0.0
         while state["running"]:
             if state["paused"]:
-                await asyncio.sleep(0.2)
+                await asyncio.sleep(0.15)
                 continue
             t0 = time.perf_counter()
             try:
-                frame = await asyncio.to_thread(remote_control.capture_screen_jpeg, state["width"], state["quality"], True)
+                force = (time.monotonic() - last_sent) >= 1.2
+                frame, prev_sig = await asyncio.to_thread(
+                    remote_control.capture_screen_jpeg_with_sig,
+                    int(state["width"]),
+                    int(state["quality"]),
+                    True,
+                    None if force else prev_sig,
+                )
                 fails = 0
-                await ws.send_bytes(frame)
+                if frame is not None:
+                    await ws.send_bytes(frame)
+                    last_sent = time.monotonic()
             except Exception as e:
                 fails += 1
                 if fails == 1:
@@ -4613,7 +4718,7 @@ async def ws_owner_screen(ws: WebSocket):
                     break
                 await asyncio.sleep(0.8)
                 continue
-            await asyncio.sleep(max(0.02, (1.0 / max(1.0, state["fps"])) - (time.perf_counter() - t0)))
+            await asyncio.sleep(max(0.008, (1.0 / max(1.0, float(state["fps"]))) - (time.perf_counter() - t0)))
 
     async def receiver() -> None:
         try:

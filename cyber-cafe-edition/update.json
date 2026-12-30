@@ -1,8 +1,8 @@
 {
-  "version": "3.0.1",
-  "notice_id": "3.0.1-r2",
+  "version": "3.1.0",
+  "notice_id": "3.1.0-r1",
   "released_at": "2026-12-30",
-  "notes": "Web UI update: Added '+ Upload Files' and '+ Upload Folder' pickers (with batch upload of 10 files at a time & malware scanning) in both '04 FILE DROPZONE' and '11 COMPRESS & TOOLS'. Click 'Update Web UI Now' — no reinstall required!",
+  "notes": "Complete Folder -> Instant ZIP 1-click upload & download (preserves subfolder structure, malware-scans every file), fast Win32 BitBlt Remote PC Control (15-18 FPS + unchanged-frame skip + Fast/Balanced/Sharp selector), and fixed update banner so EXE download only appears when a newer app version exists.",
   "virustotal_url": "https://www.virustotal.com/gui/file/caa850860e47b17b422bf1fefef13fb0177d337bb60e3ff50e0a981deb58c8e4/detection",
   "download_url": "https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/TrayBeamCafe-Setup.exe",
   "web_base_url": "https://raw.githubusercontent.com/mdsahilsiddique12/PRINTING-SOLUTION/main/cyber-cafe-edition/static",

@@ -209,43 +209,79 @@ def main() -> None:
         y=80,
     )
 
-    def _show_qr_window() -> None:
-        if exiting["flag"]:
-            return
-        try:
-            qr_win.show()
-        except Exception:
-            pass
-        try:
-            qr_win.restore()
-        except Exception:
-            pass
-        try:
-            native = getattr(qr_win, "native", None)
-            if native is not None:
-                def _bring() -> None:
-                    native.Show()
-                    native.WindowState = 0  # FormWindowState.Normal
-                    native.Activate()
-                    native.BringToFront()
-                if getattr(native, "InvokeRequired", False):
-                    from System import Action
-                    native.Invoke(Action(_bring))
-                else:
-                    _bring()
-        except Exception:
-            pass
+    qr_hwnd_box = {"hwnd": 0}
 
-    cafe_server.set_show_launcher_callback(_show_qr_window)
+    def _get_qr_hwnd() -> int:
+        if qr_hwnd_box["hwnd"]:
+            return int(qr_hwnd_box["hwnd"])
+        if os.name == "nt":
+            try:
+                native = getattr(qr_win, "native", None)
+                if native is not None and getattr(native, "Handle", None) is not None:
+                    h = int(native.Handle.ToInt64())
+                    if h:
+                        qr_hwnd_box["hwnd"] = h
+                        return h
+            except Exception:
+                pass
+            try:
+                h = int(ctypes.windll.user32.FindWindowW(None, QR_TITLE) or 0)
+                if h:
+                    qr_hwnd_box["hwnd"] = h
+                    return h
+            except Exception:
+                pass
+        return 0
 
-    # Closing the QR window ONLY hides it — the entire café system keeps running!
-    def _on_qr_closing() -> bool:
-        if exiting["flag"]:
-            return True
+    def _hide_qr_async() -> None:
+        """Strictly non-blocking Win32 SW_HIDE — NEVER deadlocks inside FormClosing / WM_CLOSE."""
+        if os.name == "nt":
+            hwnd = _get_qr_hwnd()
+            if hwnd:
+                try:
+                    ctypes.windll.user32.ShowWindowAsync(hwnd, 0)  # SW_HIDE
+                    return
+                except Exception:
+                    pass
         try:
             qr_win.hide()
         except Exception:
             pass
+
+    def _show_qr_window() -> None:
+        """Re-open Server & QR Window from main dashboard cleanly without blocking HTTP or UI thread."""
+        if exiting["flag"]:
+            return
+
+        def _do_show() -> None:
+            if exiting["flag"]:
+                return
+            if os.name == "nt":
+                hwnd = _get_qr_hwnd()
+                if hwnd:
+                    try:
+                        user32 = ctypes.windll.user32
+                        user32.ShowWindowAsync(hwnd, 5)  # SW_SHOW
+                        user32.ShowWindowAsync(hwnd, 9)  # SW_RESTORE
+                        user32.SetForegroundWindow(hwnd)
+                        return
+                    except Exception:
+                        pass
+            try:
+                qr_win.show()
+                qr_win.restore()
+            except Exception:
+                pass
+
+        threading.Thread(target=_do_show, daemon=True, name="traybeam-show-qr").start()
+
+    cafe_server.set_show_launcher_callback(_show_qr_window)
+
+    # Closing the QR window ONLY hides it asynchronously — NEVER call qr_win.hide() synchronously inside closing event!
+    def _on_qr_closing() -> bool:
+        if exiting["flag"]:
+            return True
+        threading.Timer(0.02, _hide_qr_async).start()
         return False
 
     qr_win.events.closing += _on_qr_closing

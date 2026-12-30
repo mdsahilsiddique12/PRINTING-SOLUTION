@@ -12,6 +12,7 @@ TrayBeam Remote PC Control & Telemetry Module
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import io
 import os
 import platform
@@ -41,6 +42,7 @@ try:
     import win32api
     import win32con
     import win32gui
+    import win32ui
     HAS_WIN32 = True
 except Exception:
     HAS_WIN32 = False
@@ -328,29 +330,90 @@ def get_screen_size() -> tuple[int, int]:
     return 1920, 1080
 
 
-def capture_screen_jpeg(max_width: int = 1280, quality: int = 62, show_cursor: bool = True) -> bytes:
-    """Capture desktop screenshot, optionally draw cursor, and encode JPEG."""
-    img = ImageGrab.grab(all_screens=False)
-    orig_w, orig_h = img.size
+def _grab_desktop_rgb() -> Image.Image:
+    """Fast Win32 GDI BitBlt screen capture (~3-5x faster than PIL.ImageGrab); falls back cleanly."""
+    if HAS_WIN32 and os.name == "nt":
+        hdc_screen = None
+        hdc_mem = None
+        bmp = None
+        try:
+            hwnd = win32gui.GetDesktopWindow()
+            w = int(win32api.GetSystemMetrics(0))
+            h = int(win32api.GetSystemMetrics(1))
+            if w > 0 and h > 0:
+                hdc_screen = win32gui.GetWindowDC(hwnd)
+                src_dc = win32ui.CreateDCFromHandle(hdc_screen)
+                hdc_mem = src_dc.CreateCompatibleDC()
+                bmp = win32ui.CreateBitmap()
+                bmp.CreateCompatibleBitmap(src_dc, w, h)
+                hdc_mem.SelectObject(bmp)
+                hdc_mem.BitBlt((0, 0), (w, h), src_dc, (0, 0), win32con.SRCCOPY)
+                bmp_bits = bmp.GetBitmapBits(True)
+                img = Image.frombuffer("RGB", (w, h), bmp_bits, "raw", "BGRX", 0, 1)
+                return img
+        except Exception:
+            pass
+        finally:
+            try:
+                if bmp is not None:
+                    win32gui.DeleteObject(bmp.GetHandle())
+            except Exception:
+                pass
+            try:
+                if hdc_mem is not None:
+                    hdc_mem.DeleteDC()
+            except Exception:
+                pass
+            try:
+                if hdc_screen is not None:
+                    win32gui.ReleaseDC(win32gui.GetDesktopWindow(), hdc_screen)
+            except Exception:
+                pass
+    return ImageGrab.grab(all_screens=False).convert("RGB")
 
+
+def capture_screen_jpeg_with_sig(max_width: int = 1120, quality: int = 54, show_cursor: bool = True, prev_sig: bytes | None = None) -> tuple[bytes | None, bytes]:
+    """Capture desktop via fast Win32 BitBlt; returns (None, sig) when frame is unchanged from prev_sig."""
+    img = _grab_desktop_rgb()
+    orig_w, orig_h = img.size
+    cx, cy = -1, -1
     if show_cursor and HAS_WIN32:
         try:
             cx, cy = win32gui.GetCursorPos()
-            if 0 <= cx < orig_w and 0 <= cy < orig_h:
-                draw = ImageDraw.Draw(img)
-                r = max(8, orig_w // 180)
-                draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline="#06b6d4", width=3)
-                draw.ellipse([cx - 3, cy - 3, cx + 3, cy + 3], fill="#ffffff")
+        except Exception:
+            cx, cy = -1, -1
+
+    raw_bytes = img.tobytes()
+    step = max(64, len(raw_bytes) // 8192)
+    h = hashlib.blake2b(digest_size=8)
+    h.update(raw_bytes[::step])
+    h.update(f"{orig_w}x{orig_h}:{cx},{cy}".encode("ascii"))
+    sig = h.digest()
+    if prev_sig is not None and sig == prev_sig:
+        return None, sig
+
+    if show_cursor and 0 <= cx < orig_w and 0 <= cy < orig_h:
+        try:
+            draw = ImageDraw.Draw(img)
+            r = max(7, orig_w // 180)
+            draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline="#ff4d1c", width=3)
+            draw.ellipse([cx - 3, cy - 3, cx + 3, cy + 3], fill="#ffffff")
         except Exception:
             pass
 
     if orig_w > max_width:
         ratio = max_width / orig_w
-        img = img.resize((max_width, max(1, int(orig_h * ratio))), Image.Resampling.BILINEAR)
+        img = img.resize((max_width, max(1, int(orig_h * ratio))), Image.Resampling.NEAREST if max_width <= 960 else Image.Resampling.BILINEAR)
 
     buf = io.BytesIO()
-    img.convert("RGB").save(buf, format="JPEG", quality=max(25, min(92, int(quality))), optimize=False)
-    return buf.getvalue()
+    img.save(buf, format="JPEG", quality=max(25, min(90, int(quality))), optimize=False, subsampling=2)
+    return buf.getvalue(), sig
+
+
+def capture_screen_jpeg(max_width: int = 1280, quality: int = 62, show_cursor: bool = True) -> bytes:
+    """Capture desktop screenshot, optionally draw cursor, and encode JPEG."""
+    data, _ = capture_screen_jpeg_with_sig(max_width=max_width, quality=quality, show_cursor=show_cursor, prev_sig=None)
+    return data or b""
 
 
 def mouse_move_relative(dx: float, dy: float) -> None:
