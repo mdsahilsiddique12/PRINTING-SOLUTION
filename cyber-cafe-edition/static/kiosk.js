@@ -25,6 +25,7 @@
     en: {
       navPrint: "Print",
       navDz: "Drop Zone",
+      navPay: "Pay",
       setName: "👤 Set your name",
       modeFile: "Upload Documents",
       modeCam: "Camera Scan → PDF",
@@ -63,6 +64,7 @@
     hi: {
       navPrint: "प्रिंट",
       navDz: "ड्रॉप ज़ोन",
+      navPay: "भुगतान",
       setName: "👤 अपना नाम लिखें",
       modeFile: "फ़ाइल अपलोड करें",
       modeCam: "कैमरा स्कैन → PDF",
@@ -115,6 +117,11 @@
     if ($("#kNavDz")) {
       const bHtml = badge ? badge.outerHTML : "";
       $("#kNavDz").innerHTML = `${tr("navDz")} ${bHtml}`;
+    }
+    if ($("#kNavPay")) {
+      const pb = $("#payBadge");
+      const pbHtml = pb ? pb.outerHTML : "";
+      $("#kNavPay").innerHTML = `${tr("navPay")} ${pbHtml}`;
     }
     setTxt("#kModeFile", tr("modeFile"));
     setTxt("#kModeCam", tr("modeCam"));
@@ -342,28 +349,97 @@
       } else {
         pills += `<span class="kbadge-mint">✓ SENT TO COUNTER PC · READY</span>`;
       }
-      if (j.paid) pills += `<span class="kbadge-mint">PAID</span>`;
-
       const pageTxt = j.billable_pages > 0
         ? `${j.billable_pages} Page${j.billable_pages === 1 ? "" : "s"} × ${j.copies}`
         : `Locked PDF × ${j.copies}`;
       const priceTxt = j.price > 0 ? `${esc(j.currency)}${Number(j.price).toFixed(2)}` : "Price at counter";
       const subTxt = isUnlockedRam ? "Password authenticated in RAM" : (j.status_message || "");
+      const choice = String(j.payment_choice || "").toLowerCase();
+      const hasMerchantUpi = Boolean(state.info && state.info.upi_id);
+      const isUnpaidActive = !j.paid && j.price > 0 && j.status !== "rejected" && j.status !== "cancelled";
+      let payCardHtml = "";
+      let payPillHtml = "";
+      if (j.paid) {
+        payPillHtml = `<span class="kbadge-mint">PAID${j.payment_method ? ` · ${esc(String(j.payment_method).toUpperCase())}` : ""} ✓</span>`;
+      } else if (isUnpaidActive && hasMerchantUpi) {
+        if (choice === "upi") {
+          payPillHtml = j.payment_claimed
+            ? `<span class="kbadge-amber">UPI CLAIMED · VERIFYING</span>`
+            : `<span class="kbadge-amber">UPI · PAYMENT REQUIRED</span>`;
+          payCardHtml = renderUpiPayCard({
+            amount: j.price,
+            currency: j.currency || "₹",
+            ref: String(j.ticket_no || j.id),
+            jobId: j.id,
+            tag: "Print",
+            label: `Ticket #${j.ticket_no}`,
+            claimed: Boolean(j.payment_claimed),
+            claimAttr: `data-claim-job="${esc(j.id)}"`,
+            switchAttr: `data-switch-mode="${esc(j.id)}" data-switch-to="cash"`,
+            switchLabel: "Switch to Cash instead",
+          });
+        } else if (choice === "cash") {
+          payPillHtml = `<span class="kbadge-amber">CASH · UNPAID</span>`;
+          payCardHtml = `
+            <div class="kpay-card" style="border-color:#d7d0c4;background:#faf7f1">
+              <div style="font-size:0.8rem;color:#2b2a27"><strong>💵 Cash selected (${esc(j.currency)}${Number(j.price).toFixed(2)})</strong> — unpaid yet. Counter staff can approve print and collect cash.</div>
+              <button type="button" class="kbtn-sec" style="min-height:34px;font-size:0.78rem" data-switch-mode="${esc(j.id)}" data-switch-to="upi">⚡ Switch to UPI (GPay / PhonePe / QR)</button>
+            </div>`;
+        } else {
+          payPillHtml = `<span class="kbadge-amber">CHOOSE PAYMENT</span>`;
+          payCardHtml = `
+            <div class="kpay-card">
+              <div style="font-size:0.8rem;font-weight:700;color:#161618">Choose payment method (${esc(j.currency)}${Number(j.price).toFixed(2)}) before counter can approve:</div>
+              <div class="kpay-apps">
+                <button type="button" class="kpay-btn gpay" data-switch-mode="${esc(j.id)}" data-switch-to="upi">⚡ Pay by UPI</button>
+                <button type="button" class="kpay-btn" data-switch-mode="${esc(j.id)}" data-switch-to="cash">💵 Cash at Counter</button>
+              </div>
+            </div>`;
+        }
+      }
 
       return `
       <div class="kdoc-card">
         <div class="kdoc-main">
           <div class="kdoc-name">${esc(j.filename)}</div>
-          <div class="kdoc-pills">${pills}</div>
+          <div class="kdoc-pills">${pills}${payPillHtml}</div>
           <div class="kdoc-meta">
             <span>#${j.ticket_no} · ${pageTxt} · ${j.color_mode === "color" ? "Color" : "B&W"} · ${priceTxt}</span>
             <a class="kdoc-link" href="/api/kiosk/receipt/${esc(j.id)}" target="_blank">Receipt</a>
           </div>
           ${subTxt ? `<div class="kdoc-meta">${esc(subTxt)}</div>` : ""}
+          ${payCardHtml}
         </div>
         ${trashBtn}
       </div>`;
     }).join("");
+    wrap.querySelectorAll("[data-switch-mode]").forEach((b) => {
+      b.addEventListener("click", async () => {
+        b.disabled = true;
+        try {
+          const r = await fetch(`/api/kiosk/my-jobs/${encodeURIComponent(b.dataset.switchMode)}/payment-choice`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ choice: b.dataset.switchTo }),
+          });
+          if (r.ok) loadMyJobs();
+        } finally {
+          b.disabled = false;
+        }
+      });
+    });
+    wrap.querySelectorAll("[data-claim-job]").forEach((b) => {
+      b.addEventListener("click", async () => {
+        b.disabled = true;
+        b.textContent = "Notifying counter...";
+        try {
+          const r = await fetch(`/api/kiosk/my-jobs/${encodeURIComponent(b.dataset.claimJob)}/claim-paid`, { method: "POST" });
+          if (r.ok) loadMyJobs();
+        } catch (_) {
+          b.disabled = false;
+        }
+      });
+    });
     wrap.querySelectorAll("[data-cancel]").forEach((b) => {
       b.addEventListener("click", async () => {
         const res = await fetch(`/api/kiosk/my-jobs/${b.dataset.cancel}`, { method: "DELETE" });
@@ -387,7 +463,118 @@
     }
     updateNameChip();
     updateRateHint();
+    if ($("#payMerchantBox")) {
+      $("#payMerchantBox").textContent = state.info.upi_id
+        ? `🔒 Verified Shop UPI: ${state.info.upi_payee_name || state.info.shop_name} (${state.info.upi_id})`
+        : "Cash at desk (Owner has not added a UPI ID yet)";
+    }
     if (!state.customerName) openNameModal(true);
+  }
+
+  // ---------- Local Zero-Fee UPI URI Builder + Dynamic Payment Card ----------
+  function generateTrayBeamUpiPayload({ upiId, shopName, amount, orderId, serviceTag = "Print" }) {
+    const formattedAmt = Number(amount).toFixed(2);
+    const note = `TB-${orderId}-${serviceTag}`.slice(0, 40);
+    const query = `pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(shopName)}&am=${formattedAmt}&cu=INR&tn=${encodeURIComponent(note)}`;
+    return {
+      amount: formattedAmt,
+      qrString: `upi://pay?${query}`,
+      apps: [
+        { id: "gpay", label: `Pay ₹${formattedAmt} · GPay`, uri: `tez://upi/pay?${query}` },
+        { id: "phonepe", label: `Pay ₹${formattedAmt} · PhonePe`, uri: `phonepe://pay?${query}` },
+        { id: "paytm", label: `Pay ₹${formattedAmt} · Paytm`, uri: `paytmmp://pay?${query}` },
+        { id: "other", label: "Other UPI App", uri: `upi://pay?${query}` },
+      ],
+    };
+  }
+
+  function renderUpiPayCard({ amount, currency = "₹", ref, jobId = "", qcId = "", tag = "Print", label = "", claimed = false, claimAttr = "", switchAttr = "", switchLabel = "" }) {
+    const upiId = (state.info && state.info.upi_id) || "";
+    const shop = (state.info && (state.info.upi_payee_name || state.info.shop_name)) || "TrayBeam Cafe";
+    if (!upiId || Number(amount) <= 0) return "";
+    const p = generateTrayBeamUpiPayload({ upiId, shopName: shop, amount, orderId: ref, serviceTag: tag });
+    // Anti-fraud: use DB-locked server QR endpoints bound strictly to jobId/qcId whenever available!
+    const qrUrl = jobId
+      ? `/api/kiosk/my-jobs/${encodeURIComponent(jobId)}/upi-qr?t=${Date.now()}`
+      : (qcId
+        ? `/api/kiosk/quick-collect/${encodeURIComponent(qcId)}/upi-qr?t=${Date.now()}`
+        : `/api/kiosk/upi-qr?amount=${encodeURIComponent(p.amount)}&ref=${encodeURIComponent(ref)}&tag=${encodeURIComponent(tag)}&t=${Date.now()}`);
+    return `
+      <div class="kpay-card">
+        <div class="kpay-head">
+          <span class="kpay-amt">${esc(currency)}${p.amount}</span>
+          <span class="kpay-tag">${esc(tag)}${label ? ` · ${esc(label)}` : ""}</span>
+        </div>
+        <div style="font-size:0.71rem;color:#14804a;font-weight:700">🔒 Verified Shop UPI: ${esc(shop)} (${esc(upiId)})</div>
+        <div class="kpay-apps">
+          ${p.apps.map((a) => `<a class="kpay-btn ${a.id}" href="${esc(a.uri)}">${esc(a.label)}</a>`).join("")}
+        </div>
+        <div class="kpay-qr-wrap">
+          <img src="${qrUrl}" alt="UPI QR for ${esc(currency)}${p.amount}" />
+          <div class="kpay-qr-meta">
+            <strong>Scan from any phone</strong><br />
+            Exact locked amount: <strong>${esc(currency)}${p.amount}</strong><br />
+            Only pays <code>${esc(upiId)}</code>
+          </div>
+        </div>
+        <button type="button" class="kpay-claim" ${claimAttr} ${claimed ? "disabled" : ""}>
+          ${claimed ? "✓ Payment Sent — Owner Verifying Soundbox..." : `I Have Paid ${esc(currency)}${p.amount} ✓`}
+        </button>
+        ${switchAttr ? `<button type="button" class="kbtn-sec" style="min-height:32px;font-size:0.74rem" ${switchAttr}>${esc(switchLabel || "Switch to Cash")}</button>` : ""}
+      </div>`;
+  }
+
+  async function loadQuickCollects() {
+    const wrap = $("#myQcList");
+    const payWrap = $("#payQcList");
+    const payBadge = $("#payBadge");
+    try {
+      const res = await fetch("/api/kiosk/quick-collect");
+      if (!res.ok) return;
+      const data = await res.json();
+      const items = (data.items || []).filter((x) => x.status === "pending" && !x.paid);
+      if (payBadge) {
+        payBadge.textContent = String(items.length);
+        payBadge.classList.toggle("hidden", items.length === 0);
+      }
+      const htmlCards = items.length ? items.map((x) => `
+        <div class="kqc-card">
+          <div style="font-size:0.74rem;font-weight:800;letter-spacing:0.06em;color:#e04f00">COUNTER PAYMENT · #${x.receipt_no} · ${esc(x.service_tag || "Service")}</div>
+          ${x.note ? `<div class="kdoc-meta" style="margin-top:2px">${esc(x.note)}</div>` : ""}
+          ${(state.info && state.info.upi_id && !String(x.note || "").startsWith("[Cash]"))
+            ? renderUpiPayCard({
+                amount: x.amount,
+                currency: x.currency || "₹",
+                ref: `QC${x.receipt_no}`,
+                qcId: x.id,
+                tag: x.service_tag || "Service",
+                label: "Counter",
+                claimed: Boolean(x.payment_claimed),
+                claimAttr: `data-claim-qc="${esc(x.id)}"`,
+              })
+            : `<div class="kpay-card" style="border-color:#d7d0c4;background:#faf7f1">
+                <div style="font-size:0.84rem;color:#2b2a27"><strong>💵 Cash at Desk · ${esc(x.currency || "₹")}${Number(x.amount).toFixed(2)}</strong> — please pay at counter.</div>
+              </div>`}
+        </div>`).join("") : "";
+      if (wrap) {
+        wrap.classList.toggle("hidden", !htmlCards);
+        wrap.innerHTML = htmlCards;
+      }
+      if (payWrap) {
+        payWrap.innerHTML = htmlCards || `<div class="kempty">No active counter payment requests right now.</div>`;
+      }
+      [wrap, payWrap].filter(Boolean).forEach((box) => {
+        box.querySelectorAll("[data-claim-qc]").forEach((b) => {
+          b.addEventListener("click", async () => {
+            b.disabled = true;
+            b.textContent = "Notifying counter...";
+            const r = await fetch(`/api/kiosk/quick-collect/${encodeURIComponent(b.dataset.claimQc)}/claim-paid`, { method: "POST" });
+            if (r.ok) loadQuickCollects();
+            else b.disabled = false;
+          });
+        });
+      });
+    } catch (_) {}
   }
 
   async function loadMyJobs() {
@@ -414,6 +601,10 @@
           if (ex && ex.direction === "to_customer" && !ex.wiped && "Notification" in window && Notification.permission === "granted") {
             new Notification("File Received from Counter", { body: `${ex.filename} — tap to download manually.` });
           }
+          return;
+        }
+        if (msg.event === "quick_collect_update") {
+          loadQuickCollects();
           return;
         }
         loadMyJobs();
@@ -548,20 +739,75 @@
     }
   }
 
-  // Primary View Tabs: Print vs Drop Zone
+  // Primary View Tabs: Print | Drop Zone | Pay
   function switchCustomerView(view) {
     const isPrint = view === "print";
+    const isDz = view === "dropzone";
+    const isPay = view === "pay";
     $("#view-print").classList.toggle("hidden", !isPrint);
-    $("#view-dropzone").classList.toggle("hidden", isPrint);
+    $("#view-dropzone").classList.toggle("hidden", !isDz);
+    if ($("#view-pay")) $("#view-pay").classList.toggle("hidden", !isPay);
     $("#printDock").classList.toggle("hidden", !isPrint);
     $$(".knav-btn").forEach((b) => {
       const on = b.dataset.view === view;
       b.classList.toggle("active", on);
       b.setAttribute("aria-selected", on ? "true" : "false");
     });
-    if (!isPrint) loadExchange();
+    if (isDz) loadExchange();
+    if (isPay) loadQuickCollects();
   }
   $$(".knav-btn").forEach((b) => b.addEventListener("click", () => switchCustomerView(b.dataset.view)));
+
+  // Pay to Counter tab controls
+  state.payTag = "Photocopy";
+  if ($("#payQuickAmts")) {
+    $("#payQuickAmts").querySelectorAll("[data-pamt]").forEach((b) => b.addEventListener("click", () => {
+      if ($("#payAmtInput")) $("#payAmtInput").value = b.dataset.pamt;
+    }));
+  }
+  if ($("#payTagChips")) {
+    $("#payTagChips").querySelectorAll("[data-ptag]").forEach((b) => b.addEventListener("click", () => {
+      $("#payTagChips").querySelectorAll("[data-ptag]").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      state.payTag = b.dataset.ptag;
+    }));
+  }
+  async function startCustomerPay(mode) {
+    const msg = $("#payMsg");
+    const amt = parseFloat(($("#payAmtInput") && $("#payAmtInput").value) || "0");
+    if (!Number.isFinite(amt) || amt <= 0) {
+      if (msg) { msg.className = "kmsg err"; msg.textContent = "Enter a valid amount (₹)."; }
+      return;
+    }
+    try {
+      const res = await fetch("/api/kiosk/pay-counter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: amt,
+          service_tag: state.payTag || "Pay to Counter",
+          note: ($("#payNoteInput") && $("#payNoteInput").value.trim()) || "",
+          payment_method: mode,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Could not start payment.");
+      if ($("#payAmtInput")) $("#payAmtInput").value = "";
+      if ($("#payNoteInput")) $("#payNoteInput").value = "";
+      if (msg) {
+        msg.className = "kmsg ok";
+        msg.textContent = mode === "upi"
+          ? `✓ Ready! Pay ₹${Number(amt).toFixed(2)} below via GPay/PhonePe/Paytm or scan QR.`
+          : `✓ Cash payment of ₹${Number(amt).toFixed(2)} notified to counter!`;
+      }
+      loadQuickCollects();
+    } catch (e) {
+      if (msg) { msg.className = "kmsg err"; msg.textContent = e.message; }
+    }
+  }
+  if ($("#payStartUpiBtn")) $("#payStartUpiBtn").addEventListener("click", () => startCustomerPay("upi"));
+  if ($("#payStartCashBtn")) $("#payStartCashBtn").addEventListener("click", () => startCustomerPay("cash"));
+  if ($("#payRefreshBtn")) $("#payRefreshBtn").addEventListener("click", loadQuickCollects);
 
   // Language switcher (EN | हिं)
   if ($("#kLangBtn")) {
@@ -804,7 +1050,7 @@
     if (e.key === "Enter") { e.preventDefault(); submitPdfUnlock(); }
   });
 
-  $("#submitBtn").addEventListener("click", async () => {
+  async function performUpload(paymentChoice) {
     if (!state.files.length) return;
     const activeName = ($("#custName").value.trim() || state.customerName).trim();
     if (activeName.length < 2) { openNameModal(true); return; }
@@ -825,6 +1071,7 @@
     fd.append("page_range", $("#pageRange").value.trim() || "all");
     fd.append("note", $("#custNote").value.trim());
     fd.append("merge_as_pdf", String(state.mode === "camera"));
+    fd.append("payment_choice", paymentChoice || "");
     if (state.mode === "camera") {
       fd.append("scan_filter", state.scanFilter);
       fd.append("rotations", JSON.stringify(state.rotations));
@@ -854,16 +1101,45 @@
         showNextEncryptedModal();
       } else {
         msg.className = "kmsg ok";
-        msg.textContent = `✓ Sent! Your ticket: ${created.join(", ")}. Watch live status below!`;
+        msg.textContent = paymentChoice === "upi"
+          ? `✓ Sent ${created.join(", ")}! Complete UPI payment below so counter can print.`
+          : (paymentChoice === "cash"
+            ? `✓ Sent ${created.join(", ")} (Cash — Unpaid). Counter can approve & collect cash.`
+            : `✓ Sent! Your ticket: ${created.join(", ")}. Watch live status below!`);
       }
     } catch (e) {
       msg.className = "kmsg err";
       msg.textContent = e.message;
       btn.disabled = false;
     }
+  }
+
+  $("#submitBtn").addEventListener("click", () => {
+    if (!state.files.length) return;
+    const activeName = ($("#custName").value.trim() || state.customerName).trim();
+    if (activeName.length < 2) { openNameModal(true); return; }
+    // Ask Cash vs UPI FIRST when merchant UPI is configured!
+    if (state.info && state.info.upi_id && $("#kPayModeModal")) {
+      const mName = state.info.upi_payee_name || state.info.shop_name || "Shop";
+      if ($("#kPayModeMerchant")) $("#kPayModeMerchant").textContent = `🔒 ${mName} · ${state.info.upi_id}`;
+      $("#kPayModeModal").classList.remove("hidden");
+      return;
+    }
+    performUpload("cash");
+  });
+  if ($("#kChooseUpiBtn")) $("#kChooseUpiBtn").addEventListener("click", () => {
+    $("#kPayModeModal").classList.add("hidden");
+    performUpload("upi");
+  });
+  if ($("#kChooseCashBtn")) $("#kChooseCashBtn").addEventListener("click", () => {
+    $("#kPayModeModal").classList.add("hidden");
+    performUpload("cash");
+  });
+  if ($("#kPayModeCancelBtn")) $("#kPayModeCancelBtn").addEventListener("click", () => {
+    $("#kPayModeModal").classList.add("hidden");
   });
 
   applyLang();
   initPwaShareTarget();
-  loadInfo().then(() => { loadMyJobs(); loadExchange(); connectWs(); });
+  loadInfo().then(() => { loadMyJobs(); loadQuickCollects(); loadExchange(); connectWs(); });
 })();

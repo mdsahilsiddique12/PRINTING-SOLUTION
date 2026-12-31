@@ -1,8 +1,9 @@
 {
-  "version": "3.1.0",
-  "notice_id": "3.1.0-r1",
-  "released_at": "2026-12-30",
-  "notes": "Complete Folder -> Instant ZIP 1-click upload & download (preserves subfolder structure, malware-scans every file), fast Win32 BitBlt Remote PC Control (15-18 FPS + unchanged-frame skip + Fast/Balanced/Sharp selector), and fixed update banner so EXE download only appears when a newer app version exists.",
+  "version": "3.2.0",
+  "notice_id": "3.2.0-r1",
+  "released_at": "2026-12-31",
+  "sha256": "B19BDE6F1D554F88D69375A69DAAF806E68701BD61C95245385B28481B38E2D6",
+  "notes": "Permanent branded store QR (Cloudflare Named Tunnel + full token fix), large 85vw×85vh Document Viewer with interactive Crop-to-A4/A3/Letter/Legal WYSIWYG placement canvas (300 DPI + SumatraPDF silent CLI bundled), zero-download Windows built-in offline OCR + searchable PDF, in-app Receipt viewer, zero-fee local UPI Payment & Quick Collect terminal (Cash/UPI tracking, live price override, customer Pay tab, verified shop UPI lock), clean 3-dot order menu, and always-available Approve.",
   "virustotal_url": "https://www.virustotal.com/gui/file/caa850860e47b17b422bf1fefef13fb0177d337bb60e3ff50e0a981deb58c8e4/detection",
   "download_url": "https://github.com/mdsahilsiddique12/PRINTING-SOLUTION/raw/main/releases/TrayBeamCafe-Setup.exe",
   "web_base_url": "https://raw.githubusercontent.com/mdsahilsiddique12/PRINTING-SOLUTION/main/cyber-cafe-edition/static",

@@ -136,6 +136,8 @@ class QuickTunnelManager:
         on_url: Callable[[str], None] | None = None,
         on_status: Callable[[str, str], None] | None = None,
         auto_download: bool = True,
+        named_token: str = "",
+        public_url: str = "",
     ) -> None:
         if self.is_running() and self.public_url:
             if on_url:
@@ -145,6 +147,8 @@ class QuickTunnelManager:
         self._stop_evt.clear()
         self.last_error = ""
         self.public_url = ""
+        token_clean = (named_token or "").strip()
+        fixed_url = (public_url or "").strip().rstrip("/")
 
         def _worker() -> None:
             def _set(st: str, msg: str = "") -> None:
@@ -173,14 +177,18 @@ class QuickTunnelManager:
                 _set("stopped", "")
                 return
 
-            _set("starting", "Starting encrypted 5G Drop HTTPS tunnel...")
-            cmd = [
-                str(exe),
-                "tunnel",
-                "--no-autoupdate",
-                "--url",
-                f"http://127.0.0.1:{self.local_kiosk_port}",
-            ]
+            if token_clean:
+                _set("starting", "Connecting permanent domain tunnel...")
+                cmd = [str(exe), "tunnel", "--no-autoupdate", "run", "--token", token_clean]
+            else:
+                _set("starting", "Starting encrypted 5G Drop HTTPS tunnel...")
+                cmd = [
+                    str(exe),
+                    "tunnel",
+                    "--no-autoupdate",
+                    "--url",
+                    f"http://127.0.0.1:{self.local_kiosk_port}",
+                ]
             creationflags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
             try:
                 self._proc = subprocess.Popen(
@@ -197,9 +205,28 @@ class QuickTunnelManager:
                 return
 
             assert self._proc.stdout is not None
+            live_marked = False
+            last_lines: list[str] = []
             for line in self._proc.stdout:
                 if self._stop_evt.is_set():
                     break
+                ln = line.strip()
+                if ln:
+                    last_lines.append(ln)
+                    if len(last_lines) > 8:
+                        last_lines.pop(0)
+                if token_clean:
+                    if not live_marked and (
+                        "Registered tunnel connection" in ln
+                        or ("registered" in ln.lower() and "connection" in ln.lower())
+                    ):
+                        live_marked = True
+                        target_u = fixed_url if fixed_url.startswith("https://") else "https://custom-tunnel"
+                        self.public_url = target_u
+                        _set("live", target_u)
+                        if on_url:
+                            on_url(target_u)
+                    continue
                 m = TRYCLOUDFLARE_RE.search(line)
                 if m and not self.public_url:
                     self.public_url = m.group(0)
@@ -209,7 +236,8 @@ class QuickTunnelManager:
 
             if not self._stop_evt.is_set():
                 if not self.public_url:
-                    _set("error", "Tunnel closed before returning a URL. Check internet connection.")
+                    err_msg = last_lines[-1] if last_lines else "Tunnel closed before connecting. Check internet/token."
+                    _set("error", err_msg[:220])
                 else:
                     _set("stopped", "")
 

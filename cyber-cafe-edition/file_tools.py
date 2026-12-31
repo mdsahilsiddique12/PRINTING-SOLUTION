@@ -45,16 +45,123 @@ def _has_cv2() -> bool:
     return importlib.util.find_spec("cv2") is not None
 
 
+def _has_windows_ocr() -> bool:
+    return os.name == "nt"
+
+
 def ocr_engine_status() -> dict[str, bool]:
     has_r = _has_rapidocr()
     has_t = _has_tesseract()
+    has_w = _has_windows_ocr()
+    any_ocr = bool(has_r or has_t or has_w)
     return {
         "rapidocr": has_r,
         "tesseract": has_t,
+        "windows_ocr": has_w,
         "opencv": _has_cv2(),
-        "ocr_ready": bool(has_r or has_t),
-        "searchable_pdf": bool(fitz is not None and (has_r or has_t)),
+        "ocr_ready": any_ocr,
+        "any_ocr": any_ocr,
+        "searchable_pdf": bool(fitz is not None and any_ocr),
     }
+
+
+_WINRT_OCR_PS = r'''
+param([string]$ListPath)
+$ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+})[0]
+Function Await($WinRtTask, $ResultType) {
+    $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
+    $netTask = $asTask.Invoke($null, @($WinRtTask))
+    $netTask.Wait(-1) | Out-Null
+    $netTask.Result
+}
+[Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime] | Out-Null
+[Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType = WindowsRuntime] | Out-Null
+[Windows.Media.Ocr.OcrEngine, Windows.Media.Ocr, ContentType = WindowsRuntime] | Out-Null
+
+$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+if ($null -eq $engine) {
+    $lang = New-Object Windows.Globalization.Language("en-US")
+    $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
+}
+if ($null -eq $engine) {
+    throw "Windows OCR language pack unavailable on this PC."
+}
+$paths = Get-Content -Path $ListPath -Encoding UTF8 | Where-Object { $_.Trim().Length -gt 0 }
+$pages = @()
+foreach ($p in $paths) {
+    $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($p)) ([Windows.Storage.StorageFile])
+    $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+    $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+    $bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+    $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+    $lines = @()
+    foreach ($ln in $result.Lines) {
+        $words = @()
+        foreach ($w in $ln.Words) {
+            $br = $w.BoundingRect
+            $words += @{ t = $w.Text; x = [double]$br.X; y = [double]$br.Y; w = [double]$br.Width; h = [double]$br.Height }
+        }
+        $lines += @{ text = $ln.Text; words = $words }
+    }
+    $stream.Dispose()
+    $pages += @{ text = $result.Text; width = [int]$bitmap.PixelWidth; height = [int]$bitmap.PixelHeight; lines = $lines }
+}
+@{ ok = $true; pages = $pages } | ConvertTo-Json -Depth 7 -Compress
+'''
+
+
+def _windows_builtin_ocr_batch(img_paths: list[Path], timeout: int = 120) -> list[dict[str, Any]]:
+    """Zero-download offline Windows 10/11 built-in WinRT OCR returning lines & word bboxes."""
+    if os.name != "nt" or not img_paths:
+        return []
+    ps_fd, ps_s = tempfile.mkstemp(prefix="tb_wocr_", suffix=".ps1")
+    os.close(ps_fd)
+    lst_fd, lst_s = tempfile.mkstemp(prefix="tb_wlst_", suffix=".txt")
+    os.close(lst_fd)
+    ps_path, lst_path = Path(ps_s), Path(lst_s)
+    try:
+        ps_path.write_text(_WINRT_OCR_PS, encoding="utf-8")
+        lst_path.write_text("\n".join(str(p.resolve()) for p in img_paths), encoding="utf-8")
+        kw: dict[str, Any] = {"capture_output": True, "text": True, "encoding": "utf-8", "errors": "replace", "timeout": timeout}
+        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(ps_path), "-ListPath", str(lst_path)],
+            **kw,
+        )
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or "").strip()
+            raise RuntimeError(f"Windows OCR failed: {err[:240]}")
+        raw = (proc.stdout or "").strip()
+        if not raw:
+            raise RuntimeError("Windows OCR returned empty output.")
+        data = json.loads(raw.splitlines()[-1])
+        pages = data.get("pages") or []
+        if isinstance(pages, dict):
+            pages = [pages]
+        return pages
+    finally:
+        for fp in (ps_path, lst_path):
+            try:
+                fp.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def _windows_builtin_ocr_image(img_path: Path) -> str:
+    pages = _windows_builtin_ocr_batch([img_path], timeout=60)
+    if not pages:
+        return ""
+    lines = pages[0].get("lines") or []
+    if isinstance(lines, dict):
+        lines = [lines]
+    if lines:
+        return "\n".join(str(ln.get("text") or "") for ln in lines if ln.get("text")).strip()
+    return str(pages[0].get("text") or "").strip()
 
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".jfif", ".bmp", ".webp", ".gif", ".tif", ".tiff"}
@@ -892,12 +999,71 @@ def extract_text_local(file_path: Path, pdf_password: str | None = None) -> dict
             joined = "\n\n".join(text_parts).strip()
             return {"ok": True, "engine": f"tesseract_{lang}", "text": joined, "ocr_available": True, "message": f"Tesseract OCR ({len(joined)} chars)."}
 
+    # Path 4: Zero-download Windows 10/11 built-in offline WinRT OCR (works inside standalone EXE!)
+    if st["windows_ocr"]:
+        temp_imgs: list[Path] = []
+        try:
+            if ext in IMAGE_EXTS:
+                with Image.open(file_path) as im:
+                    fixed = ImageOps.exif_transpose(im).convert("RGB")
+                    tfd, ts = tempfile.mkstemp(prefix="tb_ocr_p_", suffix=".png")
+                    os.close(tfd)
+                    tp = Path(ts)
+                    fixed.save(tp, format="PNG")
+                    temp_imgs.append(tp)
+            elif ext == ".pdf" and fitz is not None:
+                with fitz.open(str(file_path)) as doc:
+                    if doc.needs_pass:
+                        if not pdf_password or not doc.authenticate(pdf_password):
+                            raise PermissionError("PDF is password-protected.")
+                    mat = fitz.Matrix(200.0 / 72.0, 200.0 / 72.0)
+                    for p in doc:
+                        pix = p.get_pixmap(matrix=mat, colorspace=fitz.csRGB, alpha=False)
+                        tfd, ts = tempfile.mkstemp(prefix="tb_ocr_p_", suffix=".png")
+                        os.close(tfd)
+                        tp = Path(ts)
+                        pix.save(str(tp))
+                        temp_imgs.append(tp)
+            if temp_imgs:
+                pages = _windows_builtin_ocr_batch(temp_imgs, timeout=120)
+                for i, pg in enumerate(pages):
+                    lns = pg.get("lines") or []
+                    if isinstance(lns, dict):
+                        lns = [lns]
+                    txt = "\n".join(str(ln.get("text") or "") for ln in lns if ln.get("text")).strip() or str(pg.get("text") or "").strip()
+                    if txt:
+                        text_parts.append(f"--- Page {i + 1} ---\n{txt}" if len(pages) > 1 else txt)
+                joined = "\n\n".join(text_parts).strip()
+                return {
+                    "ok": True,
+                    "engine": "windows_builtin_ocr",
+                    "text": joined,
+                    "ocr_available": True,
+                    "message": f"Windows offline OCR ({len(joined)} chars).",
+                }
+        except PermissionError:
+            raise
+        except Exception as e:
+            return {
+                "ok": False,
+                "engine": "windows_builtin_ocr",
+                "ocr_available": True,
+                "text": "",
+                "message": f"Windows OCR error: {e}",
+            }
+        finally:
+            for tp in temp_imgs:
+                try:
+                    tp.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
     return {
         "ok": False,
         "engine": "none",
         "ocr_available": False,
         "text": "",
-        "message": "No embedded text found. Install rapidocr-onnxruntime (or Tesseract OCR) for offline scanned-image OCR.",
+        "message": "No embedded text or offline OCR engine available on this system.",
     }
 
 
@@ -977,7 +1143,101 @@ def make_searchable_pdf(file_path: Path, pdf_password: str | None = None, dpi: i
         finally:
             out.close()
 
-    raise RuntimeError("No offline OCR engine available. Install rapidocr-onnxruntime or Tesseract OCR.")
+    # Fallback 2: Zero-download Windows 10/11 built-in WinRT OCR with invisible selectable text layer
+    if st["windows_ocr"]:
+        ext = file_path.suffix.lower()
+        temp_imgs: list[Path] = []
+        page_sizes_pt: list[tuple[float, float]] = []
+        out = fitz.open()
+        try:
+            if ext in IMAGE_EXTS:
+                with Image.open(file_path) as im:
+                    fixed = ImageOps.exif_transpose(im).convert("RGB")
+                    tfd, ts = tempfile.mkstemp(prefix="tb_spdf_p_", suffix=".png")
+                    os.close(tfd)
+                    tp = Path(ts)
+                    fixed.save(tp, format="PNG")
+                    temp_imgs.append(tp)
+                    w_pt = fixed.width * 72.0 / float(dpi)
+                    h_pt = fixed.height * 72.0 / float(dpi)
+                    page_sizes_pt.append((w_pt, h_pt))
+                    pg = out.new_page(width=w_pt, height=h_pt)
+                    pg.insert_image(fitz.Rect(0, 0, w_pt, h_pt), filename=str(tp))
+            elif ext == ".pdf":
+                with fitz.open(str(file_path)) as src:
+                    if src.needs_pass:
+                        if not pdf_password or not src.authenticate(pdf_password):
+                            raise PermissionError("PDF is password-protected.")
+                    mat = fitz.Matrix(dpi / 72.0, dpi / 72.0)
+                    for sp in src:
+                        pix = sp.get_pixmap(matrix=mat, colorspace=fitz.csRGB, alpha=False)
+                        tfd, ts = tempfile.mkstemp(prefix="tb_spdf_p_", suffix=".png")
+                        os.close(tfd)
+                        tp = Path(ts)
+                        pix.save(str(tp))
+                        temp_imgs.append(tp)
+                        w_pt, h_pt = float(sp.rect.width), float(sp.rect.height)
+                        page_sizes_pt.append((w_pt, h_pt))
+                        pg = out.new_page(width=w_pt, height=h_pt)
+                        pg.insert_image(fitz.Rect(0, 0, w_pt, h_pt), filename=str(tp))
+            else:
+                raise RuntimeError(f"Unsupported format for searchable PDF: {ext}")
+
+            ocr_pages = _windows_builtin_ocr_batch(temp_imgs, timeout=180)
+            total_lines = 0
+            for idx, pg_data in enumerate(ocr_pages):
+                if idx >= len(out):
+                    break
+                page = out[idx]
+                w_pt, h_pt = page_sizes_pt[idx]
+                pw_px = max(1.0, float(pg_data.get("width") or 1.0))
+                ph_px = max(1.0, float(pg_data.get("height") or 1.0))
+                sx, sy = w_pt / pw_px, h_pt / ph_px
+                lns = pg_data.get("lines") or []
+                if isinstance(lns, dict):
+                    lns = [lns]
+                for ln in lns:
+                    total_lines += 1
+                    words = ln.get("words") or []
+                    if isinstance(words, dict):
+                        words = [words]
+                    for w in words:
+                        txt = str(w.get("t") or "").strip()
+                        if not txt:
+                            continue
+                        wx = float(w.get("x") or 0.0) * sx
+                        wy = float(w.get("y") or 0.0) * sy
+                        wh = max(4.0, float(w.get("h") or 10.0) * sy)
+                        fsize = max(4.0, wh * 0.9)
+                        baseline_y = wy + wh * 0.85
+                        try:
+                            page.insert_text(
+                                (wx, baseline_y),
+                                txt,
+                                fontname="helv",
+                                fontsize=fsize,
+                                render_mode=3,  # Invisible selectable/searchable text layer!
+                            )
+                        except Exception:
+                            pass
+
+            pdf_bytes = out.tobytes(garbage=3, deflate=True)
+            return pdf_bytes, {
+                "ok": True,
+                "engine": "windows_builtin_ocr",
+                "pages": len(out),
+                "lines": total_lines,
+                "size_kb": round(len(pdf_bytes) / 1024, 1),
+            }
+        finally:
+            out.close()
+            for tp in temp_imgs:
+                try:
+                    tp.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+    raise RuntimeError("No offline OCR engine available on this Windows PC.")
 
 
 def _tesseract_lang_arg() -> str:

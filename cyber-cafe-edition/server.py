@@ -75,20 +75,33 @@ STATIC_DIR = BASE_DIR / "static"
 for _d in (UPLOADS_DIR, EXCHANGE_DIR, DROPZONE_DIR, TEMP_DIR, STATIC_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
-# When running from a standalone PyInstaller .exe, seed writable BASE_DIR/static
-# from bundled RESOURCE_DIR/static so the built-in Web UI Updater works in-place!
+# When running from a standalone PyInstaller .exe, sync writable BASE_DIR/static
+# from bundled RESOURCE_DIR/static whenever the EXE bundle version changes
+# so upgrading TrayBeamCafe-Setup.exe always refreshes the UI immediately,
+# while keeping in-place Web UI updates working between EXE releases!
 if getattr(sys, "frozen", False):
     _bundled_static = RESOURCE_DIR / "static"
     if _bundled_static.is_dir():
         import shutil as _shutil
+        _ver_marker = STATIC_DIR / ".bundle_version"
+        _cur_marker = ""
+        try:
+            _cur_marker = _ver_marker.read_text(encoding="utf-8").strip() if _ver_marker.is_file() else ""
+        except Exception:
+            _cur_marker = ""
+        _refresh_all = _cur_marker != "3.2.0"
         for _src in _bundled_static.iterdir():
             if _src.is_file():
                 _dst = STATIC_DIR / _src.name
-                if not _dst.exists():
+                if _refresh_all or not _dst.exists():
                     try:
                         _shutil.copy2(_src, _dst)
                     except Exception:
                         pass
+        try:
+            _ver_marker.write_text("3.2.0", encoding="utf-8")
+        except Exception:
+            pass
 
 db = CafeDatabase(DATA_DIR / "cafe.db")
 auth = RoleAuthManager()
@@ -133,7 +146,7 @@ def _dropzone_dir() -> Path:
 
 ADMIN_COOKIE = "traybeam_cafe_session"
 CUSTOMER_COOKIE = "traybeam_cafe_customer"
-APP_VERSION = "3.1.0"
+APP_VERSION = "3.2.0"
 DEFAULT_UPDATE_FEED_URL = (
     "https://raw.githubusercontent.com/mdsahilsiddique12/"
     "PRINTING-SOLUTION/main/cyber-cafe-edition/update.json"
@@ -182,6 +195,36 @@ _owner_clip_lock = threading.Lock()
 _pdf_mem_lock = threading.Lock()
 PENDING_ENCRYPTED_UPLOADS: dict[str, dict[str, Any]] = {}
 JOB_PDF_PASSWORDS: dict[str, str] = {}
+EXCHANGE_PDF_PASSWORDS: dict[str, str] = {}
+DROPZONE_PDF_PASSWORDS: dict[str, str] = {}
+
+
+def _get_pdf_pw(source_type: str, item_id: str, override: str = "") -> str | None:
+    st = (source_type or "").lower().strip()
+    with _pdf_mem_lock:
+        if st == "job":
+            pw = JOB_PDF_PASSWORDS.get(item_id)
+        elif st == "exchange":
+            pw = EXCHANGE_PDF_PASSWORDS.get(item_id)
+        elif st == "dropzone":
+            pw = DROPZONE_PDF_PASSWORDS.get(item_id)
+        else:
+            pw = None
+    return (override or "").strip() or pw or None
+
+
+def _set_pdf_pw(source_type: str, item_id: str, pw: str) -> None:
+    st = (source_type or "").lower().strip()
+    val = (pw or "").strip()
+    if not val:
+        return
+    with _pdf_mem_lock:
+        if st == "job":
+            JOB_PDF_PASSWORDS[item_id] = val
+        elif st == "exchange":
+            EXCHANGE_PDF_PASSWORDS[item_id] = val
+        elif st == "dropzone":
+            DROPZONE_PDF_PASSWORDS[item_id] = val
 LOCKED_JOB_IDS: set[str] = set()
 PENDING_ENCRYPTED_TTL_SEC = 600.0  # 10 minutes
 
@@ -429,6 +472,28 @@ def _notify_job(job: dict[str, Any], event: str = "job_update") -> None:
         asyncio.run_coroutine_threadsafe(hub.broadcast_counter(event, pub_counter), _main_loop)
         asyncio.run_coroutine_threadsafe(hub.send_customer(job["customer_token"], event, pub_customer), _main_loop)
     _notify_gui(event, pub_counter)
+
+
+def _store_slug(s: dict[str, Any] | None = None) -> str:
+    st = s if s is not None else db.get_settings()
+    raw = str(st.get("store_slug") or "").strip().lower()
+    if not raw:
+        raw = str(st.get("shop_name") or "store").strip().lower()
+    slug = re.sub(r"[^a-z0-9-]+", "-", raw).strip("-")[:40]
+    return slug or "store"
+
+
+def _public_kiosk_url() -> str:
+    """Return the PERMANENT branded store QR URL when permanent_base_url is set, else active tunnel, else Wi-Fi URL."""
+    s = db.get_settings()
+    secret = auth.get_kiosk_secret()
+    perm_base = str(s.get("permanent_base_url") or "").strip().rstrip("/")
+    if perm_base.startswith("https://"):
+        slug = _store_slug(s)
+        return f"{perm_base}/{slug}?t={secret}"
+    if _active_tunnel_url:
+        return f"{_active_tunnel_url.rstrip('/')}/k/{secret}"
+    return _kiosk_url()
 
 
 def _kiosk_url() -> str:
@@ -858,6 +923,23 @@ class RejectBody(BaseModel):
 
 class PaidBody(BaseModel):
     paid: bool
+    payment_method: str = ""  # "cash" | "upi" | ""
+
+
+class PriceOverrideBody(BaseModel):
+    price: float
+
+
+class PaymentChoiceBody(BaseModel):
+    choice: str  # "cash" | "upi"
+
+
+class QuickCollectBody(BaseModel):
+    amount: float
+    service_tag: str = "CSC Form"
+    note: str = ""
+    customer_token: str = ""
+    customer_name: str = "Walk-In Customer"
 
 
 class BatchPrintBody(BaseModel):
@@ -882,6 +964,7 @@ class DefaultPrintersBody(BaseModel):
     default_printer_bw: str = ""
     default_printer_color: str = ""
     default_printer_other: str = ""
+    print_scale_mode: str = "fit"  # "fit" | "actual"
     dismiss_prompt: bool = True
 
 
@@ -899,7 +982,7 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 @app.get("/", include_in_schema=False)
 async def serve_dashboard():
-    return FileResponse(STATIC_DIR / "dashboard.html", media_type="text/html")
+    return FileResponse(STATIC_DIR / "dashboard.html", media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 def require_owner(request: Request) -> dict[str, Any]:
@@ -923,7 +1006,7 @@ async def serve_staff_dashboard():
 
 @app.get("/kiosk", include_in_schema=False)
 async def serve_kiosk():
-    return FileResponse(STATIC_DIR / "kiosk.html", media_type="text/html")
+    return FileResponse(STATIC_DIR / "kiosk.html", media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/k/{secret}", include_in_schema=False)
@@ -1327,14 +1410,18 @@ class LauncherPinsBody(BaseModel):
 def _launcher_status_payload() -> dict[str, Any]:
     s = db.get_settings()
     kiosk_on = bool(s.get("kiosk_enabled", True))
-    tunnel_kiosk = f"{_active_tunnel_url.rstrip('/')}/k/{auth.get_kiosk_secret()}" if _active_tunnel_url else ""
+    perm_base = str(s.get("permanent_base_url") or "").strip().rstrip("/")
+    is_perm = bool(perm_base.startswith("https://"))
+    tunnel_kiosk = _public_kiosk_url() if (is_perm or _active_tunnel_url) else ""
     tunnel_running = bool(_tunnel_mgr_ref and getattr(_tunnel_mgr_ref, "is_running", lambda: False)())
     return {
         "cafe_live": kiosk_on,
         "kiosk_enabled": kiosk_on,
-        "tunnel_live": bool(_active_tunnel_url),
+        "is_permanent_qr": is_perm,
+        "store_slug": _store_slug(s),
+        "tunnel_live": bool(is_perm or _active_tunnel_url),
         "tunnel_running": tunnel_running,
-        "tunnel_status": _tunnel_status_text or ("LIVE HTTPS" if _active_tunnel_url else ("Starting..." if tunnel_running else "Stopped")),
+        "tunnel_status": "PERMANENT DOMAIN" if is_perm else (_tunnel_status_text or ("LIVE HTTPS" if _active_tunnel_url else ("Starting..." if tunnel_running else "Stopped"))),
         "tunnel_url": tunnel_kiosk,
         "kiosk_wifi_url": _kiosk_url(),
         "staff_url": _staff_url(),
@@ -1359,8 +1446,8 @@ async def launcher_qr(request: Request, mode: str = Query("5g")):
     m = mode.lower().strip()
     if m == "staff":
         url = _staff_url()
-    elif m == "5g" and _active_tunnel_url:
-        url = f"{_active_tunnel_url.rstrip('/')}/k/{auth.get_kiosk_secret()}"
+    elif m == "5g":
+        url = _public_kiosk_url()
     else:
         url = _kiosk_url()
     png = _make_qr_png(url)
@@ -1383,12 +1470,23 @@ async def launcher_toggle(body: LauncherToggleBody, request: Request):
     else:
         db.update_settings({"kiosk_enabled": True})
         if _tunnel_mgr_ref and not _tunnel_mgr_ref.is_running():
-            set_tunnel_status("", "Starting 5G Drop tunnel...")
+            s_cur = db.get_settings()
+            named_tok = str(s_cur.get("cf_tunnel_token") or "").strip()
+            perm_base = str(s_cur.get("permanent_base_url") or "").strip().rstrip("/")
+            set_tunnel_status(
+                perm_base if (named_tok and perm_base) else "",
+                "Connecting permanent domain..." if named_tok else "Starting 5G Drop tunnel...",
+            )
             try:
                 _tunnel_mgr_ref.start(
-                    on_url=lambda u: set_tunnel_status(u, "LIVE HTTPS"),
-                    on_status=lambda st, m: set_tunnel_status(m if st == "live" else "", "LIVE HTTPS" if st == "live" else m),
+                    on_url=lambda u: set_tunnel_status(u, "LIVE PERMANENT HTTPS" if named_tok else "LIVE HTTPS"),
+                    on_status=lambda st, m: set_tunnel_status(
+                        m if st == "live" else "",
+                        ("LIVE PERMANENT HTTPS" if named_tok else "LIVE HTTPS") if st == "live" else m,
+                    ),
                     auto_download=True,
+                    named_token=named_tok,
+                    public_url=perm_base,
                 )
             except Exception as exc:
                 set_tunnel_status("", f"Tunnel unavailable: {exc}")
@@ -1788,6 +1886,9 @@ async def kiosk_info(request: Request, response: Response):
         },
         "max_upload_mb": int(s.get("max_upload_mb", 50)),
         "retention_hours": float(s.get("retention_hours", 1.0)),
+        "upi_id": str(s.get("upi_id") or "").strip(),
+        "upi_payee_name": str(s.get("upi_payee_name") or s.get("shop_name") or "").strip(),
+        "pay_before_print": bool(s.get("pay_before_print", False)),
     }
 
 
@@ -1827,6 +1928,7 @@ async def kiosk_upload(
     merge_as_pdf: bool = Form(False),
     scan_filter: str = Form("original"),
     rotations: str = Form("[]"),
+    payment_choice: str = Form(""),
 ):
     s = db.get_settings()
     if lic.get_status().get("soft_locked"):
@@ -1979,6 +2081,7 @@ async def kiosk_upload(
             "printer_name": smart_printer,
             "price": price,
             "currency": s["currency"],
+            "payment_choice": payment_choice.strip().lower() if payment_choice.strip().lower() in ("cash", "upi") else "",
             "status": "awaiting_approval",
             "status_message": "Received! Waiting for counter approval.",
             "source": "camera_scan" if merge_as_pdf else "kiosk",
@@ -2149,13 +2252,211 @@ async def kiosk_cancel_my_job(job_id: str, request: Request):
     return {"ok": True, "wiped": deleted or not p.exists()}
 
 
+def _build_upi_links(s: dict[str, Any], amount: float, ref_id: str, service_tag: str = "Print") -> dict[str, Any]:
+    """Build exact-amount NPCI UPI URI + same-device app intents (zero fees, 100% local)."""
+    upi = str(s.get("upi_id") or "").strip()
+    if not upi or "@" not in upi or float(amount or 0.0) <= 0:
+        return {}
+    import urllib.parse
+    pn = str(s.get("upi_payee_name") or s.get("shop_name") or "TrayBeam Cafe").strip()[:60]
+    amt = f"{float(amount):.2f}"
+    note = f"TB-{ref_id}-{service_tag}"[:40]
+    query = (
+        f"pa={urllib.parse.quote(upi, safe='@._-')}"
+        f"&pn={urllib.parse.quote(pn)}"
+        f"&am={amt}&cu=INR&tn={urllib.parse.quote(note)}"
+    )
+    return {
+        "upi_id": upi,
+        "payee_name": pn,
+        "amount": amt,
+        "qr_string": f"upi://pay?{query}",
+        "apps": [
+            {"id": "gpay", "label": f"Pay ₹{amt} · GPay", "uri": f"tez://upi/pay?{query}"},
+            {"id": "phonepe", "label": f"Pay ₹{amt} · PhonePe", "uri": f"phonepe://pay?{query}"},
+            {"id": "paytm", "label": f"Pay ₹{amt} · Paytm", "uri": f"paytmmp://pay?{query}"},
+            {"id": "other", "label": "Other UPI App", "uri": f"upi://pay?{query}"},
+        ],
+    }
+
+
+def _build_upi_uri(s: dict[str, Any], job: dict[str, Any]) -> str:
+    links = _build_upi_links(s, float(job.get("price") or 0.0), str(job.get("ticket_no", "")), "Print")
+    return str(links.get("qr_string") or "")
+
+
+def _notify_quick_collect(item: dict[str, Any], event: str = "quick_collect_update") -> None:
+    if _main_loop and _main_loop.is_running():
+        asyncio.run_coroutine_threadsafe(hub.broadcast_counter(event, item), _main_loop)
+        ctok = str(item.get("customer_token") or "")
+        if ctok:
+            asyncio.run_coroutine_threadsafe(hub.send_customer(ctok, event, item), _main_loop)
+    _notify_gui(event, item)
+
+
+@app.get("/api/kiosk/upi-qr")
+async def kiosk_upi_qr(
+    amount: float = Query(..., gt=0, le=500000),
+    ref: str = Query("ORDER"),
+    tag: str = Query("Print"),
+):
+    s = db.get_settings()
+    links = _build_upi_links(s, amount, ref[:16], tag[:16])
+    if not links:
+        raise HTTPException(status_code=400, detail="Merchant UPI ID is not configured yet.")
+    png = _make_qr_png(links["qr_string"])
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/kiosk/my-jobs/{job_id}/upi-qr")
+async def kiosk_job_upi_qr(job_id: str, request: Request):
+    """Anti-fraud DB-locked UPI QR: reads exact price & owner VPA strictly from server DB."""
+    ctok = request.cookies.get(CUSTOMER_COOKIE)
+    job = db.get_job(job_id)
+    if not job or not ctok or job["customer_token"] != ctok:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    s = db.get_settings()
+    links = _build_upi_links(s, float(job.get("price") or 0.0), str(job.get("ticket_no", "")), "Print")
+    if not links:
+        raise HTTPException(status_code=400, detail="Merchant UPI ID is not configured yet.")
+    png = _make_qr_png(links["qr_string"])
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/kiosk/quick-collect/{qc_id}/upi-qr")
+async def kiosk_qc_upi_qr(qc_id: str, request: Request):
+    """Anti-fraud DB-locked Quick Collect UPI QR: amount & VPA strictly from server DB."""
+    ctok = request.cookies.get(CUSTOMER_COOKIE) or ""
+    item = db.get_quick_collect(qc_id)
+    if not item or not ctok or item["customer_token"] != ctok:
+        raise HTTPException(status_code=404, detail="Payment request not found.")
+    s = db.get_settings()
+    links = _build_upi_links(s, float(item.get("amount") or 0.0), f"QC{item['receipt_no']}", str(item.get("service_tag") or "Service"))
+    if not links:
+        raise HTTPException(status_code=400, detail="Merchant UPI ID is not configured yet.")
+    png = _make_qr_png(links["qr_string"])
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/kiosk/my-jobs/{job_id}/payment-choice")
+async def kiosk_set_payment_choice(job_id: str, body: PaymentChoiceBody, request: Request):
+    ctok = request.cookies.get(CUSTOMER_COOKIE)
+    job = db.get_job(job_id)
+    if not job or not ctok or job["customer_token"] != ctok:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    if job["paid"]:
+        raise HTTPException(status_code=400, detail="Order is already marked paid.")
+    ch = str(body.choice or "").strip().lower()
+    if ch not in ("cash", "upi"):
+        raise HTTPException(status_code=400, detail="Choose 'cash' or 'upi'.")
+    updated = db.update_job(job_id, payment_choice=ch, payment_claimed=False)
+    if updated:
+        _notify_job(updated)
+    return {"ok": True, "job": _public_customer_job(updated) if updated else None}
+
+
+@app.post("/api/kiosk/my-jobs/{job_id}/claim-paid")
+async def kiosk_claim_job_paid(job_id: str, request: Request):
+    ctok = request.cookies.get(CUSTOMER_COOKIE)
+    job = db.get_job(job_id)
+    if not job or not ctok or job["customer_token"] != ctok:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    if job["paid"]:
+        return {"ok": True, "already_paid": True}
+    updated = db.update_job(job_id, payment_choice="upi", payment_claimed=True, payment_claimed_at=time.time())
+    if updated:
+        _notify_job(updated)
+    return {"ok": True, "job": db.public_job(updated) if updated else None}
+
+
+@app.get("/api/kiosk/quick-collect")
+async def kiosk_quick_collect_list(request: Request):
+    ctok = request.cookies.get(CUSTOMER_COOKIE) or ""
+    items = db.list_customer_quick_collects(ctok)
+    return {"items": items}
+
+
+class KioskPayCounterBody(BaseModel):
+    amount: float
+    service_tag: str = "Pay to Counter"
+    note: str = ""
+    payment_method: str = "upi"  # "upi" | "cash"
+
+
+@app.post("/api/kiosk/pay-counter")
+async def kiosk_pay_counter(body: KioskPayCounterBody, request: Request, response: Response):
+    """Customer-initiated Pay to Counter (no file upload required). Always uses owner DB UPI ID!"""
+    ctok = _ensure_customer_token(request, response)
+    sess = db.get_customer_session(ctok) or {}
+    s = db.get_settings()
+    amt = round(float(body.amount or 0.0), 2)
+    if amt <= 0 or amt > 500000:
+        raise HTTPException(status_code=400, detail="Enter a valid amount between ₹1 and ₹5,00,000.")
+    cname = str(sess.get("customer_name") or "Walk-In Customer")[:48]
+    tag = (body.service_tag or "Pay to Counter").strip()[:32] or "Pay to Counter"
+    note = (body.note or "").strip()[:120]
+    mode = "cash" if str(body.payment_method or "").lower() == "cash" else "upi"
+    item = db.create_quick_collect(
+        {
+            "id": uuid.uuid4().hex[:12],
+            "receipt_no": db.next_qc_no(),
+            "customer_token": ctok,
+            "customer_name": cname,
+            "service_tag": tag,
+            "amount": amt,
+            "currency": str(s.get("currency") or "₹"),
+            "note": f"[Cash] {note}".strip() if mode == "cash" else note,
+        }
+    )
+    if mode == "upi":
+        links = _build_upi_links(s, amt, f"QC{item['receipt_no']}", tag)
+        if not links:
+            raise HTTPException(status_code=400, detail="Counter UPI ID is not configured yet.")
+    else:
+        links = {}
+    db.log_audit("guest", "kiosk_pay_counter", f"Customer {cname} started {mode.upper()} QC #{item['receipt_no']} {item['currency']}{amt:.2f} ({tag})", request.client.host if request.client else "")
+    _notify_quick_collect(item)
+    return {"ok": True, "item": item, "mode": mode, "upi": links}
+
+
+@app.post("/api/kiosk/quick-collect/{qc_id}/claim-paid")
+async def kiosk_quick_collect_claim(qc_id: str, request: Request):
+    ctok = request.cookies.get(CUSTOMER_COOKIE) or ""
+    item = db.get_quick_collect(qc_id)
+    if not item or not ctok or item["customer_token"] != ctok:
+        raise HTTPException(status_code=404, detail="Payment request not found.")
+    if item["paid"]:
+        return {"ok": True, "already_paid": True}
+    updated = db.update_quick_collect(qc_id, payment_claimed=True)
+    if updated:
+        _notify_quick_collect(updated)
+    return {"ok": True, "item": updated}
+
+
 def _render_receipt_html(job: dict[str, Any], s: dict[str, Any]) -> str:
+    import base64
     dt = datetime.datetime.fromtimestamp(job["created_at"]).strftime("%Y-%m-%d %H:%M")
-    status_label = "PAID" if job["paid"] else "UNPAID"
+    pm = str(job.get("payment_method") or "").strip().upper()
+    status_label = (f"PAID ({pm})" if pm else "PAID") if job["paid"] else "UNPAID"
+    upi_block = ""
+    if not job["paid"]:
+        uri = _build_upi_uri(s, job)
+        if uri:
+            try:
+                qr_b64 = base64.b64encode(_make_qr_png(uri)).decode("ascii")
+                upi_block = (
+                    f"<div style='text-align:center;margin-top:12px;padding-top:10px;border-top:1px dashed #999'>"
+                    f"<div style='font-size:11px;font-weight:800;margin-bottom:6px'>SCAN TO PAY EXACT {html.escape(job['currency'])}{job['price']:.2f} (UPI)</div>"
+                    f"<img src='data:image/png;base64,{qr_b64}' style='width:140px;height:140px;border:1px solid #222;padding:4px;background:#fff' />"
+                    f"<div style='font-size:10px;color:#555;margin-top:4px'>{html.escape(str(s.get('upi_id') or ''))}</div>"
+                    f"</div>"
+                )
+            except Exception:
+                pass
     return f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Receipt #{job['ticket_no']}</title>
 <style>
-body{{font-family:ui-monospace,Consolas,monospace;background:#f4f1ea;color:#111;padding:24px;display:flex;justify-content:center}}
+body{{font-family:ui-monospace,Consolas,monospace;background:#f4f1ea;color:#111;padding:18px;display:flex;justify-content:center}}
 .r{{width:340px;background:#fff;border:1px solid #222;padding:22px}}
 h1{{margin:0 0 4px;font-size:18px;text-align:center}}
 .sub{{text-align:center;font-size:11px;color:#555;margin-bottom:14px}}
@@ -2177,6 +2478,7 @@ h1{{margin:0 0 4px;font-size:18px;text-align:center}}
 <div class="row"><span>Duplex</span><span>{'Double-Sided' if job['duplex'] else 'Single'}</span></div>
 <div class="row"><span>Status</span><span>{job['status'].replace('_',' ').upper()} · {status_label}</span></div>
 <div class="row tot"><span>TOTAL</span><span>{html.escape(job['currency'])}{job['price']:.2f}</span></div>
+{upi_block}
 <div class="foot">{html.escape(s.get('receipt_footer','Thank you!'))}</div>
 <button class="pbtn" onclick="window.print()">Print Receipt</button>
 </div></body></html>"""
@@ -2373,6 +2675,33 @@ async def counter_exchange_send(
     return {"ok": True, "files": sent}
 
 
+def _serve_file_preserving_lock(path: Path, filename: str, source_type: str, item_id: str) -> Response:
+    """Serve file for download; if a PDF was unlocked in RAM inside the app, ensure the download stays AES-256 locked with that same password."""
+    safe_name = sanitize_filename(filename)
+    pw = _get_pdf_pw(source_type, item_id)
+    if pw and path.suffix.lower() == ".pdf":
+        try:
+            import fitz as _fitz
+            doc = _fitz.open(str(path))
+            is_enc = bool(doc.needs_pass or doc.is_encrypted)
+            doc.close()
+            if not is_enc:
+                enc_bytes = file_tools.encrypt_pdf(path, pw)
+                return Response(
+                    content=enc_bytes,
+                    media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{safe_name}"', "Cache-Control": "no-store"},
+                )
+        except Exception:
+            pass
+    return FileResponse(
+        path,
+        filename=filename,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"', "Cache-Control": "no-store"},
+    )
+
+
 @app.get("/api/counter/exchange/download/{file_id}")
 async def counter_exchange_download(file_id: str, _sess: dict = Depends(require_counter)):
     item = db.get_exchange_file(file_id)
@@ -2381,12 +2710,7 @@ async def counter_exchange_download(file_id: str, _sess: dict = Depends(require_
     path = Path(item["stored_path"])
     if not path.is_file():
         raise HTTPException(status_code=404, detail="File missing or deleted.")
-    return FileResponse(
-        path,
-        filename=item["filename"],
-        media_type="application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="{sanitize_filename(item["filename"])}"', "Cache-Control": "no-store"},
-    )
+    return _serve_file_preserving_lock(path, item["filename"], "exchange", file_id)
 
 
 @app.delete("/api/counter/exchange/{file_id}")
@@ -2710,8 +3034,11 @@ async def counter_exchange_preview(file_id: str, page: int = 0, _sess: dict = De
 @app.post("/api/counter/prep/info")
 async def counter_prep_info(body: PrepOcrBody, _sess: dict = Depends(require_counter)):
     obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
-    with _pdf_mem_lock:
-        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    # Update RAM password cache on unlock so View, Edit, Crop, Sign & Print stay unlocked in RAM
+    # while keeping disk file encrypted!
+    pw = _get_pdf_pw(st, obj["id"], body.pdf_password)
+    if body.pdf_password:
+        _set_pdf_pw(st, obj["id"], body.pdf_password)
     try:
         pages = print_engine.get_document_pages(p, pdf_password=pw)
     except PermissionError:
@@ -2736,8 +3063,11 @@ async def counter_prep_rotate(body: PrepRotateBody, sess: dict = Depends(require
     obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
     ext = obj["ext"].lower()
     deg = int(body.degrees) % 360 or 90
-    with _pdf_mem_lock:
-        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    # Update RAM password cache on unlock so View, Edit, Crop, Sign & Print stay unlocked in RAM
+    # while keeping disk file encrypted!
+    pw = _get_pdf_pw(st, obj["id"], body.pdf_password)
+    if body.pdf_password:
+        _set_pdf_pw(st, obj["id"], body.pdf_password)
     try:
         if ext == ".pdf":
             new_bytes = file_tools.rotate_pdf_page(p, body.page_index, deg, pdf_password=pw)
@@ -2764,8 +3094,11 @@ async def counter_prep_delete_page(body: PrepDeletePageBody, sess: dict = Depend
     obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
     if obj["ext"].lower() != ".pdf":
         raise HTTPException(status_code=400, detail="Page deletion applies to PDFs only.")
-    with _pdf_mem_lock:
-        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    # Update RAM password cache on unlock so View, Edit, Crop, Sign & Print stay unlocked in RAM
+    # while keeping disk file encrypted!
+    pw = _get_pdf_pw(st, obj["id"], body.pdf_password)
+    if body.pdf_password:
+        _set_pdf_pw(st, obj["id"], body.pdf_password)
     try:
         new_bytes, remaining = file_tools.delete_pdf_page(p, body.page_index, pdf_password=pw)
         p.write_bytes(new_bytes)
@@ -2787,8 +3120,11 @@ async def counter_prep_filter(body: PrepFilterBody, sess: dict = Depends(require
     obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
     ext = obj["ext"].lower()
     flt = body.scan_filter if body.scan_filter in {"original", "magic_color", "crisp_bw"} else "original"
-    with _pdf_mem_lock:
-        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    # Update RAM password cache on unlock so View, Edit, Crop, Sign & Print stay unlocked in RAM
+    # while keeping disk file encrypted!
+    pw = _get_pdf_pw(st, obj["id"], body.pdf_password)
+    if body.pdf_password:
+        _set_pdf_pw(st, obj["id"], body.pdf_password)
     try:
         file_tools.ensure_orig_backup(p)
         src_p = file_tools.get_source_for_filter(p)
@@ -2836,8 +3172,11 @@ async def counter_prep_stamp(body: PrepStampBody, sess: dict = Depends(require_c
         sig_bytes = _b64.b64decode(raw_url)
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid signature image data.")
-    with _pdf_mem_lock:
-        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    # Update RAM password cache on unlock so View, Edit, Crop, Sign & Print stay unlocked in RAM
+    # while keeping disk file encrypted!
+    pw = _get_pdf_pw(st, obj["id"], body.pdf_password)
+    if body.pdf_password:
+        _set_pdf_pw(st, obj["id"], body.pdf_password)
     try:
         new_bytes = file_tools.stamp_signature_on_pdf(
             p, body.page_index, sig_bytes, position=body.position, width_ratio=body.width_ratio, pdf_password=pw
@@ -2857,8 +3196,11 @@ async def counter_prep_compress(body: PrepCompressBody, sess: dict = Depends(req
     obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
     ext = obj["ext"].lower()
     raw = p.read_bytes()
-    with _pdf_mem_lock:
-        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    # Update RAM password cache on unlock so View, Edit, Crop, Sign & Print stay unlocked in RAM
+    # while keeping disk file encrypted!
+    pw = _get_pdf_pw(st, obj["id"], body.pdf_password)
+    if body.pdf_password:
+        _set_pdf_pw(st, obj["id"], body.pdf_password)
     try:
         file_tools.ensure_orig_backup(p)
         if ext in file_tools.IMAGE_EXTS:
@@ -2881,8 +3223,11 @@ async def counter_prep_compress(body: PrepCompressBody, sess: dict = Depends(req
 @app.post("/api/counter/prep/ocr")
 async def counter_prep_ocr(body: PrepOcrBody, _sess: dict = Depends(require_counter)):
     obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
-    with _pdf_mem_lock:
-        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    # Update RAM password cache on unlock so View, Edit, Crop, Sign & Print stay unlocked in RAM
+    # while keeping disk file encrypted!
+    pw = _get_pdf_pw(st, obj["id"], body.pdf_password)
+    if body.pdf_password:
+        _set_pdf_pw(st, obj["id"], body.pdf_password)
     try:
         res = await asyncio.to_thread(file_tools.extract_text_local, p, pw)
     except PermissionError:
@@ -2895,8 +3240,11 @@ async def counter_prep_searchable_pdf(body: PrepOcrBody, sess: dict = Depends(re
     """Adobe-style OCR: embeds invisible Ctrl+F searchable text layer directly into the ORIGINAL PDF."""
     obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
     ext = obj["ext"].lower()
-    with _pdf_mem_lock:
-        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    # Update RAM password cache on unlock so View, Edit, Crop, Sign & Print stay unlocked in RAM
+    # while keeping disk file encrypted!
+    pw = _get_pdf_pw(st, obj["id"], body.pdf_password)
+    if body.pdf_password:
+        _set_pdf_pw(st, obj["id"], body.pdf_password)
     try:
         pdf_bytes, meta = await asyncio.to_thread(file_tools.make_searchable_pdf, p, pw)
     except PermissionError:
@@ -2935,8 +3283,11 @@ async def counter_prep_watermark(body: PrepWatermarkBody, sess: dict = Depends(r
     obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
     if obj["ext"].lower() != ".pdf":
         raise HTTPException(status_code=400, detail="Watermark applies to PDFs.")
-    with _pdf_mem_lock:
-        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    # Update RAM password cache on unlock so View, Edit, Crop, Sign & Print stay unlocked in RAM
+    # while keeping disk file encrypted!
+    pw = _get_pdf_pw(st, obj["id"], body.pdf_password)
+    if body.pdf_password:
+        _set_pdf_pw(st, obj["id"], body.pdf_password)
     try:
         out = await asyncio.to_thread(file_tools.watermark_pdf, p, body.text, body.opacity, pw)
         p.write_bytes(out)
@@ -2954,8 +3305,11 @@ async def counter_prep_page_numbers(body: PrepPageNumBody, sess: dict = Depends(
     obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
     if obj["ext"].lower() != ".pdf":
         raise HTTPException(status_code=400, detail="Page numbering applies to PDFs.")
-    with _pdf_mem_lock:
-        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    # Update RAM password cache on unlock so View, Edit, Crop, Sign & Print stay unlocked in RAM
+    # while keeping disk file encrypted!
+    pw = _get_pdf_pw(st, obj["id"], body.pdf_password)
+    if body.pdf_password:
+        _set_pdf_pw(st, obj["id"], body.pdf_password)
     try:
         out = await asyncio.to_thread(file_tools.add_page_numbers_pdf, p, body.position, pw)
         p.write_bytes(out)
@@ -2973,8 +3327,11 @@ async def counter_prep_reverse(body: PrepOcrBody, sess: dict = Depends(require_c
     obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
     if obj["ext"].lower() != ".pdf":
         raise HTTPException(status_code=400, detail="Reverse order applies to PDFs.")
-    with _pdf_mem_lock:
-        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    # Update RAM password cache on unlock so View, Edit, Crop, Sign & Print stay unlocked in RAM
+    # while keeping disk file encrypted!
+    pw = _get_pdf_pw(st, obj["id"], body.pdf_password)
+    if body.pdf_password:
+        _set_pdf_pw(st, obj["id"], body.pdf_password)
     try:
         out = await asyncio.to_thread(file_tools.reverse_pdf_pages, p, pw)
         p.write_bytes(out)
@@ -2992,8 +3349,11 @@ async def counter_prep_repair(body: PrepOcrBody, sess: dict = Depends(require_co
     obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
     if obj["ext"].lower() != ".pdf":
         raise HTTPException(status_code=400, detail="Repair/Flatten applies to PDFs.")
-    with _pdf_mem_lock:
-        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    # Update RAM password cache on unlock so View, Edit, Crop, Sign & Print stay unlocked in RAM
+    # while keeping disk file encrypted!
+    pw = _get_pdf_pw(st, obj["id"], body.pdf_password)
+    if body.pdf_password:
+        _set_pdf_pw(st, obj["id"], body.pdf_password)
     try:
         out = await asyncio.to_thread(file_tools.repair_flatten_pdf, p, pw)
         p.write_bytes(out)
@@ -3011,8 +3371,11 @@ async def counter_prep_encrypt(body: PrepPasswordBody, sess: dict = Depends(requ
     obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
     if obj["ext"].lower() != ".pdf":
         raise HTTPException(status_code=400, detail="AES-256 lock applies to PDFs.")
-    with _pdf_mem_lock:
-        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    # Update RAM password cache on unlock so View, Edit, Crop, Sign & Print stay unlocked in RAM
+    # while keeping disk file encrypted!
+    pw = _get_pdf_pw(st, obj["id"], body.pdf_password)
+    if body.pdf_password:
+        _set_pdf_pw(st, obj["id"], body.pdf_password)
     try:
         enc_bytes = await asyncio.to_thread(file_tools.encrypt_pdf, p, body.new_password, pw)
     except PermissionError:
@@ -3046,8 +3409,11 @@ async def counter_prep_pdf_to_images(body: PrepPdfImagesBody, sess: dict = Depen
     obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
     if obj["ext"].lower() != ".pdf":
         raise HTTPException(status_code=400, detail="PDF-to-Images applies to PDFs.")
-    with _pdf_mem_lock:
-        pw = (JOB_PDF_PASSWORDS.get(obj["id"]) if st == "job" else None) or (body.pdf_password or None)
+    # Update RAM password cache on unlock so View, Edit, Crop, Sign & Print stay unlocked in RAM
+    # while keeping disk file encrypted!
+    pw = _get_pdf_pw(st, obj["id"], body.pdf_password)
+    if body.pdf_password:
+        _set_pdf_pw(st, obj["id"], body.pdf_password)
     try:
         zbytes = await asyncio.to_thread(file_tools.pdf_to_images_zip, p, body.fmt, body.dpi, pw)
     except PermissionError:
@@ -3121,6 +3487,7 @@ def _execute_print_job_bg(job_id: str, printer_name: str, actor_role: str, actor
     except Exception:
         pass
     try:
+        s_cur = db.get_settings()
         sheets, is_virtual = print_engine.print_job_silent(
             file_path=file_path,
             job_title=f"#{job['ticket_no']} {job['filename']}",
@@ -3133,6 +3500,8 @@ def _execute_print_job_bg(job_id: str, printer_name: str, actor_role: str, actor
             nup=job["nup"],
             temp_dir=TEMP_DIR,
             pdf_password=pdf_pw,
+            scale_mode=str(s_cur.get("print_scale_mode") or "fit"),
+            base_dir=BASE_DIR,
         )
         msg = (
             f"Sent {sheets} sheet(s) to virtual printer (check PC screen)."
@@ -3174,7 +3543,8 @@ async def counter_jobs(status: str | None = None, _sess: dict = Depends(require_
             if LAST_PRINTED_CACHE.get("raw_bytes")
             else None
         )
-    return {"jobs": out, "last_job": last_meta}
+    s_cur = db.get_settings()
+    return {"jobs": out, "last_job": last_meta, "upi_configured": bool(str(s_cur.get("upi_id") or "").strip())}
 
 
 @app.post("/api/counter/jobs/repeat-last")
@@ -3334,12 +3704,7 @@ async def counter_job_download(job_id: str, _sess: dict = Depends(require_counte
     path = Path(job["stored_path"])
     if not path.is_file():
         raise HTTPException(status_code=404, detail="File no longer available on disk.")
-    return FileResponse(
-        path,
-        filename=job["filename"],
-        media_type="application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="{sanitize_filename(job["filename"])}"', "Cache-Control": "no-store"},
-    )
+    return _serve_file_preserving_lock(path, job["filename"], "job", job_id)
 
 
 @app.get("/api/counter/jobs/{job_id}/preview")
@@ -3389,8 +3754,11 @@ async def counter_approve(job_id: str, body: ApproveBody, request: Request, sess
         except ValueError:
             raise HTTPException(status_code=401, detail="Incorrect PDF password.")
 
+    s_cur = db.get_settings()
+    # Owner can ALWAYS print immediately (even if Cash / UPI / mode not chosen yet)
+    # so the counter can inspect, set price, and print smoothly when needed.
     printer = body.printer_name.strip() or job["printer_name"] or _resolve_order_printer(
-        job["color_mode"], job["paper_size"], db.get_settings()
+        job["color_mode"], job["paper_size"], s_cur
     )
     if body.paid is not None:
         db.update_job(job_id, paid=body.paid)
@@ -3404,13 +3772,14 @@ async def counter_approve(job_id: str, body: ApproveBody, request: Request, sess
 async def counter_batch_print(body: BatchPrintBody, request: Request, sess: dict = Depends(require_counter)):
     _require_active_license()
     ip = request.client.host if request.client else ""
+    s_cur = db.get_settings()
     started = 0
     for jid in body.job_ids[:25]:
         job = db.get_job(jid)
         if not job or job["wiped"] or not Path(job["stored_path"]).exists():
             continue
         printer = body.printer_name.strip() or job["printer_name"] or _resolve_order_printer(
-            job["color_mode"], job["paper_size"], db.get_settings()
+            job["color_mode"], job["paper_size"], s_cur
         )
         threading.Thread(target=_execute_print_job_bg, args=(jid, printer, sess["role"], ip), daemon=True).start()
         started += 1
@@ -3439,12 +3808,138 @@ async def counter_reject(job_id: str, body: RejectBody, request: Request, sess: 
 
 @app.post("/api/counter/jobs/{job_id}/paid")
 async def counter_paid(job_id: str, body: PaidBody, request: Request, sess: dict = Depends(require_counter)):
-    updated = db.update_job(job_id, paid=body.paid)
+    pm = str(body.payment_method or "").strip().lower()
+    if not body.paid:
+        pm = ""
+    elif pm not in ("cash", "upi"):
+        pm = "cash"
+    updated = db.update_job(job_id, paid=body.paid, payment_method=pm, payment_claimed=False)
     if not updated:
         raise HTTPException(status_code=404, detail="Job not found.")
-    db.log_audit(sess["role"], "payment_update", f"Ticket #{updated['ticket_no']} marked {'PAID' if body.paid else 'UNPAID'}", request.client.host if request.client else "")
+    label = f"PAID ({pm.upper()})" if body.paid else "UNPAID"
+    db.log_audit(sess["role"], "payment_update", f"Ticket #{updated['ticket_no']} marked {label}", request.client.host if request.client else "")
     _notify_job(updated)
     return {"ok": True, "job": db.public_job(updated)}
+
+
+@app.post("/api/counter/jobs/{job_id}/price")
+async def counter_override_price(job_id: str, body: PriceOverrideBody, request: Request, sess: dict = Depends(require_counter)):
+    """Live Price Override (bargaining/bulk discount) — pushes updated amount + UPI QR to phone immediately!"""
+    new_price = round(max(0.0, min(500000.0, float(body.price))), 2)
+    job = db.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    old_price = float(job.get("price") or 0.0)
+    updated = db.update_job(job_id, price=new_price, payment_claimed=False)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    db.log_audit(
+        sess["role"],
+        "price_override",
+        f"Ticket #{updated['ticket_no']} price changed {updated['currency']}{old_price:.2f} -> {updated['currency']}{new_price:.2f}",
+        request.client.host if request.client else "",
+    )
+    _notify_job(updated)
+    return {"ok": True, "job": db.public_job(updated)}
+
+
+@app.get("/api/counter/upi-qr")
+async def counter_upi_qr(
+    amount: float = Query(..., gt=0, le=500000),
+    ref: str = Query("COUNTER"),
+    tag: str = Query("Service"),
+    _sess: dict = Depends(require_counter),
+):
+    s = db.get_settings()
+    links = _build_upi_links(s, amount, ref[:16], tag[:16])
+    if not links:
+        raise HTTPException(status_code=400, detail="Set your Merchant UPI ID in 09 Pricing & Staff first.")
+    png = _make_qr_png(links["qr_string"])
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/counter/quick-collect")
+async def counter_quick_collect_list(_sess: dict = Depends(require_counter)):
+    s = db.get_settings()
+    return {
+        "items": db.list_quick_collects(40),
+        "upi_id": str(s.get("upi_id") or "").strip(),
+        "upi_payee_name": str(s.get("upi_payee_name") or s.get("shop_name") or "").strip(),
+        "currency": str(s.get("currency") or "₹"),
+        "customers": db.list_recent_customers(20),
+    }
+
+
+@app.post("/api/counter/quick-collect")
+async def counter_quick_collect_create(body: QuickCollectBody, request: Request, sess: dict = Depends(require_counter)):
+    amt = round(float(body.amount or 0.0), 2)
+    if amt <= 0 or amt > 500000:
+        raise HTTPException(status_code=400, detail="Enter a valid amount between ₹1 and ₹5,00,000.")
+    s = db.get_settings()
+    ctok = (body.customer_token or "").strip()
+    cname = (body.customer_name or "Walk-In Customer").strip()[:48] or "Walk-In Customer"
+    if ctok and cname == "Walk-In Customer":
+        cs = db.get_customer_session(ctok)
+        if cs and cs.get("customer_name"):
+            cname = str(cs["customer_name"])
+    item = db.create_quick_collect(
+        {
+            "id": uuid.uuid4().hex[:12],
+            "receipt_no": db.next_qc_no(),
+            "customer_token": ctok,
+            "customer_name": cname,
+            "service_tag": (body.service_tag or "Custom").strip()[:32] or "Custom",
+            "amount": amt,
+            "currency": str(s.get("currency") or "₹"),
+            "note": (body.note or "").strip()[:160],
+        }
+    )
+    links = _build_upi_links(s, amt, f"QC{item['receipt_no']}", item["service_tag"])
+    db.log_audit(
+        sess["role"],
+        "quick_collect_create",
+        f"QC #{item['receipt_no']} {item['service_tag']} {item['currency']}{amt:.2f} ({cname})",
+        request.client.host if request.client else "",
+    )
+    _notify_quick_collect(item)
+    return {"ok": True, "item": item, "upi": links}
+
+
+@app.post("/api/counter/quick-collect/{qc_id}/paid")
+async def counter_quick_collect_paid(qc_id: str, body: PaidBody, request: Request, sess: dict = Depends(require_counter)):
+    pm = str(body.payment_method or "").strip().lower()
+    if not body.paid:
+        pm = ""
+    elif pm not in ("cash", "upi"):
+        pm = "upi"
+    updated = db.update_quick_collect(
+        qc_id,
+        paid=body.paid,
+        payment_method=pm,
+        payment_claimed=False,
+        status="paid" if body.paid else "pending",
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Quick Collect entry not found.")
+    lbl = f"PAID ({pm.upper()})" if body.paid else "PENDING"
+    db.log_audit(
+        sess["role"],
+        "quick_collect_paid",
+        f"QC #{updated['receipt_no']} {updated['service_tag']} {updated['currency']}{updated['amount']:.2f} -> {lbl}",
+        request.client.host if request.client else "",
+    )
+    _notify_quick_collect(updated)
+    return {"ok": True, "item": updated}
+
+
+@app.delete("/api/counter/quick-collect/{qc_id}")
+async def counter_quick_collect_cancel(qc_id: str, request: Request, sess: dict = Depends(require_counter)):
+    updated = db.update_quick_collect(qc_id, status="cancelled", payment_claimed=False)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Quick Collect entry not found.")
+    db.log_audit(sess["role"], "quick_collect_cancel", f"Cancelled QC #{updated['receipt_no']}", request.client.host if request.client else "")
+    _notify_quick_collect(updated)
+    return {"ok": True}
 
 
 @app.post("/api/counter/jobs/{job_id}/wipe")
@@ -3477,6 +3972,7 @@ async def counter_receipt(job_id: str, _sess: dict = Depends(require_counter)):
 @app.get("/api/counter/printers")
 async def counter_printers(_sess: dict = Depends(require_counter)):
     s = db.get_settings()
+    sumatra = print_engine.find_sumatra_pdf(BASE_DIR)
     return {
         "printers": print_engine.list_printers(db.get_printer_configs()),
         "spooler": print_engine.get_spooler_jobs(),
@@ -3485,27 +3981,61 @@ async def counter_printers(_sess: dict = Depends(require_counter)):
             "default_printer_bw": str(s.get("default_printer_bw", "")),
             "default_printer_color": str(s.get("default_printer_color", "")),
             "default_printer_other": str(s.get("default_printer_other", "")),
+            "print_scale_mode": "actual" if str(s.get("print_scale_mode") or "fit").lower() == "actual" else "fit",
             "prompt_dismissed": bool(s.get("default_printer_prompt_dismissed", False)),
+        },
+        "engine": {
+            "a4_dpi": print_engine.A4_DPI,
+            "a4_size": f"{print_engine.A4_W}×{print_engine.A4_H}",
+            "sumatra_installed": bool(sumatra),
+            "sumatra_path": str(sumatra) if sumatra else "",
         },
     }
 
 
+@app.get("/api/admin/print-engine/status")
+async def admin_print_engine_status(_sess: dict = Depends(require_counter)):
+    s = db.get_settings()
+    sumatra = print_engine.find_sumatra_pdf(BASE_DIR)
+    return {
+        "ok": True,
+        "a4_dpi": print_engine.A4_DPI,
+        "a4_size": f"{print_engine.A4_W}×{print_engine.A4_H}",
+        "print_scale_mode": "actual" if str(s.get("print_scale_mode") or "fit").lower() == "actual" else "fit",
+        "sumatra_installed": bool(sumatra),
+        "sumatra_path": str(sumatra) if sumatra else "",
+    }
+
+
+@app.post("/api/admin/print-engine/install-sumatra")
+async def admin_install_sumatra(request: Request, sess: dict = Depends(require_owner)):
+    dest = BASE_DIR / "bin"
+    try:
+        res = await asyncio.to_thread(print_engine.download_sumatra_pdf, dest)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not install SumatraPDF: {e}")
+    db.log_audit(sess["role"], "install_sumatra", f"Installed SumatraPDF CLI ({res.get('size_mb')} MB) to {res.get('path')}", request.client.host if request.client else "")
+    return res
+
+
 @app.post("/api/counter/default-printers")
 async def counter_save_default_printers(body: DefaultPrintersBody, request: Request, sess: dict = Depends(require_counter)):
-    """Save default B&W / Color / Other printers and permanently dismiss the one-time setup prompt."""
+    """Save default B&W / Color / Other printers, A4 scale mode, and permanently dismiss the one-time setup prompt."""
+    scale_clean = "actual" if str(body.print_scale_mode or "").strip().lower() == "actual" else "fit"
     updated = db.update_settings(
         {
             "use_default_printers": bool(body.use_default_printers),
             "default_printer_bw": body.default_printer_bw.strip(),
             "default_printer_color": body.default_printer_color.strip(),
             "default_printer_other": body.default_printer_other.strip(),
+            "print_scale_mode": scale_clean,
             "default_printer_prompt_dismissed": bool(body.dismiss_prompt),
         }
     )
     db.log_audit(
         sess["role"],
         "default_printers_updated",
-        f"auto={body.use_default_printers}, bw={body.default_printer_bw or 'auto'}, color={body.default_printer_color or 'auto'}, other={body.default_printer_other or 'auto'}",
+        f"auto={body.use_default_printers}, bw={body.default_printer_bw or 'auto'}, color={body.default_printer_color or 'auto'}, other={body.default_printer_other or 'auto'}, scale={scale_clean}",
         request.client.host if request.client else "",
     )
     return {
@@ -3515,6 +4045,7 @@ async def counter_save_default_printers(body: DefaultPrintersBody, request: Requ
             "default_printer_bw": str(updated.get("default_printer_bw", "")),
             "default_printer_color": str(updated.get("default_printer_color", "")),
             "default_printer_other": str(updated.get("default_printer_other", "")),
+            "print_scale_mode": str(updated.get("print_scale_mode", "fit")),
             "prompt_dismissed": bool(updated.get("default_printer_prompt_dismissed", False)),
         },
     }
@@ -3531,16 +4062,27 @@ async def counter_cancel_spooler(body: CancelSpoolerBody, _sess: dict = Depends(
 @app.get("/api/counter/kiosk-info")
 async def counter_kiosk_info(_sess: dict = Depends(require_owner)):
     s = db.get_settings()
-    tunnel_kiosk = f"{_active_tunnel_url.rstrip('/')}/k/{auth.get_kiosk_secret()}" if _active_tunnel_url else ""
+    perm_base = str(s.get("permanent_base_url") or "").strip().rstrip("/")
+    is_perm = bool(perm_base.startswith("https://"))
+    pub_url = _public_kiosk_url()
     return {
         "kiosk_url": _kiosk_url(),
-        "tunnel_url": tunnel_kiosk,
-        "tunnel_live": bool(_active_tunnel_url),
+        "tunnel_url": pub_url if (is_perm or _active_tunnel_url) else "",
+        "public_url": pub_url,
+        "is_permanent_qr": is_perm,
+        "store_slug": _store_slug(s),
+        "tunnel_live": bool(is_perm or _active_tunnel_url),
         "staff_url": _staff_url(),
         "shop_name": s["shop_name"],
         "org_id": s.get("org_id", ""),
         "default_mode": s.get("default_mode", "5g_drop"),
     }
+
+
+@app.get("/api/counter/kiosk-qr")
+async def counter_kiosk_qr(_sess: dict = Depends(require_owner)):
+    png = _make_qr_png(_public_kiosk_url())
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/counter/tunnel-qr")
@@ -3663,16 +4205,212 @@ async def counter_staff_qr(_sess: dict = Depends(require_owner)):
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
-@app.get("/api/counter/kiosk-qr")
-async def counter_kiosk_qr(_sess: dict = Depends(require_owner)):
+@app.get("/api/counter/kiosk-qr-wifi")
+async def counter_kiosk_qr_wifi(_sess: dict = Depends(require_owner)):
     png = _make_qr_png(_kiosk_url())
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/counter/viewer/page/{source_type}/{item_id}")
+async def counter_viewer_page(
+    source_type: str,
+    item_id: str,
+    page: int = 0,
+    max_width: int = Query(1800, ge=400, le=2600),
+    rotate: int = Query(0),
+    _sess: dict = Depends(require_counter),
+):
+    from PIL import Image
+    obj, p, st = _resolve_prep_item(source_type, item_id)
+    pw = _get_pdf_pw(st, obj["id"])
+    png = await asyncio.to_thread(print_engine.render_preview_png, p, page, max_width, pw)
+    deg = int(rotate or 0) % 360
+    if deg in (90, 180, 270):
+        im = Image.open(io.BytesIO(png)).convert("RGB").rotate(-deg, expand=True)
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+        png = buf.getvalue()
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+class ViewerUnlockBody(BaseModel):
+    source_type: str
+    item_id: str
+    password: str
+
+
+@app.post("/api/counter/viewer/unlock")
+async def counter_viewer_unlock(body: ViewerUnlockBody, _sess: dict = Depends(require_counter)):
+    """Unlock any password-protected PDF strictly in RAM (disk file stays encrypted!)."""
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    try:
+        pages = print_engine.get_document_pages(p, pdf_password=body.password)
+    except PermissionError:
+        raise HTTPException(status_code=401, detail="Wrong PDF password.")
+    _set_pdf_pw(st, obj["id"], body.password)
+    return {"ok": True, "pages": pages, "locked_on_disk": True}
+
+
+class ViewerPrintAreaBody(BaseModel):
+    source_type: str
+    item_id: str
+    page: int = 0
+    crop: dict[str, float] | None = None  # normalized {x0,y0,x1,y1} in 0..1
+    layout: dict[str, Any] | None = None  # {paper_size, orientation, x_norm, y_norm, w_norm, h_norm, cut_border, rotate_deg}
+    printer_name: str = ""
+    color_mode: str = "color"
+    copies: int = 1
+    scale_mode: str = ""
+    rotate_deg: int = 0
+    pdf_password: str = ""
+
+
+@app.post("/api/counter/viewer/print-area")
+async def counter_viewer_print_area(body: ViewerPrintAreaBody, request: Request, sess: dict = Depends(require_counter)):
+    """Print full page OR exact WYSIWYG Crop-to-A4 placed layout at 300 DPI.
+    For 'job' items, AUTOMATICALLY approves & marks the order printed/completed!"""
+    from PIL import Image
+    obj, p, st = _resolve_prep_item(body.source_type, body.item_id)
+    pw = _get_pdf_pw(st, obj["id"], body.pdf_password)
+    s = db.get_settings()
+    chosen_printer = (body.printer_name or "").strip()
+    if not chosen_printer:
+        if body.color_mode == "color":
+            chosen_printer = s.get("default_printer_color") or print_engine.get_default_printer()
+        else:
+            chosen_printer = s.get("default_printer_bw") or print_engine.get_default_printer()
+    if not chosen_printer:
+        raise HTTPException(status_code=400, detail="No printer configured. Pick a default printer in 02 PRINTERS.")
+
+    # Render high-res image in RAM (300 DPI target width ~2480px)
+    png_bytes = await asyncio.to_thread(print_engine.render_preview_png, p, body.page, 2480, pw)
+    im = Image.open(io.BytesIO(png_bytes)).convert("RGB")
+    rot = int((body.layout or {}).get("rotate_deg", body.rotate_deg) or 0) % 360
+    if rot in (90, 180, 270):
+        im = im.rotate(-rot, expand=True)
+
+    area_note = "full page"
+    if body.crop and isinstance(body.crop, dict):
+        x0 = max(0.0, min(1.0, float(body.crop.get("x0", 0.0))))
+        y0 = max(0.0, min(1.0, float(body.crop.get("y0", 0.0))))
+        x1 = max(0.0, min(1.0, float(body.crop.get("x1", 1.0))))
+        y1 = max(0.0, min(1.0, float(body.crop.get("y1", 1.0))))
+        if (x1 - x0) > 0.02 and (y1 - y0) > 0.02:
+            iw, ih = im.size
+            im = im.crop((int(x0 * iw), int(y0 * ih), int(x1 * iw), int(y1 * ih)))
+            area_note = f"crop ({int((x1-x0)*100)}%×{int((y1-y0)*100)}%)"
+
+    eff_color = body.color_mode if body.color_mode in ("bw", "color") else "color"
+    copies = max(1, min(50, int(body.copies or 1)))
+    tmp_img: Path | None = None
+    try:
+        if body.layout and isinstance(body.layout, dict):
+            lay = body.layout
+            paper_size = str(lay.get("paper_size") or "A4").upper()
+            orient = "landscape" if str(lay.get("orientation") or "portrait").lower() == "landscape" else "portrait"
+            sheet = await asyncio.to_thread(
+                print_engine.compose_layout_sheet,
+                im,
+                paper_size,
+                orient,
+                float(lay.get("x_norm", 0.05)),
+                float(lay.get("y_norm", 0.05)),
+                float(lay.get("w_norm", 0.90)),
+                float(lay.get("h_norm", 0.90)),
+                bool(lay.get("cut_border", False)),
+                eff_color,
+            )
+            area_note = f"{paper_size} {orient} layout"
+            sheets, _is_virt = await asyncio.to_thread(
+                print_engine.print_composed_sheet_silent,
+                sheet,
+                f"TrayBeam - {obj['filename'][:28]} (p{body.page + 1})",
+                chosen_printer,
+                copies,
+                eff_color,
+                TEMP_DIR,
+                BASE_DIR,
+            )
+        else:
+            tmp_img = TEMP_DIR / f"crop_{uuid.uuid4().hex}.png"
+            im.save(tmp_img, format="PNG")
+            eff_scale = (
+                "actual"
+                if str(body.scale_mode or s.get("print_scale_mode") or "fit").strip().lower() == "actual"
+                else "fit"
+            )
+            sheets, _is_virt = await asyncio.to_thread(
+                print_engine.print_job_silent,
+                tmp_img,
+                f"TrayBeam - {obj['filename'][:28]} (p{body.page + 1})",
+                chosen_printer,
+                copies,
+                eff_color,
+                "all",
+                "auto",
+                False,
+                1,
+                TEMP_DIR,
+                None,
+                eff_scale,
+                BASE_DIR,
+            )
+        ok, msg = True, f"Sent {sheets} sheet(s) to {chosen_printer}"
+    except Exception as e:
+        ok, msg = False, str(e)
+    finally:
+        if tmp_img is not None:
+            secure_delete(tmp_img)
+
+    if not ok:
+        raise HTTPException(status_code=500, detail=msg)
+
+    # AUTO-APPROVE job directly when printed from Viewer!
+    updated_job = None
+    if st == "job":
+        updated_job = db.update_job(
+            obj["id"],
+            status="completed",
+            printer_name=chosen_printer,
+            approved_by=_actor_label(sess),
+            status_message=f"Printed {area_note} (page {body.page + 1}) directly from Viewer.",
+        )
+        if updated_job:
+            _notify_job(updated_job)
+
+    db.log_audit(
+        _actor_label(sess),
+        "viewer_print_area",
+        f"Printed {area_note} of {obj['filename']} (p{body.page + 1}) on {chosen_printer}",
+        request.client.host if request and request.client else "",
+    )
+    return {"ok": True, "message": f"Sent {area_note} to {chosen_printer}!", "job": updated_job}
+
+
+@app.get("/s/{store_slug}", include_in_schema=False)
+async def serve_store_slug_main(store_slug: str, request: Request, t: str = Query("")):
+    """Permanent branded store URL on main app (/s/<store_slug>?t=<secret>)."""
+    return await _handle_store_slug(store_slug, request, t)
+
+
+async def _handle_store_slug(store_slug: str, request: Request, t: str = ""):
+    expected = auth.get_kiosk_secret()
+    cur_slug = _store_slug()
+    if store_slug.strip().lower() not in {cur_slug, expected.lower()}:
+        return HTMLResponse("<h2>Store QR not found. Please scan the latest QR at the counter.</h2>", status_code=404)
+    if t and t != expected:
+        return HTMLResponse("<h2>Counter QR was reset. Please scan the new QR at the print counter.</h2>", status_code=403)
+    if not t:
+        return HTMLResponse("<h2>Scan the counter QR code to start printing securely.</h2>", status_code=403)
+    resp = RedirectResponse(url="/kiosk", status_code=302)
+    resp.set_cookie("traybeam_kiosk_ok", expected, max_age=86400 * 30, httponly=True, samesite="lax", secure=_is_request_https(request))
+    return resp
 
 
 @app.get("/api/counter/poster", response_class=HTMLResponse)
 async def counter_poster(_sess: dict = Depends(require_owner)):
     s = db.get_settings()
-    url = _kiosk_url()
+    url = _public_kiosk_url()
     wifi_line = f"<div class='wifi'>Wi-Fi: <strong>{html.escape(s['wifi_name'])}</strong></div>" if s.get("wifi_name") else ""
     cur = html.escape(s["currency"])
     return HTMLResponse(f"""<!DOCTYPE html>
@@ -4458,7 +5196,7 @@ async def owner_dropzone_download(filename: str, _sess: dict = Depends(require_c
     path = (dz / safe).resolve()
     if not path.is_file() or dz.resolve() not in path.parents:
         raise HTTPException(status_code=404, detail="File not found.")
-    return FileResponse(path, filename=path.name)
+    return _serve_file_preserving_lock(path, path.name, "dropzone", path.name)
 
 
 @app.delete("/api/owner/dropzone/{filename}")
@@ -4817,11 +5555,13 @@ _KIOSK_STATIC_ALLOW = {"kiosk.css", "kiosk.js", "kiosk-icon-192.png", "kiosk-ico
 async def _k_static(fname: str):
     if fname not in _KIOSK_STATIC_ALLOW:
         raise HTTPException(status_code=404, detail="Not found.")
-    return FileResponse(STATIC_DIR / fname)
+    return FileResponse(STATIC_DIR / fname, headers={"Cache-Control": "no-store"})
 
 
 kiosk_app.add_api_route("/k/{secret}", serve_kiosk_qr, methods=["GET"], include_in_schema=False)
 kiosk_app.add_api_route("/kiosk", serve_kiosk, methods=["GET"], include_in_schema=False)
+kiosk_app.add_api_route("/s/{store_slug}", serve_store_slug_main, methods=["GET"], include_in_schema=False)
+kiosk_app.add_api_route("/{store_slug}", serve_store_slug_main, methods=["GET"], include_in_schema=False)
 kiosk_app.add_api_route("/manifest.webmanifest", kiosk_manifest, methods=["GET"], include_in_schema=False)
 kiosk_app.add_api_route("/sw.js", kiosk_service_worker, methods=["GET"], include_in_schema=False)
 kiosk_app.add_api_route("/api/kiosk/info", kiosk_info, methods=["GET"])
@@ -4833,6 +5573,14 @@ kiosk_app.add_api_route("/api/kiosk/send-locked", kiosk_send_locked_pdf, methods
 kiosk_app.add_api_route("/api/kiosk/my-jobs", kiosk_my_jobs, methods=["GET"])
 kiosk_app.add_api_route("/api/kiosk/my-jobs/{job_id}", kiosk_cancel_my_job, methods=["DELETE"])
 kiosk_app.add_api_route("/api/kiosk/receipt/{job_id}", kiosk_receipt, methods=["GET"], response_class=HTMLResponse)
+kiosk_app.add_api_route("/api/kiosk/upi-qr", kiosk_upi_qr, methods=["GET"])
+kiosk_app.add_api_route("/api/kiosk/my-jobs/{job_id}/upi-qr", kiosk_job_upi_qr, methods=["GET"])
+kiosk_app.add_api_route("/api/kiosk/my-jobs/{job_id}/payment-choice", kiosk_set_payment_choice, methods=["POST"])
+kiosk_app.add_api_route("/api/kiosk/my-jobs/{job_id}/claim-paid", kiosk_claim_job_paid, methods=["POST"])
+kiosk_app.add_api_route("/api/kiosk/quick-collect", kiosk_quick_collect_list, methods=["GET"])
+kiosk_app.add_api_route("/api/kiosk/pay-counter", kiosk_pay_counter, methods=["POST"])
+kiosk_app.add_api_route("/api/kiosk/quick-collect/{qc_id}/upi-qr", kiosk_qc_upi_qr, methods=["GET"])
+kiosk_app.add_api_route("/api/kiosk/quick-collect/{qc_id}/claim-paid", kiosk_quick_collect_claim, methods=["POST"])
 kiosk_app.add_api_route("/api/kiosk/exchange", kiosk_exchange_list, methods=["GET"])
 kiosk_app.add_api_route("/api/kiosk/exchange/upload", kiosk_exchange_upload, methods=["POST"])
 kiosk_app.add_api_route("/api/kiosk/exchange/download/{file_id}", kiosk_exchange_download, methods=["GET"])

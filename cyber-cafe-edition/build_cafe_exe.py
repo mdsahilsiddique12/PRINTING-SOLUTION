@@ -43,6 +43,11 @@ def main() -> None:
         f"{BASE_DIR / 'static'};static",
         "--add-data",
         f"{BASE_DIR / 'assets'};assets",
+        *(
+            ["--add-data", f"{BASE_DIR / 'bin' / 'SumatraPDF.exe'};bin"]
+            if (BASE_DIR / "bin" / "SumatraPDF.exe").is_file()
+            else []
+        ),
         "--collect-all",
         "webview",
         "--collect-all",

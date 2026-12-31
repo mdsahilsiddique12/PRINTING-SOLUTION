@@ -49,6 +49,13 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "watch_auto_print": False,
     "watch_color_mode": "bw",
     "receipt_footer": "Thank you for printing with us!",
+    "print_scale_mode": "fit",
+    "store_slug": "",
+    "permanent_base_url": "",
+    "cf_tunnel_token": "",
+    "pay_before_print": False,
+    "upi_id": "",
+    "upi_payee_name": "",
     "update_feed_url": "",
     "dismissed_update_notice": "",
     "last_update_check": 0.0,
@@ -134,6 +141,10 @@ class CafeDatabase:
                     price REAL NOT NULL DEFAULT 0.0,
                     currency TEXT NOT NULL DEFAULT '₹',
                     paid INTEGER NOT NULL DEFAULT 0,
+                    payment_choice TEXT NOT NULL DEFAULT '',
+                    payment_method TEXT NOT NULL DEFAULT '',
+                    payment_claimed INTEGER NOT NULL DEFAULT 0,
+                    payment_claimed_at REAL,
                     status TEXT NOT NULL DEFAULT 'awaiting_approval',
                     status_message TEXT NOT NULL DEFAULT '',
                     wiped INTEGER NOT NULL DEFAULT 0,
@@ -182,14 +193,44 @@ class CafeDatabase:
                     created_at REAL NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS quick_collects (
+                    id TEXT PRIMARY KEY,
+                    receipt_no INTEGER NOT NULL,
+                    customer_token TEXT NOT NULL DEFAULT '',
+                    customer_name TEXT NOT NULL DEFAULT 'Walk-In Customer',
+                    service_tag TEXT NOT NULL DEFAULT 'Custom',
+                    amount REAL NOT NULL DEFAULT 0.0,
+                    currency TEXT NOT NULL DEFAULT '₹',
+                    note TEXT NOT NULL DEFAULT '',
+                    paid INTEGER NOT NULL DEFAULT 0,
+                    payment_choice TEXT NOT NULL DEFAULT '',
+                    payment_method TEXT NOT NULL DEFAULT '',
+                    payment_claimed INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL
+                );
+
                 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
                 CREATE INDEX IF NOT EXISTS idx_jobs_created ON jobs(created_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_jobs_ticket ON jobs(ticket_no);
                 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_logs(ts DESC);
                 CREATE INDEX IF NOT EXISTS idx_exchange_cust ON exchange_files(customer_token, created_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_exchange_created ON exchange_files(created_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_qc_created ON quick_collects(created_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_qc_cust ON quick_collects(customer_token, created_at DESC);
                 """
             )
+            # Safe schema migration for existing installations
+            job_cols = {r["name"] for r in conn.execute("PRAGMA table_info(jobs)").fetchall()}
+            if "payment_method" not in job_cols:
+                conn.execute("ALTER TABLE jobs ADD COLUMN payment_method TEXT NOT NULL DEFAULT ''")
+            if "payment_choice" not in job_cols:
+                conn.execute("ALTER TABLE jobs ADD COLUMN payment_choice TEXT NOT NULL DEFAULT ''")
+            if "payment_claimed" not in job_cols:
+                conn.execute("ALTER TABLE jobs ADD COLUMN payment_claimed INTEGER NOT NULL DEFAULT 0")
+            if "payment_claimed_at" not in job_cols:
+                conn.execute("ALTER TABLE jobs ADD COLUMN payment_claimed_at REAL")
             # Seed default settings
             for k, v in DEFAULT_SETTINGS.items():
                 conn.execute(
@@ -239,8 +280,22 @@ class CafeDatabase:
                     v = max(0.0, float(v))
                 elif k == "max_upload_mb":
                     v = max(5, min(250, int(v)))
-                elif k in {"auto_delete_after_print", "smart_routing_enabled", "kiosk_enabled", "use_default_printers", "default_printer_prompt_dismissed", "watch_enabled", "watch_auto_print"}:
+                elif k in {"auto_delete_after_print", "smart_routing_enabled", "kiosk_enabled", "use_default_printers", "default_printer_prompt_dismissed", "watch_enabled", "watch_auto_print", "pay_before_print"}:
                     v = bool(v)
+                elif k == "store_slug":
+                    import re as _re
+                    v = _re.sub(r"[^a-z0-9-]+", "-", str(v or "").strip().lower()).strip("-")[:40]
+                elif k == "permanent_base_url":
+                    s_url = str(v or "").strip().rstrip("/")
+                    v = s_url if (not s_url or s_url.startswith("https://")) else ""
+                elif k == "cf_tunnel_token":
+                    raw_tok = str(v or "").strip()
+                    if "--token" in raw_tok:
+                        raw_tok = raw_tok.split("--token", 1)[1].strip()
+                    elif "service install" in raw_tok:
+                        raw_tok = raw_tok.split("service install", 1)[1].strip()
+                    raw_tok = raw_tok.split()[0].strip("\"'") if raw_tok else ""
+                    v = raw_tok[:1024]
                 elif k in {"uploads_dir", "exchange_dir", "dropzone_dir", "watch_folder"}:
                     v = str(v).strip()[:260]
                 elif k == "update_feed_url":
@@ -253,6 +308,8 @@ class CafeDatabase:
                     v = "color" if str(v).strip() == "color" else "bw"
                 elif k == "default_mode":
                     v = "wifi" if str(v).strip() == "wifi" else "5g_drop"
+                elif k == "print_scale_mode":
+                    v = "actual" if str(v).strip().lower() == "actual" else "fit"
                 else:
                     v = str(v).strip()[:120]
                 conn.execute(
@@ -316,8 +373,8 @@ class CafeDatabase:
                     id, ticket_no, customer_name, customer_token, filename, stored_path, ext,
                     file_size, total_pages, billable_pages, page_range, copies, color_mode,
                     paper_size, duplex, nup, orientation, note, printer_name, price, currency,
-                    paid, status, status_message, wiped, source, created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    paid, payment_choice, status, status_message, wiped, source, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     job["id"],
@@ -342,6 +399,7 @@ class CafeDatabase:
                     float(job["price"]),
                     job["currency"],
                     1 if job.get("paid") else 0,
+                    str(job.get("payment_choice") or "").lower() if str(job.get("payment_choice") or "").lower() in ("cash", "upi") else "",
                     job.get("status", "awaiting_approval"),
                     job.get("status_message", "Waiting for counter approval."),
                     0,
@@ -357,6 +415,7 @@ class CafeDatabase:
         d = dict(r)
         d["duplex"] = bool(d["duplex"])
         d["paid"] = bool(d["paid"])
+        d["payment_claimed"] = bool(d.get("payment_claimed", 0))
         d["wiped"] = bool(d["wiped"])
         return d
 
@@ -399,6 +458,10 @@ class CafeDatabase:
             "status_message",
             "printer_name",
             "paid",
+            "payment_choice",
+            "payment_method",
+            "payment_claimed",
+            "payment_claimed_at",
             "wiped",
             "completed_at",
             "copies",
@@ -415,7 +478,7 @@ class CafeDatabase:
         for k, v in fields.items():
             if k not in allowed:
                 continue
-            if k in {"paid", "wiped", "duplex"}:
+            if k in {"paid", "wiped", "duplex", "payment_claimed"}:
                 v = 1 if v else 0
             cols.append(f"{k} = ?")
             vals.append(v)
@@ -462,12 +525,35 @@ class CafeDatabase:
                         COALESCE(SUM(CASE WHEN status='completed' AND color_mode='color' THEN ((billable_pages + nup - 1) / nup) * copies ELSE 0 END), 0) AS color_sheets,
                         COALESCE(SUM(CASE WHEN status='completed' THEN price ELSE 0 END), 0.0) AS total_revenue,
                         COALESCE(SUM(CASE WHEN paid=1 THEN price ELSE 0 END), 0.0) AS paid_revenue,
+                        COALESCE(SUM(CASE WHEN paid=1 AND payment_method='cash' THEN price ELSE 0 END), 0.0) AS paid_cash,
+                        COALESCE(SUM(CASE WHEN paid=1 AND payment_method='upi' THEN price ELSE 0 END), 0.0) AS paid_upi,
                         COALESCE(SUM(CASE WHEN status='completed' AND paid=0 THEN price ELSE 0 END), 0.0) AS unpaid_revenue
                     FROM jobs
                     WHERE created_at >= ?
                     """,
                     (since_ts,),
                 ).fetchone()
+                qrow = conn.execute(
+                    """
+                    SELECT
+                        COUNT(*) AS qc_count,
+                        COALESCE(SUM(CASE WHEN paid=1 THEN amount ELSE 0 END), 0.0) AS qc_paid,
+                        COALESCE(SUM(CASE WHEN paid=1 AND payment_method='cash' THEN amount ELSE 0 END), 0.0) AS qc_cash,
+                        COALESCE(SUM(CASE WHEN paid=1 AND payment_method='upi' THEN amount ELSE 0 END), 0.0) AS qc_upi,
+                        COALESCE(SUM(CASE WHEN status='pending' AND paid=0 THEN amount ELSE 0 END), 0.0) AS qc_unpaid
+                    FROM quick_collects
+                    WHERE status != 'cancelled' AND created_at >= ?
+                    """,
+                    (since_ts,),
+                ).fetchone()
+                p_paid = float(row["paid_revenue"])
+                p_cash = float(row["paid_cash"])
+                p_upi = float(row["paid_upi"])
+                p_unpaid = float(row["unpaid_revenue"])
+                qc_paid = float(qrow["qc_paid"])
+                qc_cash = float(qrow["qc_cash"])
+                qc_upi = float(qrow["qc_upi"])
+                qc_unpaid = float(qrow["qc_unpaid"])
                 return {
                     "jobs": int(row["jobs"]),
                     "completed_jobs": int(row["completed_jobs"]),
@@ -475,8 +561,19 @@ class CafeDatabase:
                     "bw_sheets": int(row["bw_sheets"]),
                     "color_sheets": int(row["color_sheets"]),
                     "total_revenue": round(float(row["total_revenue"]), 2),
-                    "paid_revenue": round(float(row["paid_revenue"]), 2),
-                    "unpaid_revenue": round(float(row["unpaid_revenue"]), 2),
+                    "paid_revenue": round(p_paid, 2),
+                    "paid_cash": round(p_cash, 2),
+                    "paid_upi": round(p_upi, 2),
+                    "unpaid_revenue": round(p_unpaid, 2),
+                    "qc_count": int(qrow["qc_count"]),
+                    "qc_paid_revenue": round(qc_paid, 2),
+                    "qc_paid_cash": round(qc_cash, 2),
+                    "qc_paid_upi": round(qc_upi, 2),
+                    "qc_unpaid_revenue": round(qc_unpaid, 2),
+                    "grand_paid_revenue": round(p_paid + qc_paid, 2),
+                    "grand_paid_cash": round(p_cash + qc_cash, 2),
+                    "grand_paid_upi": round(p_upi + qc_upi, 2),
+                    "grand_unpaid_revenue": round(p_unpaid + qc_unpaid, 2),
                 }
 
         # Last 7 days daily breakdown for revenue chart
@@ -515,6 +612,17 @@ class CafeDatabase:
                 (month_start,),
             ).fetchall()
 
+            qc_tag_rows = conn.execute(
+                """
+                SELECT service_tag, COUNT(*) AS cnt, COALESCE(SUM(amount), 0.0) AS revenue
+                FROM quick_collects
+                WHERE paid=1 AND status != 'cancelled' AND created_at >= ?
+                GROUP BY service_tag
+                ORDER BY revenue DESC
+                """,
+                (month_start,),
+            ).fetchall()
+
         return {
             "today": _agg(today_start),
             "week": _agg(week_start),
@@ -524,7 +632,102 @@ class CafeDatabase:
                 {"printer": r["printer_name"], "jobs": int(r["jobs"]), "revenue": round(float(r["revenue"]), 2)}
                 for r in printer_rows
             ],
+            "by_service_month": [
+                {"tag": r["service_tag"], "count": int(r["cnt"]), "revenue": round(float(r["revenue"]), 2)}
+                for r in qc_tag_rows
+            ],
         }
+
+    # ---------- Quick Collect Counter Billing ----------
+    def next_qc_no(self) -> int:
+        day_start = datetime.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        with self._lock, self._conn() as conn:
+            row = conn.execute(
+                "SELECT MAX(receipt_no) AS mx FROM quick_collects WHERE created_at >= ?",
+                (day_start,),
+            ).fetchone()
+            mx = row["mx"] if row and row["mx"] else 500
+            return int(mx) + 1
+
+    def _row_to_qc(self, r: sqlite3.Row) -> dict[str, Any]:
+        d = dict(r)
+        d["paid"] = bool(d["paid"])
+        d["payment_claimed"] = bool(d.get("payment_claimed", 0))
+        return d
+
+    def create_quick_collect(self, item: dict[str, Any]) -> dict[str, Any]:
+        now = time.time()
+        with self._lock, self._conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO quick_collects(
+                    id, receipt_no, customer_token, customer_name, service_tag,
+                    amount, currency, note, paid, payment_method, payment_claimed,
+                    status, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    item["id"],
+                    int(item["receipt_no"]),
+                    str(item.get("customer_token") or ""),
+                    str(item.get("customer_name") or "Walk-In Customer")[:48],
+                    str(item.get("service_tag") or "Custom")[:32],
+                    round(max(0.0, float(item.get("amount") or 0.0)), 2),
+                    str(item.get("currency") or "₹")[:4],
+                    str(item.get("note") or "")[:160],
+                    0,
+                    "",
+                    0,
+                    "pending",
+                    now,
+                    now,
+                ),
+            )
+            conn.commit()
+        return self.get_quick_collect(item["id"]) or {}
+
+    def get_quick_collect(self, qc_id: str) -> dict[str, Any] | None:
+        with self._lock, self._conn() as conn:
+            r = conn.execute("SELECT * FROM quick_collects WHERE id = ?", (qc_id,)).fetchone()
+            return self._row_to_qc(r) if r else None
+
+    def list_quick_collects(self, limit: int = 40) -> list[dict[str, Any]]:
+        with self._lock, self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM quick_collects WHERE status != 'cancelled' ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            return [self._row_to_qc(r) for r in rows]
+
+    def list_customer_quick_collects(self, customer_token: str) -> list[dict[str, Any]]:
+        if not customer_token:
+            return []
+        with self._lock, self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM quick_collects WHERE customer_token = ? AND status = 'pending' ORDER BY created_at DESC LIMIT 10",
+                (customer_token,),
+            ).fetchall()
+            return [self._row_to_qc(r) for r in rows]
+
+    def update_quick_collect(self, qc_id: str, **fields: Any) -> dict[str, Any] | None:
+        allowed = {"paid", "payment_method", "payment_claimed", "status", "amount", "note", "service_tag"}
+        cols, vals = [], []
+        for k, v in fields.items():
+            if k not in allowed:
+                continue
+            if k in {"paid", "payment_claimed"}:
+                v = 1 if v else 0
+            cols.append(f"{k} = ?")
+            vals.append(v)
+        if not cols:
+            return self.get_quick_collect(qc_id)
+        cols.append("updated_at = ?")
+        vals.append(time.time())
+        vals.append(qc_id)
+        with self._lock, self._conn() as conn:
+            conn.execute(f"UPDATE quick_collects SET {', '.join(cols)} WHERE id = ?", vals)
+            conn.commit()
+        return self.get_quick_collect(qc_id)
 
     def export_jobs_range(self, days: int = 30) -> list[dict[str, Any]]:
         since = time.time() - max(1, days) * 86400

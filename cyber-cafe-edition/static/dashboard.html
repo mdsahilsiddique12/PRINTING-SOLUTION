@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/dashboard.css" />
+  <link rel="stylesheet" href="/static/dashboard.css?v=3.2.4" />
 </head>
 <body>
   <!-- Login Gate -->
@@ -73,6 +73,7 @@
           <div class="tele-cell tele-hide-md"><span class="tele-k">WATCHED_DIR</span><strong id="telWatch">OFF</strong></div>
         </div>
         <div class="top-right">
+          <button type="button" id="quickCollectNavBtn" class="btn btn-hot btn-sm" title="Quick Collect UPI/Cash payment for walk-in services (C)">₹ QUICK COLLECT</button>
           <button type="button" id="launcherNavBtn" class="btn btn-sm hidden" title="Open Server &amp; QR Window (Host PC only)">⌂ QR / LAUNCHER</button>
           <button id="themeBtn" class="btn btn-sm" title="Switch Light / Graphite Dark theme (D)">LIGHT | DARK</button>
           <button id="langBtn" class="btn btn-sm" title="Switch English / Hindi">EN | हिं</button>
@@ -151,12 +152,25 @@
             <label class="chk" style="margin:0"><input type="checkbox" id="dpToggle" /> Auto-assign by job type</label>
           </div>
           <p class="muted" style="margin-top:-6px;margin-bottom:12px">Customers never see or choose printers. Incoming jobs automatically pick your default printer below — you can still override per order before approving.</p>
-          <div class="grid2" style="grid-template-columns:repeat(3,1fr)">
+          <div class="grid2" style="grid-template-columns:repeat(4,1fr)">
             <div class="field"><label>Default B&amp;W Printer</label><select id="dpBw" class="select"></select></div>
             <div class="field"><label>Default Color Printer</label><select id="dpColor" class="select"></select></div>
             <div class="field"><label>Default Other / A3 Printer</label><select id="dpOther" class="select"></select></div>
+            <div class="field">
+              <label>A4 300 DPI Scaling</label>
+              <select id="dpScaleMode" class="select">
+                <option value="fit">Fit to Page (With Margins)</option>
+                <option value="actual">100% Actual Size</option>
+              </select>
+            </div>
           </div>
-          <button id="dpSaveBtn" class="btn btn-hot btn-sm">Save Default Printers</button>
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:8px">
+            <button id="dpSaveBtn" class="btn btn-hot btn-sm">Save Default Printers</button>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span id="sumatraStatusBadge" class="badge">Print Engine: A4 300 DPI GDI</span>
+              <button type="button" id="installSumatraBtn" class="btn btn-sm owner-only">Install SumatraPDF CLI (~7 MB)</button>
+            </div>
+          </div>
         </div>
         <div class="card mt">
           <div class="card-h"><h3>Registered Windows Printers &amp; Smart Routing</h3></div>
@@ -248,6 +262,11 @@
         </div>
 
         <div class="card mt">
+          <div class="card-h"><h3>Unified Daily Hisaab (Print Orders + Quick Collect Services)</h3></div>
+          <div id="serviceStatsList" class="list"></div>
+        </div>
+
+        <div class="card mt">
           <div class="card-h"><h3>Printer Usage This Month</h3></div>
           <div id="printerStatsList" class="list"></div>
         </div>
@@ -273,6 +292,19 @@
               <div class="field"><label>Shop Name</label><input id="sShopName" class="input" /></div>
               <div class="field"><label>Currency Symbol</label><input id="sCurrency" class="input" maxlength="4" /></div>
               <div class="field"><label>Wi-Fi Name (on Poster)</label><input id="sWifi" class="input" /></div>
+            </div>
+            <div class="grid4" style="margin-top:8px">
+              <div class="field"><label>Store Slug (Permanent QR)</label><input id="sStoreSlug" class="input" placeholder="e.g. sharmacafe" maxlength="40" /></div>
+              <div class="field"><label>Permanent Domain (Optional HTTPS)</label><input id="sPermBase" class="input" placeholder="https://traybeam.in" /></div>
+              <div class="field" style="grid-column:span 2"><label>Cloudflare Named Tunnel Token (Optional — Permanent Link)</label><input id="sCfToken" type="password" class="input" placeholder="Leave blank for instant Quick Tunnel fallback" /></div>
+            </div>
+            <div class="grid4" style="margin-top:8px;align-items:end">
+              <div class="field"><label>UPI ID (Auto-Amount QR)</label><input id="sUpiId" class="input" placeholder="e.g. shopname@ybl" /></div>
+              <div class="field"><label>UPI Payee Name</label><input id="sUpiName" class="input" placeholder="e.g. Sharma Cyber Cafe" /></div>
+              <div class="field" style="grid-column:span 2;padding-bottom:8px">
+                <label class="chk" style="margin:0"><input type="checkbox" id="sPayBeforePrint" /> Require Payment Before Print (locks Approve until UPI/Cash verified)</label>
+                <div class="jmeta" style="margin-top:4px">Tip: Use your free <strong>Paytm / PhonePe / GPay Business Merchant UPI ID</strong> so 1-tap phone links work reliably and your counter Soundbox announces every payment.</div>
+              </div>
             </div>
           </div>
 
@@ -905,18 +937,168 @@
     </div>
   </div>
 
-  <!-- Document Preview Modal -->
-  <div id="previewModal" class="modal hidden">
-    <div class="modal-card">
+  <!-- In-App Receipt Modal (Fixes WebView2 external-browser 401 login error!) -->
+  <div id="receiptModal" class="modal hidden">
+    <div class="modal-card" style="max-width:440px;width:94vw">
       <div class="modal-h">
-        <strong id="pvTitle">Preview</strong>
-        <button id="pvClose" class="btn btn-sm">✕</button>
+        <strong id="rcptTitle">Print Receipt</strong>
+        <div class="row-btns">
+          <button type="button" id="rcptPrintBtn" class="btn btn-hot btn-sm">🖨 Print Receipt</button>
+          <button type="button" id="rcptCloseBtn" class="btn btn-sm">✕</button>
+        </div>
       </div>
-      <div class="pv-box"><img id="pvImg" alt="Document preview" /></div>
-      <div class="pv-pager">
-        <button id="pvPrev" class="btn btn-sm">← Prev</button>
-        <span id="pvPageLbl" class="muted">1 / 1</span>
-        <button id="pvNext" class="btn btn-sm">Next →</button>
+      <iframe id="rcptFrame" title="Receipt" style="width:100%;height:70vh;border:1px solid var(--line);background:#fff;border-radius:4px"></iframe>
+    </div>
+  </div>
+
+  <!-- Large 85vw×85vh Document Viewer + Interactive Crop & A4 Sheet Placement Canvas -->
+  <div id="previewModal" class="modal hidden">
+    <div class="modal-card pv-lightbox">
+      <!-- Header: Title + 3-Step Workflow Tabs + Close -->
+      <div class="modal-h pv-head">
+        <div style="min-width:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <strong id="pvTitle" style="font-size:1rem">Document Viewer</strong>
+          <span id="pvCropBadge" class="badge hidden">Cropped</span>
+        </div>
+        <div class="pv-mode-tabs" role="tablist">
+          <button type="button" class="pv-mtab active" data-pvmode="view">1. View</button>
+          <button type="button" class="pv-mtab" data-pvmode="crop">2. Crop Area</button>
+          <button type="button" class="pv-mtab" data-pvmode="layout">3. Place on Sheet</button>
+        </div>
+        <button type="button" id="pvClose" class="btn btn-sm" title="Close (Esc)">✕</button>
+      </div>
+
+      <!-- Password Unlock Bar (PDF locked on disk, unlocked strictly in RAM) -->
+      <div id="pvPassRow" class="row-btns hidden" style="padding:0 2px">
+        <input id="pvPdfPass" type="password" class="input" placeholder="Protected PDF — enter password to unlock in RAM (stays locked on download)" style="flex:1" />
+        <button type="button" id="pvUnlockBtn" class="btn btn-hot btn-sm">Unlock in App</button>
+      </div>
+
+      <!-- MODE 1 & 2: VIEW / CROP WORKSPACE -->
+      <div id="pvViewPane" class="pv-body">
+        <div class="pv-toolbar">
+          <div class="row-btns" style="gap:4px">
+            <button type="button" id="pvPrev" class="btn btn-sm">← Prev</button>
+            <span id="pvPageLbl" class="pv-lbl">Page 1 of 1</span>
+            <button type="button" id="pvNext" class="btn btn-sm">Next →</button>
+          </div>
+          <div class="row-btns" style="gap:4px">
+            <button type="button" id="pvZoomOut" class="btn btn-sm" title="Zoom out">−</button>
+            <button type="button" id="pvZoomFit" class="btn btn-sm" title="Fit width">Fit</button>
+            <button type="button" id="pvZoomIn" class="btn btn-sm" title="Zoom in">+</button>
+            <span id="pvZoomLbl" class="pv-lbl" style="min-width:44px;text-align:center">100%</span>
+            <button type="button" id="pvRotL" class="btn btn-sm" title="Rotate 90° CCW">↺</button>
+            <button type="button" id="pvRotR" class="btn btn-sm" title="Rotate 90° CW">↻</button>
+          </div>
+          <div id="pvCropBar" class="row-btns hidden" style="gap:4px">
+            <select id="pvAspectSel" class="select pv-mini-sel" title="Crop aspect preset">
+              <option value="free">Freeform</option>
+              <option value="id">ID Card / Aadhaar</option>
+              <option value="full">Full Page</option>
+            </select>
+            <button type="button" id="pvClearCrop" class="btn btn-sm">Reset</button>
+            <button type="button" id="pvConfirmCropBtn" class="btn btn-hot btn-sm">Confirm Crop &amp; Arrange →</button>
+          </div>
+          <div id="pvViewActions" class="row-btns" style="gap:4px">
+            <button type="button" id="pvOpenEdit" class="btn btn-sm">✎ Edit / Sign</button>
+            <button type="button" id="pvGoCropBtn" class="btn btn-sm">✂ Crop &amp; Arrange</button>
+            <button type="button" id="pvPrintFullBtn" class="btn btn-hot btn-sm">🖨 Print Page</button>
+          </div>
+        </div>
+
+        <div id="pvStage" class="pv-stage">
+          <div id="pvCanvasWrap" class="pv-canvas-wrap">
+            <img id="pvImg" alt="Document preview" draggable="false" />
+            <div id="pvCropRect" class="pv-crop-rect">
+              <span class="pv-handle pv-h-nw" data-h="nw"></span>
+              <span class="pv-handle pv-h-ne" data-h="ne"></span>
+              <span class="pv-handle pv-h-sw" data-h="sw"></span>
+              <span class="pv-handle pv-h-se" data-h="se"></span>
+            </div>
+          </div>
+        </div>
+        <div class="pv-foot">
+          <span id="pvHintText" class="muted" style="font-size:12px">Use Zoom/Rotate to inspect fine ID details, or click <strong>Crop &amp; Arrange</strong> to place any cutout precisely on an A4 sheet.</span>
+        </div>
+      </div>
+
+      <!-- MODE 3: INTERACTIVE VIRTUAL A4 / SHEET PLACEMENT CANVAS -->
+      <div id="pvLayoutPane" class="pv-layout hidden">
+        <div class="pv-sheet-stage" id="pvSheetStage">
+          <div id="pvSheet" class="pv-sheet">
+            <div id="pvMarginGuide" class="pv-margin-guide"></div>
+            <div id="pvPlacedBox" class="pv-placed-box">
+              <img id="pvPlacedImg" alt="Placed cutout" draggable="false" />
+              <span class="pv-place-resize" id="pvPlaceResize" title="Drag to resize on sheet"></span>
+            </div>
+          </div>
+          <div id="pvDimReadout" class="pv-dim-pill">A4 Portrait · — mm × — mm</div>
+        </div>
+
+        <aside class="pv-side">
+          <div class="pv-side-group">
+            <span class="pv-side-lbl">SHEET &amp; MARGINS</span>
+            <div class="row-btns" style="gap:6px">
+              <select id="plPaperSel" class="select pv-mini-sel" style="flex:1">
+                <option value="A4">A4 (210×297 mm)</option>
+                <option value="A3">A3 (297×420 mm)</option>
+                <option value="LETTER">Letter (216×279 mm)</option>
+                <option value="LEGAL">Legal (216×356 mm)</option>
+              </select>
+              <select id="plOrientSel" class="select pv-mini-sel" style="width:105px">
+                <option value="portrait">Portrait</option>
+                <option value="landscape">Landscape</option>
+              </select>
+            </div>
+            <div class="row-btns" style="gap:6px;margin-top:6px">
+              <select id="plMarginSel" class="select pv-mini-sel" style="flex:1">
+                <option value="5">5mm Safe Margin</option>
+                <option value="10">10mm Wide Margin</option>
+                <option value="0">0mm Borderless</option>
+              </select>
+              <label class="chk" style="margin:0;font-size:12px"><input type="checkbox" id="plCutBorder" /> Cut border</label>
+            </div>
+          </div>
+
+          <div class="pv-side-group">
+            <span class="pv-side-lbl">1-CLICK POSITION SNAP</span>
+            <div class="pv-snap-grid">
+              <button type="button" class="btn btn-sm" data-snap="tl">Top-Left</button>
+              <button type="button" class="btn btn-sm" data-snap="tc">Top-Center</button>
+              <button type="button" class="btn btn-sm" data-snap="c">Center</button>
+              <button type="button" class="btn btn-sm" data-snap="th">Top-Half</button>
+              <button type="button" class="btn btn-sm" data-snap="bh">Bottom-Half</button>
+              <button type="button" class="btn btn-sm" data-snap="id_top">ID Top</button>
+            </div>
+          </div>
+
+          <div class="pv-side-group">
+            <span class="pv-side-lbl">SCALE / SIZE: <strong id="plScalePct">100%</strong></span>
+            <input id="plScaleSlider" type="range" min="10" max="250" value="100" style="width:100%" />
+            <div class="row-btns" style="gap:4px;margin-top:6px">
+              <button type="button" class="btn btn-sm" data-plscale="orig" style="flex:1">100% Orig</button>
+              <button type="button" class="btn btn-sm" data-plscale="fitw" style="flex:1">Fit Width</button>
+              <button type="button" class="btn btn-sm" data-plscale="fitp" style="flex:1">Fit Page</button>
+            </div>
+          </div>
+
+          <div class="pv-side-group">
+            <span class="pv-side-lbl">PRINT OPTIONS</span>
+            <div class="row-btns" style="gap:6px">
+              <select id="plColorSel" class="select pv-mini-sel" style="flex:1">
+                <option value="color">Color</option>
+                <option value="bw">Black &amp; White</option>
+              </select>
+              <input id="plCopies" type="number" min="1" max="50" value="1" class="input" style="width:68px;min-height:30px;padding:3px 6px" title="Copies" />
+            </div>
+            <select id="plPrinterSel" class="select pv-mini-sel" style="width:100%;margin-top:6px"></select>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:6px;margin-top:auto">
+            <button type="button" id="plPrintBtn" class="btn btn-hot" style="width:100%;min-height:40px">🖨 Approve &amp; Print Sheet</button>
+            <button type="button" id="plBackCropBtn" class="btn btn-sm" style="width:100%">← Adjust Crop Area</button>
+          </div>
+        </aside>
       </div>
     </div>
   </div>
@@ -1124,7 +1306,69 @@
     </div>
   </div>
 
+  <!-- Quick Collect Terminal Modal (Zero-Fee Local UPI Gateway + Walk-In Counter QR) -->
+  <div id="quickCollectModal" class="modal hidden">
+    <div class="modal-card" style="max-width:780px;max-height:92vh;overflow-y:auto">
+      <div class="modal-h">
+        <div>
+          <div class="tag" style="margin-bottom:2px">LOCAL ZERO-FEE UPI TERMINAL // SHORTCUT [C]</div>
+          <strong style="font-size:1.15rem">₹ Quick Collect &amp; Counter Billing</strong>
+        </div>
+        <button type="button" id="qcCloseBtn" class="btn btn-sm">✕</button>
+      </div>
+      <div class="grid2" style="gap:16px;align-items:start">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="field">
+            <label>Amount (₹)</label>
+            <input id="qcAmount" type="number" step="0.5" min="1" class="input" placeholder="e.g. 50" style="font-size:1.25rem;font-weight:800;font-family:Consolas,monospace" />
+          </div>
+          <div class="field">
+            <label>Service Tag</label>
+            <div class="row-btns" id="qcTagChips" style="flex-wrap:wrap;gap:6px">
+              <button type="button" class="chip active" data-qctag="CSC Form">CSC Form</button>
+              <button type="button" class="chip" data-qctag="Photo Sheet">Photo Sheet</button>
+              <button type="button" class="chip" data-qctag="Lamination">Lamination</button>
+              <button type="button" class="chip" data-qctag="Scan/Edit">Scan/Edit</button>
+              <button type="button" class="chip" data-qctag="Binding">Binding</button>
+              <button type="button" class="chip" data-qctag="Custom">Custom</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Send To</label>
+            <select id="qcCustomerSel" class="select">
+              <option value="">Walk-In Counter QR (Show on PC Screen)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Note (Optional)</label>
+            <input id="qcNote" class="input" maxlength="100" placeholder="e.g. PAN card form + photo sheet" />
+          </div>
+          <button type="button" id="qcGenerateBtn" class="btn btn-hot" style="width:100%">Generate Locked UPI QR / Send →</button>
+          <div id="qcMsg" class="jmeta"></div>
+        </div>
+        <div id="qcQrPanel" style="text-align:center;border:1px solid var(--line);padding:14px;background:var(--surface-hi)">
+          <div id="qcQrEmpty" class="muted" style="padding:36px 10px">Enter amount &amp; click <strong>Generate Locked UPI QR</strong> to show a high-contrast scan QR here or push it straight to a customer's phone.</div>
+          <div id="qcQrLive" class="hidden">
+            <div class="tag" id="qcQrRef" style="margin-bottom:4px">QUICK COLLECT</div>
+            <div id="qcQrAmt" style="font-size:1.85rem;font-weight:900;font-family:Consolas,monospace;color:#e04f00">₹0.00</div>
+            <img id="qcQrImg" alt="Quick Collect UPI QR" style="width:220px;height:220px;background:#fff;padding:8px;border:2px solid #161618;margin:10px auto;display:block" />
+            <div id="qcQrUpi" class="jmeta" style="margin-bottom:10px"></div>
+            <div class="row-btns" style="justify-content:center;flex-wrap:wrap">
+              <button type="button" id="qcMarkUpiBtn" class="btn btn-ok btn-sm">MARK UPI PAID ✓</button>
+              <button type="button" id="qcMarkCashBtn" class="btn btn-sm">CASH PAID ✓</button>
+              <button type="button" id="qcCancelBtn" class="btn btn-danger btn-sm">CANCEL</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card mt" style="padding:12px">
+        <div class="card-h" style="margin-bottom:8px"><h3 style="font-size:0.9rem">Recent Quick Collects</h3></div>
+        <div id="qcHistoryList" class="list"></div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/dashboard.js"></script>
+  <script src="/static/dashboard.js?v=3.2.4"></script>
 </body>
 </html>

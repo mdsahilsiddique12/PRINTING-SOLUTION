@@ -7,19 +7,21 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="/static/kiosk-icon-192.png" />
   <link rel="apple-touch-icon" href="/static/kiosk-icon-192.png" />
-  <title>TrayBeam // Print Drop</title>
+  <title>TrayBeam</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/kiosk.css" />
+  <link rel="stylesheet" href="/static/kiosk.css?v=3.2.2" />
 </head>
 <body>
   <div class="kframe">
-    <!-- Minimal Archival Header -->
+    <!-- Clean Aligned Header: TrayBeam · Shop Name -->
     <header class="khead">
       <div class="kbrand">
-        <span class="kbrand-main">TrayBeam <span class="kbrand-sep">//</span> PRINT DROP</span>
-        <span class="kbrand-shop" id="shopName">TrayBeam Print Cafe</span>
+        <div class="kbrand-row">
+          <span class="kbrand-main">TrayBeam</span>
+          <span class="kbrand-shop" id="shopName">Print &amp; Cyber Cafe</span>
+        </div>
         <button type="button" id="kNameChip" class="kname-chip" title="Tap to change your reference name">👤 Set your name</button>
       </div>
       <div class="khead-right">
@@ -29,13 +31,16 @@
     </header>
 
     <main class="kwrap">
-      <!-- Primary Top-Level View Tabs: Print vs Drop Zone -->
+      <!-- Primary Top-Level View Tabs: Print | Drop Zone | Pay -->
       <nav class="knav" role="tablist" aria-label="Customer sections">
         <button type="button" class="knav-btn active" role="tab" aria-selected="true" data-view="print" id="kNavPrint">
           Print
         </button>
         <button type="button" class="knav-btn" role="tab" aria-selected="false" data-view="dropzone" id="kNavDz">
           Drop Zone <span id="dzBadge" class="knav-badge hidden">0</span>
+        </button>
+        <button type="button" class="knav-btn" role="tab" aria-selected="false" data-view="pay" id="kNavPay">
+          Pay <span id="payBadge" class="knav-badge hidden">0</span>
         </button>
       </nav>
 
@@ -110,6 +115,9 @@
         <!-- Picked Files (Pending Submit) -->
         <div id="pickedList" class="kqueue"></div>
         <div id="submitMsg" class="kmsg"></div>
+
+        <!-- Live Counter Payment Requests (Quick Collect pushed from desk) -->
+        <div id="myQcList" class="kqueue hidden" style="margin-bottom:10px"></div>
 
         <!-- Live Uploaded Orders / Queue Cards -->
         <section class="kqueue-sec">
@@ -225,6 +233,63 @@
           </div>
         </section>
       </div>
+
+      <!-- ==================== TAB 3: PAY TO COUNTER ==================== -->
+      <div id="view-pay" class="kview hidden">
+        <section class="kqc-card" style="display:flex;flex-direction:column;gap:10px">
+          <div>
+            <div style="font-size:0.72rem;font-weight:800;letter-spacing:0.06em;color:#e04f00">DIRECT COUNTER PAYMENT</div>
+            <h2 style="margin:2px 0 4px;font-size:1.25rem;font-weight:800">Pay to Counter</h2>
+            <div id="payMerchantBox" class="kbadge-mint" style="width:100%;justify-content:center;font-size:0.72rem;word-break:break-all">
+              🔒 Verified Shop UPI
+            </div>
+          </div>
+
+          <div class="kfield">
+            <label for="payAmtInput">Amount (₹)</label>
+            <input id="payAmtInput" type="number" step="0.5" min="1" inputmode="decimal" class="kinput" placeholder="Enter amount e.g. 50" style="font-size:1.2rem;font-weight:800;font-family:'JetBrains Mono',Consolas,monospace" />
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px" id="payQuickAmts">
+              <button type="button" class="kmini-pill" data-pamt="10">₹10</button>
+              <button type="button" class="kmini-pill" data-pamt="20">₹20</button>
+              <button type="button" class="kmini-pill" data-pamt="50">₹50</button>
+              <button type="button" class="kmini-pill" data-pamt="100">₹100</button>
+              <button type="button" class="kmini-pill" data-pamt="200">₹200</button>
+            </div>
+          </div>
+
+          <div class="kfield">
+            <label>For Service</label>
+            <div style="display:flex;flex-wrap:wrap;gap:6px" id="payTagChips">
+              <button type="button" class="kmini-pill active" data-ptag="Photocopy">Photocopy</button>
+              <button type="button" class="kmini-pill" data-ptag="CSC Form">CSC Form</button>
+              <button type="button" class="kmini-pill" data-ptag="Lamination">Lamination</button>
+              <button type="button" class="kmini-pill" data-ptag="Photo Sheet">Photo Sheet</button>
+              <button type="button" class="kmini-pill" data-ptag="Other">Other</button>
+            </div>
+          </div>
+
+          <div class="kfield">
+            <label for="payNoteInput">Note (Optional)</label>
+            <input id="payNoteInput" class="kinput" maxlength="100" placeholder="e.g. 2 passport photos" />
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <button type="button" id="payStartUpiBtn" class="kcta-mini" style="min-height:44px">⚡ Pay via UPI</button>
+            <button type="button" id="payStartCashBtn" class="kbtn-sec" style="min-height:44px;font-weight:700">💵 Cash at Desk</button>
+          </div>
+          <div id="payMsg" class="kmsg"></div>
+        </section>
+
+        <section class="kqueue-sec">
+          <div class="ksec-row">
+            <span class="ksec-lbl">ACTIVE PAYMENT REQUESTS</span>
+            <button id="payRefreshBtn" class="kmini-pill" type="button">↻ Refresh</button>
+          </div>
+          <div id="payQcList" class="kqueue">
+            <div class="kempty">No active counter payment requests right now.</div>
+          </div>
+        </section>
+      </div>
     </main>
 
     <!-- Fixed Tactile Bottom Action Bar (Print Tab Only!) -->
@@ -305,6 +370,31 @@
     </div>
   </div>
 
-  <script src="/static/kiosk.js"></script>
+  <!-- Payment Mode Chooser Modal (Ask Cash vs UPI BEFORE Sending!) -->
+  <div id="kPayModeModal" class="kmodal hidden" role="dialog" aria-modal="true" aria-labelledby="kPayModeTitle">
+    <div class="kmodal-card">
+      <div class="kbadge-amber">STEP 1 · PAYMENT METHOD</div>
+      <h2 id="kPayModeTitle">How will you pay?</h2>
+      <p class="kstamp-tip" style="text-align:left;font-size:0.79rem;line-height:1.45;margin:4px 0 12px">
+        Choose your payment method before sending. Payments go <strong>directly</strong> to the verified shop UPI ID:
+      </p>
+      <div id="kPayModeMerchant" class="kbadge-mint" style="width:100%;justify-content:center;margin-bottom:12px;font-size:0.74rem;word-break:break-all">
+        Verified Merchant
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <button type="button" id="kChooseUpiBtn" class="kcta-mini" style="width:100%;min-height:46px;font-size:0.9rem">
+          ⚡ Pay by UPI (GPay / PhonePe / Paytm / QR)
+        </button>
+        <button type="button" id="kChooseCashBtn" class="kbtn-sec" style="width:100%;min-height:46px;font-size:0.9rem;font-weight:700">
+          💵 Pay Cash at Counter (Pay Later / Now)
+        </button>
+        <button type="button" id="kPayModeCancelBtn" class="kbtn-sec" style="width:100%;min-height:36px;font-size:0.8rem">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/kiosk.js?v=3.2.2"></script>
 </body>
 </html>

@@ -107,11 +107,16 @@ def _start_backend(
     cafe_server.set_tunnel_manager(tunnel)
     _wait_server_ready(ADMIN_PORT, https=True, timeout=12.0)
     try:
-        cafe_server.set_tunnel_status("", "Starting 5G Drop tunnel...")
+        s = cafe_server.db.get_settings()
+        named_tok = str(s.get("cf_tunnel_token") or "").strip()
+        perm_base = str(s.get("permanent_base_url") or "").strip().rstrip("/")
+        cafe_server.set_tunnel_status(perm_base if (named_tok and perm_base) else "", "Connecting permanent domain..." if named_tok else "Starting 5G Drop tunnel...")
         tunnel.start(
-            on_url=lambda u: cafe_server.set_tunnel_status(u, "LIVE HTTPS"),
-            on_status=lambda st, m: cafe_server.set_tunnel_status(m if st == "live" else "", "LIVE HTTPS" if st == "live" else m),
+            on_url=lambda u: cafe_server.set_tunnel_status(u, "LIVE PERMANENT HTTPS" if named_tok else "LIVE HTTPS"),
+            on_status=lambda st, m: cafe_server.set_tunnel_status(m if st == "live" else "", ("LIVE PERMANENT HTTPS" if named_tok else "LIVE HTTPS") if st == "live" else m),
             auto_download=True,
+            named_token=named_tok,
+            public_url=perm_base,
         )
     except Exception:
         pass

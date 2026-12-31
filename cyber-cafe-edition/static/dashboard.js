@@ -385,8 +385,19 @@
           }
           loadExchangeCounter();
           return;
+        } else if (msg.event === "quick_collect_update") {
+          if (msg.data && msg.data.payment_claimed && !msg.data.paid) {
+            chime();
+            toast(`PAYMENT CLAIMED: QC #${msg.data.receipt_no} (${msg.data.currency}${Number(msg.data.amount).toFixed(2)}) — check Soundbox!`);
+          }
+          if ($("#quickCollectModal") && !$("#quickCollectModal").classList.contains("hidden")) loadQuickCollects();
+          if (state.activeTab === "revenue") loadRevenue();
+          return;
         } else if (msg.event === "staff_screens_changed" && state.role === "owner") {
           renderStaffScreens(msg.data || []);
+        } else if (msg.event === "job_update" && msg.data && msg.data.payment_claimed && !msg.data.paid) {
+          chime();
+          toast(`PAYMENT CLAIMED: Order #${msg.data.ticket_no} (${msg.data.currency}${Number(msg.data.price).toFixed(2)}) — check Soundbox!`);
         }
         loadJobs();
       } catch (_) {}
@@ -408,6 +419,7 @@
   async function loadJobs() {
     const data = await api("/api/counter/jobs");
     state.jobs = data.jobs || [];
+    state.upiConfigured = Boolean(data.upi_configured);
     const rptBtn = $("#repeatLastBtn");
     if (rptBtn) {
       if (data.last_job) {
@@ -443,13 +455,25 @@
       const chk = canPrint
         ? `<input type="checkbox" class="jchk" data-id="${esc(j.id)}" ${state.selected.has(j.id) ? "checked" : ""} />`
         : `<span></span>`;
+      const pChoice = String(j.payment_choice || "").toLowerCase();
       const approveBtn = (j.status === "awaiting_approval" || j.status === "failed") && !j.wiped
-        ? `<button class="btn btn-hot btn-sm" data-approve="${esc(j.id)}">APPROVE →</button>` : "";
-      const rejectBtn = j.status === "awaiting_approval"
-        ? `<button class="btn btn-danger btn-sm" data-reject="${esc(j.id)}">REJ</button>` : "";
-      const paidBtn = `<button class="btn ${j.paid ? "btn-ok" : ""} btn-sm" data-paid="${esc(j.id)}" data-next="${j.paid ? 0 : 1}">${j.paid ? "PAID ✓" : "PAY"}</button>`;
-      const wipeBtn = !j.wiped
-        ? `<button class="btn btn-danger btn-sm" data-wipe="${esc(j.id)}">SHRED</button>` : `<span class="badge">WIPED</span>`;
+        ? `<button class="btn btn-hot btn-sm" data-approve="${esc(j.id)}">APPROVE →</button>`
+        : "";
+      const pm = String(j.payment_method || "").toUpperCase();
+      const paidBtn = j.paid
+        ? `<button class="btn btn-ok btn-sm" data-paid="${esc(j.id)}" data-next="0" data-method="" title="Click to mark unpaid">PAID${pm ? ` · ${pm}` : ""} ✓</button>`
+        : (pChoice === "upi"
+          ? `<button class="btn btn-ok btn-sm" data-paid="${esc(j.id)}" data-next="1" data-method="upi" title="Verify UPI payment in Soundbox/app">VERIFY UPI ✓</button>`
+          : `<button class="btn btn-sm" data-paid="${esc(j.id)}" data-next="1" data-method="cash" title="Mark Cash paid">CASH PAID</button>`);
+      const moreItems = [
+        !j.wiped && !j.paid && pChoice !== "upi" ? `<button type="button" class="jmenu-item" data-paid="${esc(j.id)}" data-next="1" data-method="upi">Mark UPI Paid</button>` : "",
+        !j.wiped && !j.paid && pChoice === "upi" ? `<button type="button" class="jmenu-item" data-paid="${esc(j.id)}" data-next="1" data-method="cash">Mark Cash Paid</button>` : "",
+        !j.wiped && j.ext === ".pdf" ? `<button type="button" class="jmenu-item" data-split="${esc(j.id)}">Split Color / B&amp;W</button>` : "",
+        !j.wiped ? `<a class="jmenu-item" href="/api/counter/jobs/${esc(j.id)}/download" download>Download File</a>` : "",
+        `<button type="button" class="jmenu-item" data-rcpt="${esc(j.id)}" data-rcpt-no="${esc(j.ticket_no)}">View Receipt</button>`,
+        j.status === "awaiting_approval" ? `<button type="button" class="jmenu-item danger" data-reject="${esc(j.id)}">Reject Order</button>` : "",
+        !j.wiped ? `<button type="button" class="jmenu-item danger" data-wipe="${esc(j.id)}">Shred File</button>` : `<span class="jmenu-item" style="opacity:0.5;cursor:default">File Wiped</span>`,
+      ].filter(Boolean).join("");
       const statusBadgeCls = j.status === "completed" ? "b-paid" : (j.status === "awaiting_approval" || j.status === "printing" ? "b-unpaid" : "");
       return `
       <div class="job-card st-${esc(j.status)}">
@@ -469,24 +493,35 @@
           <div>${j.duplex ? "2-SIDED" : "1-SIDED"} · ${j.nup}-UP</div>
           ${approveBtn ? `<select class="select" style="margin-top:5px;padding:3px 6px;min-height:28px;font-size:0.7rem" data-prn="${esc(j.id)}">${pOpts(j.printer_name)}</select>` : ""}
         </div>
-        <div class="jprice">${j.price > 0 ? `${esc(j.currency)}${Number(j.price).toFixed(2)}` : "—"}</div>
+        <div class="jprice jprice-edit" data-edit-price="${esc(j.id)}" data-cur-price="${Number(j.price || 0)}" title="Click to edit price live (syncs to customer phone & UPI QR)">
+          ${j.price > 0 ? `${esc(j.currency)}${Number(j.price).toFixed(2)}` : `${esc(j.currency || "₹")}0.00`} <span style="font-size:0.7rem;opacity:0.7">✎</span>
+        </div>
         <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">
           <span class="badge ${statusBadgeCls}">${esc(j.status.replace("_", " "))}</span>
-          <span class="badge ${j.paid ? "b-paid" : "b-unpaid"}">${j.paid ? "PAID" : "UNPAID"}</span>
+          <span class="badge ${j.paid ? "b-paid" : (j.payment_claimed ? "b-claimed" : "b-unpaid")}">${j.paid ? `PAID${j.payment_method ? ` · ${esc(String(j.payment_method).toUpperCase())}` : ""}` : (pChoice === "upi" ? (j.payment_claimed ? "UPI CLAIMED · VERIFY!" : "UPI · UNPAID") : (pChoice === "cash" ? "CASH · UNPAID" : "UNPAID"))}</span>
         </div>
-        <div class="jacts">
+        <div class="jacts" style="flex-wrap:wrap;gap:5px;align-items:center">
           ${approveBtn}
-          ${!j.wiped ? `<button class="btn btn-sm" data-prep-type="job" data-prep-id="${esc(j.id)}" title="Rotate, filter, sign, compress or OCR">EDIT</button>` : ""}
-          ${!j.wiped && j.ext === ".pdf" ? `<button class="btn btn-sm" data-split="${esc(j.id)}" title="Auto-detect Color vs B&W pages and split print">SPLIT</button>` : ""}
           <button class="btn btn-sm" data-pv="${esc(j.id)}">VIEW</button>
-          ${!j.wiped ? `<a class="btn btn-sm" href="/api/counter/jobs/${esc(j.id)}/download" download>DL</a>` : ""}
-          <a class="btn btn-sm" href="/api/counter/receipt/${esc(j.id)}" target="_blank">RCPT</a>
           ${paidBtn}
-          ${rejectBtn}
-          ${wipeBtn}
+          ${!j.wiped ? `<button class="btn btn-sm" data-prep-type="job" data-prep-id="${esc(j.id)}" title="Rotate, filter, sign, compress or OCR">EDIT</button>` : ""}
+          <div class="jmenu-wrap">
+            <button type="button" class="btn btn-sm" data-jmenu-toggle="${esc(j.id)}" title="More actions">⋯</button>
+            <div class="jmenu-pop hidden" data-jmenu-pop="${esc(j.id)}">${moreItems}</div>
+          </div>
         </div>
       </div>`;
     }).join("");
+    wrap.querySelectorAll("[data-jmenu-toggle]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const id = btn.dataset.jmenuToggle;
+        const pop = wrap.querySelector(`[data-jmenu-pop="${id}"]`);
+        const wasHidden = pop && pop.classList.contains("hidden");
+        document.querySelectorAll(".jmenu-pop").forEach((p) => p.classList.add("hidden"));
+        if (pop && wasHidden) pop.classList.remove("hidden");
+      });
+    });
 
     wrap.querySelectorAll(".jchk").forEach((c) => c.addEventListener("change", () => {
       if (c.checked) state.selected.add(c.dataset.id);
@@ -494,7 +529,9 @@
       updateBatchBtn();
     }));
     wrap.querySelectorAll("[data-pv]").forEach((b) => b.addEventListener("click", () => openPreview(b.dataset.pv)));
+    wrap.querySelectorAll("[data-rcpt]").forEach((b) => b.addEventListener("click", () => openReceiptModal(b.dataset.rcpt, b.dataset.rcptNo)));
     wrap.querySelectorAll("[data-prep-type]").forEach((b) => b.addEventListener("click", () => openPrep(b.dataset.prepType, b.dataset.prepId)));
+    wrap.querySelectorAll("[data-view-type]").forEach((b) => b.addEventListener("click", () => openViewer(b.dataset.viewType, b.dataset.viewId, b.dataset.viewName, 1, false, "color")));
     wrap.querySelectorAll("[data-split]").forEach((b) => b.addEventListener("click", async () => {
       const jid = b.dataset.split;
       const job = state.jobs.find((x) => x.id === jid);
@@ -552,8 +589,40 @@
       loadJobs();
     }));
     wrap.querySelectorAll("[data-paid]").forEach((b) => b.addEventListener("click", async () => {
-      await api(`/api/counter/jobs/${b.dataset.paid}/paid`, { method: "POST", body: JSON.stringify({ paid: b.dataset.next === "1" }) });
+      await api(`/api/counter/jobs/${b.dataset.paid}/paid`, {
+        method: "POST",
+        body: JSON.stringify({ paid: b.dataset.next === "1", payment_method: b.dataset.method || "" }),
+      });
       loadJobs();
+    }));
+    // Live inline price override (bargaining / bulk discount -> pushes live to customer phone & UPI QR!)
+    wrap.querySelectorAll("[data-edit-price]").forEach((el) => el.addEventListener("click", () => {
+      if (el.querySelector("input")) return;
+      const jid = el.dataset.editPrice;
+      const curVal = Number(el.dataset.curPrice || 0).toFixed(2);
+      el.innerHTML = `<div style="display:flex;gap:4px;align-items:center">
+        <input type="number" step="0.5" min="0" value="${curVal}" class="input" style="width:74px;padding:3px 6px;min-height:28px;font-size:0.85rem" />
+        <button type="button" class="btn btn-hot btn-sm" style="padding:2px 6px;min-height:28px">✓</button>
+      </div>`;
+      const inp = el.querySelector("input");
+      const okBtn = el.querySelector("button");
+      inp.focus();
+      inp.select();
+      const save = async () => {
+        const val = parseFloat(inp.value);
+        if (!Number.isFinite(val) || val < 0) { loadJobs(); return; }
+        try {
+          await api(`/api/counter/jobs/${jid}/price`, { method: "POST", body: JSON.stringify({ price: val }) });
+          toast(`Price updated to ₹${val.toFixed(2)} — pushed to phone UPI QR!`);
+        } catch (e) { toast(e.message); }
+        loadJobs();
+      };
+      okBtn.addEventListener("click", (ev) => { ev.stopPropagation(); save(); });
+      inp.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") save();
+        else if (ev.key === "Escape") loadJobs();
+      });
+      inp.addEventListener("click", (ev) => ev.stopPropagation());
     }));
     wrap.querySelectorAll("[data-wipe]").forEach((b) => b.addEventListener("click", async () => {
       await api(`/api/counter/jobs/${b.dataset.wipe}/wipe`, { method: "POST" });
@@ -562,24 +631,624 @@
     }));
   }
 
+  // ---------- In-App Receipt Modal (Zero external-browser 401 cookie loss!) ----------
+  async function openReceiptModal(jobId, ticketNo) {
+    const modal = $("#receiptModal");
+    const frame = $("#rcptFrame");
+    if (!modal || !frame) return;
+    if ($("#rcptTitle")) $("#rcptTitle").textContent = `Receipt #${ticketNo || ""}`;
+    frame.srcdoc = `<body style="font-family:Segoe UI,sans-serif;padding:24px;color:#333">Loading receipt...</body>`;
+    modal.classList.remove("hidden");
+    try {
+      const res = await fetch(`/api/counter/receipt/${encodeURIComponent(jobId)}`, { credentials: "same-origin" });
+      if (!res.ok) throw new Error(`Could not load receipt (${res.status}).`);
+      frame.srcdoc = await res.text();
+    } catch (e) {
+      frame.srcdoc = `<body style="font-family:Segoe UI,sans-serif;padding:24px;color:#b91c1c">${esc(e.message)}</body>`;
+      toast(e.message);
+    }
+  }
+  if ($("#rcptCloseBtn")) $("#rcptCloseBtn").addEventListener("click", () => $("#receiptModal").classList.add("hidden"));
+  if ($("#rcptPrintBtn")) $("#rcptPrintBtn").addEventListener("click", () => {
+    const frame = $("#rcptFrame");
+    if (frame && frame.contentWindow) { frame.contentWindow.focus(); frame.contentWindow.print(); }
+  });
+
+  // Close any open 3-dot order menu on outside click / Escape
+  document.addEventListener("click", () => {
+    document.querySelectorAll(".jmenu-pop").forEach((p) => p.classList.add("hidden"));
+  });
+
+  // ---------- Large 85vw×85vh Lightbox Viewer + Interactive Crop-to-A4 Placement Canvas ----------
+  const PAPER_MM = {
+    A4: [210, 297],
+    A3: [297, 420],
+    LETTER: [215.9, 279.4],
+    LEGAL: [215.9, 355.6],
+  };
+
+  state.viewer = {
+    sourceType: "job",
+    itemId: "",
+    title: "",
+    pages: 1,
+    page: 0,
+    zoom: 1.0,
+    rotate: 0,
+    mode: "view", // view | crop | layout
+    crop: null, // {x0, y0, x1, y1} normalized 0..1 on current rotated image
+    aspect: "free", // free | id | full
+    locked: false,
+    colorMode: "color",
+    paperSize: "A4",
+    orientation: "portrait",
+    marginMm: 5,
+    cutBorder: false,
+    cropDataUrl: "",
+    cropAspect: 1.586,
+    place: { x: 0.05, y: 0.05, w: 0.90, h: 0.50 }, // normalized on virtual sheet
+    scalePct: 100,
+    basePlace: { w: 0.45, h: 0.30 },
+  };
+
+  function _sheetMm() {
+    const base = PAPER_MM[state.viewer.paperSize] || PAPER_MM.A4;
+    return state.viewer.orientation === "landscape" ? [base[1], base[0]] : [base[0], base[1]];
+  }
+
+  function setViewerMode(mode) {
+    const v = state.viewer;
+    v.mode = mode;
+    document.querySelectorAll(".pv-mtab").forEach((b) => b.classList.toggle("active", b.dataset.pvmode === mode));
+    const isLayout = mode === "layout";
+    $("#pvViewPane").classList.toggle("hidden", isLayout);
+    $("#pvLayoutPane").classList.toggle("hidden", !isLayout);
+    $("#pvCropBar").classList.toggle("hidden", mode !== "crop");
+    $("#pvViewActions").classList.toggle("hidden", mode !== "view");
+    const rect = $("#pvCropRect");
+    if (rect) rect.style.display = mode === "crop" && v.crop ? "block" : "none";
+    if ($("#pvHintText")) {
+      $("#pvHintText").innerHTML = mode === "crop"
+        ? "Drag to draw a crop box or pull any <strong>orange corner handle</strong> to resize. Then click <strong>Confirm Crop &amp; Arrange →</strong>."
+        : "Use Zoom / Rotate to inspect fine ID details, or click <strong>Crop &amp; Arrange</strong> to place any cutout on an A4 sheet.";
+    }
+    if (mode === "crop") {
+      if (!v.crop) v.crop = { x0: 0.08, y0: 0.12, x1: 0.92, y1: 0.80 };
+      updateCropOverlay();
+    }
+    if (mode === "layout") {
+      buildCropPreviewAndEnterLayout();
+    }
+  }
+
+  function updateCropOverlay() {
+    const v = state.viewer;
+    const rect = $("#pvCropRect");
+    const img = $("#pvImg");
+    const badge = $("#pvCropBadge");
+    if (!rect || !img) return;
+    const c = v.crop;
+    if (!c) {
+      rect.style.display = "none";
+      if (badge) badge.classList.add("hidden");
+      return;
+    }
+    const iw = img.clientWidth || 1;
+    const ih = img.clientHeight || 1;
+    if (v.mode === "crop") rect.style.display = "block";
+    else rect.style.display = "none";
+    rect.style.left = `${c.x0 * iw}px`;
+    rect.style.top = `${c.y0 * ih}px`;
+    rect.style.width = `${(c.x1 - c.x0) * iw}px`;
+    rect.style.height = `${(c.y1 - c.y0) * ih}px`;
+    if (badge) {
+      badge.textContent = `Crop: ${Math.round((c.x1 - c.x0) * 100)}% × ${Math.round((c.y1 - c.y0) * 100)}%`;
+      badge.classList.remove("hidden");
+    }
+  }
+
+  function applyPvZoom() {
+    const v = state.viewer;
+    const img = $("#pvImg");
+    if (!img) return;
+    if (Math.abs(v.zoom - 1.0) < 0.01) {
+      img.style.width = "";
+      img.style.maxWidth = "100%";
+    } else {
+      img.style.maxWidth = "none";
+      const baseW = Math.max(420, ($("#pvStage") ? $("#pvStage").clientWidth - 48 : 800));
+      img.style.width = `${Math.round(baseW * v.zoom)}px`;
+    }
+    if ($("#pvZoomLbl")) $("#pvZoomLbl").textContent = `${Math.round(v.zoom * 100)}%`;
+    setTimeout(updateCropOverlay, 25);
+  }
+
+  function renderPvPage(resetCrop = true) {
+    const v = state.viewer;
+    if (!v.itemId) return;
+    if (resetCrop) {
+      v.crop = null;
+      if ($("#pvCropBadge")) $("#pvCropBadge").classList.add("hidden");
+    }
+    const img = $("#pvImg");
+    img.onload = () => {
+      applyPvZoom();
+      if (v.mode === "crop" && !v.crop) v.crop = { x0: 0.08, y0: 0.12, x1: 0.92, y1: 0.80 };
+      updateCropOverlay();
+    };
+    img.src = `/api/counter/viewer/page/${encodeURIComponent(v.sourceType)}/${encodeURIComponent(v.itemId)}?page=${v.page}&max_width=2000&rotate=${v.rotate}&t=${Date.now()}`;
+    $("#pvPageLbl").textContent = `Page ${v.page + 1} of ${Math.max(1, v.pages)}`;
+    $("#pvPrev").disabled = v.page <= 0;
+    $("#pvNext").disabled = v.page >= Math.max(1, v.pages) - 1;
+    if ($("#pvPrintFullBtn")) {
+      $("#pvPrintFullBtn").textContent = v.sourceType === "job" ? "🖨 Print & Approve" : "🖨 Print Page";
+    }
+  }
+
+  function renderVirtualSheet() {
+    const v = state.viewer;
+    const stage = $("#pvSheetStage");
+    const sheet = $("#pvSheet");
+    const box = $("#pvPlacedBox");
+    const mg = $("#pvMarginGuide");
+    const dimLbl = $("#pvDimReadout");
+    if (!stage || !sheet || !box) return;
+    const [swMm, shMm] = _sheetMm();
+    const maxW = Math.max(180, stage.clientWidth - 40);
+    const maxH = Math.max(220, stage.clientHeight - 66);
+    const scale = Math.min(maxW / swMm, maxH / shMm);
+    const pxW = Math.round(swMm * scale);
+    const pxH = Math.round(shMm * scale);
+    sheet.style.width = `${pxW}px`;
+    sheet.style.height = `${pxH}px`;
+
+    // Safe margin guide
+    const mx = (v.marginMm / swMm) * pxW;
+    const my = (v.marginMm / shMm) * pxH;
+    if (mg) {
+      mg.style.display = v.marginMm > 0 ? "block" : "none";
+      mg.style.left = `${mx}px`;
+      mg.style.top = `${my}px`;
+      mg.style.width = `${Math.max(0, pxW - 2 * mx)}px`;
+      mg.style.height = `${Math.max(0, pxH - 2 * my)}px`;
+    }
+
+    // Clamp placed rect inside sheet
+    v.place.w = Math.max(0.05, Math.min(1.0, v.place.w));
+    v.place.h = Math.max(0.05, Math.min(1.0, v.place.h));
+    v.place.x = Math.max(0.0, Math.min(1.0 - v.place.w, v.place.x));
+    v.place.y = Math.max(0.0, Math.min(1.0 - v.place.h, v.place.y));
+
+    box.style.left = `${v.place.x * pxW}px`;
+    box.style.top = `${v.place.y * pxH}px`;
+    box.style.width = `${v.place.w * pxW}px`;
+    box.style.height = `${v.place.h * pxH}px`;
+    box.classList.toggle("cut-border", Boolean(v.cutBorder));
+
+    const curWm = (v.place.w * swMm).toFixed(1);
+    const curHm = (v.place.h * shMm).toFixed(1);
+    if (dimLbl) {
+      dimLbl.textContent = `${v.paperSize} ${v.orientation.toUpperCase()} · ${curWm} × ${curHm} mm (${(curWm / 10).toFixed(2)} × ${(curHm / 10).toFixed(2)} cm)`;
+    }
+    if ($("#plScalePct")) $("#plScalePct").textContent = `${Math.round(v.scalePct)}%`;
+    if ($("#plScaleSlider")) $("#plScaleSlider").value = String(Math.round(Math.max(10, Math.min(250, v.scalePct))));
+  }
+
+  function applySnapPreset(preset) {
+    const v = state.viewer;
+    const [swMm, shMm] = _sheetMm();
+    const mx = v.marginMm / swMm;
+    const my = v.marginMm / shMm;
+    const availW = 1.0 - 2 * mx;
+    const availH = 1.0 - 2 * my;
+    const asp = Math.max(0.15, v.cropAspect || 1.0);
+    const sheetAsp = swMm / shMm;
+
+    const fitBox = (maxW, maxH) => {
+      // w_norm / h_norm * sheetAsp = asp  =>  w_norm = h_norm * (asp / sheetAsp)
+      const normAsp = asp / sheetAsp;
+      let w = maxW;
+      let h = w / normAsp;
+      if (h > maxH) { h = maxH; w = h * normAsp; }
+      return { w, h };
+    };
+
+    if (preset === "id_top") {
+      // Standard Aadhaar/PAN ISO ID-1 card size: 85.6mm x 54mm placed cleanly at top-center!
+      v.place.w = Math.min(availW, 85.6 / swMm);
+      v.place.h = Math.min(availH, (v.place.w * swMm / asp) / shMm);
+      v.place.x = (1.0 - v.place.w) / 2;
+      v.place.y = my + 0.03;
+    } else if (preset === "tl") {
+      const f = fitBox(availW * 0.55, availH * 0.5);
+      v.place = { x: mx, y: my, w: f.w, h: f.h };
+    } else if (preset === "tc") {
+      const f = fitBox(availW * 0.85, availH * 0.48);
+      v.place = { x: (1.0 - f.w) / 2, y: my, w: f.w, h: f.h };
+    } else if (preset === "c") {
+      const f = fitBox(availW, availH);
+      v.place = { x: (1.0 - f.w) / 2, y: (1.0 - f.h) / 2, w: f.w, h: f.h };
+    } else if (preset === "th") {
+      const f = fitBox(availW, availH * 0.48);
+      v.place = { x: (1.0 - f.w) / 2, y: my, w: f.w, h: f.h };
+    } else if (preset === "bh") {
+      const f = fitBox(availW, availH * 0.48);
+      v.place = { x: (1.0 - f.w) / 2, y: 1.0 - my - f.h, w: f.w, h: f.h };
+    } else if (preset === "fitw") {
+      const normAsp = asp / sheetAsp;
+      let w = availW;
+      let h = w / normAsp;
+      if (h > availH) { h = availH; w = h * normAsp; }
+      v.place.w = w; v.place.h = h;
+      v.place.x = (1.0 - w) / 2;
+      v.place.y = Math.min(v.place.y, 1.0 - my - h);
+    } else if (preset === "orig") {
+      // Natural proportion fitted softly to 65% of safe width as sensible 100% baseline
+      v.place.w = Math.min(availW, v.basePlace.w);
+      v.place.h = Math.min(availH, v.basePlace.h);
+      v.scalePct = 100;
+      v.place.x = Math.min(v.place.x, 1.0 - v.place.w);
+      v.place.y = Math.min(v.place.y, 1.0 - v.place.h);
+      renderVirtualSheet();
+      return;
+    }
+    v.scalePct = Math.max(10, Math.min(250, (v.place.w / Math.max(0.05, v.basePlace.w)) * 100));
+    renderVirtualSheet();
+  }
+
+  function buildCropPreviewAndEnterLayout() {
+    const v = state.viewer;
+    const img = $("#pvImg");
+    const placedImg = $("#pvPlacedImg");
+    if (!img || !img.naturalWidth || !placedImg) return;
+    const c = v.crop || { x0: 0, y0: 0, x1: 1, y1: 1 };
+    const sx = Math.floor(c.x0 * img.naturalWidth);
+    const sy = Math.floor(c.y0 * img.naturalHeight);
+    const sw = Math.max(10, Math.floor((c.x1 - c.x0) * img.naturalWidth));
+    const sh = Math.max(10, Math.floor((c.y1 - c.y0) * img.naturalHeight));
+    const cv = document.createElement("canvas");
+    cv.width = sw;
+    cv.height = sh;
+    cv.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+    v.cropDataUrl = cv.toDataURL("image/png");
+    v.cropAspect = sw / sh;
+    placedImg.src = v.cropDataUrl;
+
+    // Populate printers dropdown cleanly
+    const pSel = $("#plPrinterSel");
+    if (pSel) {
+      pSel.innerHTML = state.printers.map((p) =>
+        `<option value="${esc(p.name)}">${esc(p.name)}${p.is_virtual ? " [Virtual]" : ""}</option>`
+      ).join("") || `<option value="">Default Windows Printer</option>`;
+      const defP = v.colorMode === "color"
+        ? (state.defaults && state.defaults.default_printer_color)
+        : (state.defaults && state.defaults.default_printer_bw);
+      if (defP && state.printers.some((p) => p.name === defP)) pSel.value = defP;
+    }
+    if ($("#plColorSel")) $("#plColorSel").value = v.colorMode === "bw" ? "bw" : "color";
+    if ($("#plPaperSel")) $("#plPaperSel").value = v.paperSize;
+    if ($("#plOrientSel")) $("#plOrientSel").value = v.orientation;
+    if ($("#plMarginSel")) $("#plMarginSel").value = String(v.marginMm);
+    if ($("#plCutBorder")) $("#plCutBorder").checked = Boolean(v.cutBorder);
+
+    const [swMm, shMm] = _sheetMm();
+    const mx = v.marginMm / swMm;
+    const my = v.marginMm / shMm;
+    const sheetAsp = swMm / shMm;
+    const normAsp = v.cropAspect / sheetAsp;
+    let bw = 1.0 - 2 * mx;
+    let bh = bw / normAsp;
+    if (bh > 1.0 - 2 * my) { bh = 1.0 - 2 * my; bw = bh * normAsp; }
+    v.basePlace = { w: bw, h: bh };
+    v.scalePct = 100;
+    v.place = { x: (1.0 - bw) / 2, y: (1.0 - bh) / 2, w: bw, h: bh };
+    setTimeout(renderVirtualSheet, 20);
+  }
+
+  async function openViewer(sourceType, itemId, title, totalPages = 1, locked = false, colorMode = "color") {
+    state.viewer = {
+      sourceType, itemId, title,
+      pages: Math.max(1, totalPages || 1),
+      page: 0, zoom: 1.0, rotate: 0, mode: "view",
+      crop: null, aspect: "free", locked: Boolean(locked),
+      colorMode: colorMode || "color",
+      paperSize: "A4", orientation: "portrait", marginMm: 5, cutBorder: false,
+      cropDataUrl: "", cropAspect: 1.586,
+      place: { x: 0.05, y: 0.05, w: 0.90, h: 0.50 },
+      scalePct: 100, basePlace: { w: 0.90, h: 0.50 },
+    };
+    $("#pvTitle").textContent = title || itemId;
+    if ($("#pvPassRow")) $("#pvPassRow").classList.toggle("hidden", !locked);
+    if ($("#pvPdfPass")) $("#pvPdfPass").value = "";
+    $("#previewModal").classList.remove("hidden");
+    setViewerMode("view");
+    renderPvPage(true);
+    try {
+      const info = await api("/api/counter/prep/info", {
+        method: "POST",
+        body: JSON.stringify({ source_type: sourceType, item_id: itemId }),
+      });
+      if (state.viewer.itemId === itemId) {
+        const isLocked = info.ext === ".pdf" && (info.pages || 0) <= 0;
+        state.viewer.locked = isLocked;
+        state.viewer.pages = Math.max(1, info.pages || 1);
+        if ($("#pvPassRow")) $("#pvPassRow").classList.toggle("hidden", !isLocked);
+        $("#pvPageLbl").textContent = `Page ${state.viewer.page + 1} of ${state.viewer.pages}`;
+        $("#pvPrev").disabled = state.viewer.page <= 0;
+        $("#pvNext").disabled = state.viewer.page >= state.viewer.pages - 1;
+      }
+    } catch (_) {}
+  }
+
   function openPreview(jobId) {
     const job = state.jobs.find((j) => j.id === jobId);
     if (!job) return;
     state.pvJob = job;
-    state.pvPage = 0;
-    $("#pvTitle").textContent = `#${job.ticket_no} — ${job.filename}`;
-    $("#previewModal").classList.remove("hidden");
-    renderPvPage();
+    openViewer("job", job.id, `#${job.ticket_no} — ${job.filename}`, job.total_pages || 1, Boolean(job.pdf_locked), job.color_mode || "color");
   }
 
-  function renderPvPage() {
-    const j = state.pvJob;
-    if (!j) return;
-    $("#pvImg").src = `/api/counter/jobs/${j.id}/preview?page=${state.pvPage}&t=${Date.now()}`;
-    $("#pvPageLbl").textContent = `${state.pvPage + 1} / ${j.total_pages}`;
-    $("#pvPrev").disabled = state.pvPage <= 0;
-    $("#pvNext").disabled = state.pvPage >= j.total_pages - 1;
-  }
+  // Bind all 3-mode viewer, crop-resize & virtual A4 drag/resize handlers once
+  (function initViewerControls() {
+    document.querySelectorAll(".pv-mtab").forEach((b) => b.addEventListener("click", () => setViewerMode(b.dataset.pvmode)));
+    if ($("#pvGoCropBtn")) $("#pvGoCropBtn").addEventListener("click", () => setViewerMode("crop"));
+    if ($("#pvConfirmCropBtn")) $("#pvConfirmCropBtn").addEventListener("click", () => setViewerMode("layout"));
+    if ($("#plBackCropBtn")) $("#plBackCropBtn").addEventListener("click", () => setViewerMode("crop"));
+
+    // Page & Zoom & Rotate
+    if ($("#pvPrev")) $("#pvPrev").addEventListener("click", () => { if (state.viewer.page > 0) { state.viewer.page--; renderPvPage(true); } });
+    if ($("#pvNext")) $("#pvNext").addEventListener("click", () => { if (state.viewer.page < state.viewer.pages - 1) { state.viewer.page++; renderPvPage(true); } });
+    if ($("#pvZoomIn")) $("#pvZoomIn").addEventListener("click", () => { state.viewer.zoom = Math.min(2.5, state.viewer.zoom + 0.25); applyPvZoom(); });
+    if ($("#pvZoomOut")) $("#pvZoomOut").addEventListener("click", () => { state.viewer.zoom = Math.max(0.5, state.viewer.zoom - 0.25); applyPvZoom(); });
+    if ($("#pvZoomFit")) $("#pvZoomFit").addEventListener("click", () => { state.viewer.zoom = 1.0; applyPvZoom(); });
+    if ($("#pvRotL")) $("#pvRotL").addEventListener("click", () => { state.viewer.rotate = (state.viewer.rotate + 270) % 360; renderPvPage(true); });
+    if ($("#pvRotR")) $("#pvRotR").addEventListener("click", () => { state.viewer.rotate = (state.viewer.rotate + 90) % 360; renderPvPage(true); });
+    if ($("#pvOpenEdit")) $("#pvOpenEdit").addEventListener("click", () => {
+      const v = state.viewer;
+      $("#previewModal").classList.add("hidden");
+      openPrep(v.sourceType, v.itemId);
+    });
+    if ($("#pvUnlockBtn")) $("#pvUnlockBtn").addEventListener("click", async () => {
+      const v = state.viewer;
+      const pw = ($("#pvPdfPass") && $("#pvPdfPass").value) || "";
+      if (!pw) return toast("Enter the PDF password first.");
+      try {
+        const res = await api("/api/counter/viewer/unlock", { method: "POST", body: JSON.stringify({ source_type: v.sourceType, item_id: v.itemId, password: pw }) });
+        v.pages = Math.max(1, res.pages || 1);
+        v.locked = false;
+        if ($("#pvPassRow")) $("#pvPassRow").classList.add("hidden");
+        toast("Unlocked in RAM (file stays locked on download!).");
+        renderPvPage(true);
+      } catch (e) { toast(e.message); }
+    });
+
+    // Crop aspect presets
+    if ($("#pvAspectSel")) $("#pvAspectSel").addEventListener("change", () => {
+      const val = $("#pvAspectSel").value;
+      state.viewer.aspect = val;
+      if (val === "full") {
+        state.viewer.crop = { x0: 0, y0: 0, x1: 1, y1: 1 };
+      } else if (val === "id") {
+        const img = $("#pvImg");
+        const iAsp = img && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 0.707;
+        const targetNormH = Math.min(0.6, (0.72 * iAsp) / 1.586);
+        const w = 0.72;
+        state.viewer.crop = { x0: (1 - w) / 2, y0: (1 - targetNormH) / 2, x1: (1 + w) / 2, y1: (1 + targetNormH) / 2 };
+      }
+      updateCropOverlay();
+    });
+    if ($("#pvClearCrop")) $("#pvClearCrop").addEventListener("click", () => {
+      state.viewer.crop = { x0: 0.08, y0: 0.12, x1: 0.92, y1: 0.80 };
+      updateCropOverlay();
+    });
+
+    // Crop box drag + draw + 4 corner resize handles
+    const wrap = $("#pvCanvasWrap");
+    const img = $("#pvImg");
+    const rect = $("#pvCropRect");
+    if (wrap && img && rect) {
+      let mode = "", sx = 0, sy = 0, orig = null;
+      const clamp01 = (n) => Math.max(0, Math.min(1, n));
+      wrap.addEventListener("pointerdown", (e) => {
+        if (state.viewer.mode !== "crop" || e.button !== 0) return;
+        const r = img.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const px = clamp01((e.clientX - r.left) / r.width);
+        const py = clamp01((e.clientY - r.top) / r.height);
+        const hEl = e.target.closest(".pv-handle");
+        if (hEl && state.viewer.crop) {
+          mode = hEl.dataset.h;
+          orig = { ...state.viewer.crop };
+        } else if (e.target === rect && state.viewer.crop) {
+          mode = "move";
+          orig = { ...state.viewer.crop };
+        } else {
+          mode = "draw";
+          state.viewer.crop = { x0: px, y0: py, x1: px, y1: py };
+        }
+        sx = px; sy = py;
+        wrap.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      });
+      wrap.addEventListener("pointermove", (e) => {
+        if (!mode) return;
+        const r = img.getBoundingClientRect();
+        const ex = clamp01((e.clientX - r.left) / r.width);
+        const ey = clamp01((e.clientY - r.top) / r.height);
+        if (mode === "draw") {
+          state.viewer.crop = { x0: Math.min(sx, ex), y0: Math.min(sy, ey), x1: Math.max(sx, ex), y1: Math.max(sy, ey) };
+        } else if (mode === "move" && orig) {
+          const w = orig.x1 - orig.x0, h = orig.y1 - orig.y0;
+          const nx = Math.max(0, Math.min(1 - w, orig.x0 + (ex - sx)));
+          const ny = Math.max(0, Math.min(1 - h, orig.y0 + (ey - sy)));
+          state.viewer.crop = { x0: nx, y0: ny, x1: nx + w, y1: ny + h };
+        } else if (orig) {
+          let { x0, y0, x1, y1 } = orig;
+          if (mode.includes("w")) x0 = Math.min(x1 - 0.04, ex);
+          if (mode.includes("e")) x1 = Math.max(x0 + 0.04, ex);
+          if (mode.includes("n")) y0 = Math.min(y1 - 0.04, ey);
+          if (mode.includes("s")) y1 = Math.max(y0 + 0.04, ey);
+          state.viewer.crop = { x0: clamp01(x0), y0: clamp01(y0), x1: clamp01(x1), y1: clamp01(y1) };
+        }
+        updateCropOverlay();
+      });
+      wrap.addEventListener("pointerup", () => {
+        if (!mode) return;
+        mode = "";
+        const c = state.viewer.crop;
+        if (!c || (c.x1 - c.x0) < 0.03 || (c.y1 - c.y0) < 0.03) {
+          state.viewer.crop = { x0: 0, y0: 0, x1: 1, y1: 1 };
+        }
+        updateCropOverlay();
+      });
+    }
+
+    // Virtual A4 Sheet drag + corner resize
+    const pBox = $("#pvPlacedBox");
+    const pRes = $("#pvPlaceResize");
+    const sheet = $("#pvSheet");
+    if (pBox && pRes && sheet) {
+      let pm = "", sx = 0, sy = 0, oPlace = null;
+      pBox.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        pm = e.target === pRes ? "resize" : "move";
+        sx = e.clientX; sy = e.clientY;
+        oPlace = { ...state.viewer.place };
+        pBox.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      });
+      pBox.addEventListener("pointermove", (e) => {
+        if (!pm || !oPlace) return;
+        const sr = sheet.getBoundingClientRect();
+        if (!sr.width || !sr.height) return;
+        const dx = (e.clientX - sx) / sr.width;
+        const dy = (e.clientY - sy) / sr.height;
+        if (pm === "move") {
+          state.viewer.place.x = Math.max(0, Math.min(1 - oPlace.w, oPlace.x + dx));
+          state.viewer.place.y = Math.max(0, Math.min(1 - oPlace.h, oPlace.y + dy));
+        } else {
+          // Keep true crop aspect ratio while resizing!
+          const [swMm, shMm] = _sheetMm();
+          const sheetAsp = swMm / shMm;
+          const nw = Math.max(0.06, Math.min(1 - oPlace.x, oPlace.w + dx));
+          const nh = (nw * sheetAsp) / Math.max(0.15, state.viewer.cropAspect || 1.0);
+          if (oPlace.y + nh <= 1.0) {
+            state.viewer.place.w = nw;
+            state.viewer.place.h = nh;
+            state.viewer.scalePct = Math.max(10, Math.min(250, (nw / Math.max(0.05, state.viewer.basePlace.w)) * 100));
+          }
+        }
+        renderVirtualSheet();
+      });
+      pBox.addEventListener("pointerup", () => { pm = ""; oPlace = null; });
+    }
+
+    // Sheet option bindings
+    ["#plPaperSel", "#plOrientSel", "#plMarginSel", "#plCutBorder"].forEach((sel) => {
+      const el = $(sel);
+      if (!el) return;
+      el.addEventListener("change", () => {
+        state.viewer.paperSize = ($("#plPaperSel") && $("#plPaperSel").value) || "A4";
+        state.viewer.orientation = ($("#plOrientSel") && $("#plOrientSel").value) || "portrait";
+        state.viewer.marginMm = parseFloat(($("#plMarginSel") && $("#plMarginSel").value) || "5");
+        state.viewer.cutBorder = Boolean($("#plCutBorder") && $("#plCutBorder").checked);
+        // Recompute baseline fit when orientation/paper changes
+        const [swMm, shMm] = _sheetMm();
+        const mx = state.viewer.marginMm / swMm, my = state.viewer.marginMm / shMm;
+        const normAsp = (state.viewer.cropAspect || 1) / (swMm / shMm);
+        let bw = 1 - 2 * mx, bh = bw / normAsp;
+        if (bh > 1 - 2 * my) { bh = 1 - 2 * my; bw = bh * normAsp; }
+        state.viewer.basePlace = { w: bw, h: bh };
+        applySnapPreset("c");
+      });
+    });
+    document.querySelectorAll("[data-snap]").forEach((b) => b.addEventListener("click", () => applySnapPreset(b.dataset.snap)));
+    document.querySelectorAll("[data-plscale]").forEach((b) => b.addEventListener("click", () => {
+      const m = b.dataset.plscale;
+      if (m === "fitp") applySnapPreset("c");
+      else if (m === "fitw") applySnapPreset("fitw");
+      else applySnapPreset("orig");
+    }));
+    if ($("#plScaleSlider")) $("#plScaleSlider").addEventListener("input", () => {
+      const pct = Math.max(10, Math.min(250, Number($("#plScaleSlider").value || 100)));
+      state.viewer.scalePct = pct;
+      const [swMm, shMm] = _sheetMm();
+      const nw = Math.min(1.0, state.viewer.basePlace.w * (pct / 100));
+      const nh = Math.min(1.0, (nw * (swMm / shMm)) / Math.max(0.15, state.viewer.cropAspect || 1));
+      const cx = state.viewer.place.x + state.viewer.place.w / 2;
+      const cy = state.viewer.place.y + state.viewer.place.h / 2;
+      state.viewer.place.w = nw;
+      state.viewer.place.h = nh;
+      state.viewer.place.x = Math.max(0, Math.min(1 - nw, cx - nw / 2));
+      state.viewer.place.y = Math.max(0, Math.min(1 - nh, cy - nh / 2));
+      renderVirtualSheet();
+    });
+
+    window.addEventListener("resize", () => {
+      if (!$("#previewModal").classList.contains("hidden")) {
+        if (state.viewer.mode === "layout") renderVirtualSheet();
+        else updateCropOverlay();
+      }
+    });
+
+    // Quick Print Full Page (View mode)
+    if ($("#pvPrintFullBtn")) $("#pvPrintFullBtn").addEventListener("click", async () => {
+      const v = state.viewer;
+      try {
+        const res = await api("/api/counter/viewer/print-area", {
+          method: "POST",
+          body: JSON.stringify({
+            source_type: v.sourceType,
+            item_id: v.itemId,
+            page: v.page,
+            crop: null,
+            rotate_deg: v.rotate,
+            color_mode: v.colorMode || "color",
+            copies: 1,
+          }),
+        });
+        toast(res.message || "Sent to printer!");
+        if (v.sourceType === "job") loadJobs();
+      } catch (e) { toast(e.message); }
+    });
+
+    // Exact WYSIWYG Approve & Print Sheet (Place on Sheet mode)
+    if ($("#plPrintBtn")) $("#plPrintBtn").addEventListener("click", async () => {
+      const v = state.viewer;
+      const btn = $("#plPrintBtn");
+      btn.disabled = true;
+      try {
+        const res = await api("/api/counter/viewer/print-area", {
+          method: "POST",
+          body: JSON.stringify({
+            source_type: v.sourceType,
+            item_id: v.itemId,
+            page: v.page,
+            crop: v.crop,
+            rotate_deg: v.rotate,
+            printer_name: ($("#plPrinterSel") && $("#plPrinterSel").value) || "",
+            color_mode: ($("#plColorSel") && $("#plColorSel").value) || v.colorMode || "color",
+            copies: Math.max(1, Math.min(50, Number(($("#plCopies") && $("#plCopies").value) || 1))),
+            layout: {
+              paper_size: v.paperSize,
+              orientation: v.orientation,
+              x_norm: v.place.x,
+              y_norm: v.place.y,
+              w_norm: v.place.w,
+              h_norm: v.place.h,
+              cut_border: Boolean(v.cutBorder),
+              rotate_deg: v.rotate,
+            },
+          }),
+        });
+        toast(res.message || `Printed ${v.paperSize} layout!`);
+        if (v.sourceType === "job") loadJobs();
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  })();
 
   function fillPrinterSelect(el, selected) {
     if (!el) return;
@@ -596,6 +1265,8 @@
     fillPrinterSelect($("#dpBw"), d.default_printer_bw || "");
     fillPrinterSelect($("#dpColor"), d.default_printer_color || "");
     fillPrinterSelect($("#dpOther"), d.default_printer_other || "");
+    if ($("#dpScaleMode")) $("#dpScaleMode").value = d.print_scale_mode === "actual" ? "actual" : "fit";
+    if ($("#pvScaleSel")) $("#pvScaleSel").value = d.print_scale_mode === "actual" ? "actual" : "fit";
 
     // Show the ONE-TIME prompt modal ONLY if never answered/dismissed before!
     if (d.prompt_dismissed === false) {
@@ -613,6 +1284,16 @@
     state.printers = data.printers || [];
     state.defaults = data.defaults || null;
     renderDefaultPrintersUI();
+    const eng = data.engine || {};
+    if ($("#sumatraStatusBadge")) {
+      $("#sumatraStatusBadge").textContent = eng.sumatra_installed
+        ? "Print Engine: A4 300 DPI + SumatraPDF CLI ✓"
+        : "Print Engine: A4 300 DPI Windows GDI";
+      $("#sumatraStatusBadge").className = `badge ${eng.sumatra_installed ? "b-paid" : ""}`;
+    }
+    if ($("#installSumatraBtn")) {
+      $("#installSumatraBtn").classList.toggle("hidden", Boolean(eng.sumatra_installed));
+    }
     const wrap = $("#printersList");
     wrap.innerHTML = state.printers.map((p) => `
       <div class="row-item">
@@ -677,14 +1358,29 @@
   // ---------- Revenue (Owner) ----------
   async function loadRevenue() {
     const { currency: cur, stats } = await api("/api/admin/stats");
-    $("#kpiToday").textContent = `${cur}${stats.today.total_revenue.toFixed(2)}`;
-    $("#kpiTodayJobs").textContent = `${stats.today.completed_jobs} completed • ${stats.today.pending_jobs} pending`;
-    $("#kpiWeek").textContent = `${cur}${stats.week.total_revenue.toFixed(2)}`;
-    $("#kpiWeekJobs").textContent = `${stats.week.completed_jobs} completed`;
-    $("#kpiMonth").textContent = `${cur}${stats.month.total_revenue.toFixed(2)}`;
+    const tToday = Number(stats.today.grand_paid_revenue ?? stats.today.total_revenue ?? 0);
+    const tWeek = Number(stats.week.grand_paid_revenue ?? stats.week.total_revenue ?? 0);
+    const tMonth = Number(stats.month.grand_paid_revenue ?? stats.month.total_revenue ?? 0);
+    $("#kpiToday").textContent = `${cur}${tToday.toFixed(2)}`;
+    $("#kpiTodayJobs").textContent = `Print ${cur}${Number(stats.today.paid_revenue || 0).toFixed(0)} · QC ${cur}${Number(stats.today.qc_paid_revenue || 0).toFixed(0)} · ${stats.today.pending_jobs} pending`;
+    $("#kpiWeek").textContent = `${cur}${tWeek.toFixed(2)}`;
+    $("#kpiWeekJobs").textContent = `${stats.week.completed_jobs} prints • ${stats.week.qc_count || 0} QC`;
+    $("#kpiMonth").textContent = `${cur}${tMonth.toFixed(2)}`;
     $("#kpiMonthSheets").textContent = `${stats.month.bw_sheets} B&W • ${stats.month.color_sheets} Color sheets`;
-    $("#kpiUnpaid").textContent = `${cur}${stats.month.unpaid_revenue.toFixed(2)}`;
-    $("#kpiPaid").textContent = `Paid: ${cur}${stats.month.paid_revenue.toFixed(2)}`;
+    const gUnpaid = Number(stats.month.grand_unpaid_revenue ?? stats.month.unpaid_revenue ?? 0);
+    const gCash = Number(stats.month.grand_paid_cash ?? stats.month.paid_cash ?? 0).toFixed(2);
+    const gUpi = Number(stats.month.grand_paid_upi ?? stats.month.paid_upi ?? 0).toFixed(2);
+    $("#kpiUnpaid").textContent = `${cur}${gUnpaid.toFixed(2)}`;
+    $("#kpiPaid").textContent = `Paid: ${cur}${tMonth.toFixed(2)} (UPI ${cur}${gUpi} · Cash ${cur}${gCash})`;
+
+    const sWrap = $("#serviceStatsList");
+    if (sWrap) {
+      const printRow = `<div class="row-item"><strong>Print Orders</strong><span>${stats.month.completed_jobs} printed • <strong>${cur}${Number(stats.month.paid_revenue || 0).toFixed(2)}</strong> (UPI ${cur}${Number(stats.month.paid_upi || 0).toFixed(2)} · Cash ${cur}${Number(stats.month.paid_cash || 0).toFixed(2)})</span></div>`;
+      const qcRows = (stats.by_service_month || []).map((t) =>
+        `<div class="row-item"><strong>${esc(t.tag)}</strong><span>${t.count} collect(s) • <strong>${cur}${t.revenue.toFixed(2)}</strong></span></div>`
+      ).join("");
+      sWrap.innerHTML = printRow + (qcRows || `<div class="jmeta" style="padding:8px 0">Use <strong>₹ QUICK COLLECT [C]</strong> for CSC Forms, Photo Sheets &amp; Lamination.</div>`);
+    }
 
     const maxRev = Math.max(1, ...stats.daily_7d.map((d) => d.revenue));
     $("#revChart").innerHTML = stats.daily_7d.map((d) => {
@@ -708,6 +1404,12 @@
     $("#sShopName").value = s.shop_name;
     $("#sCurrency").value = s.currency;
     $("#sWifi").value = s.wifi_name || "";
+    if ($("#sStoreSlug")) $("#sStoreSlug").value = s.store_slug || "";
+    if ($("#sPermBase")) $("#sPermBase").value = s.permanent_base_url || "";
+    if ($("#sCfToken")) $("#sCfToken").value = s.cf_tunnel_token || "";
+    if ($("#sUpiId")) $("#sUpiId").value = s.upi_id || "";
+    if ($("#sUpiName")) $("#sUpiName").value = s.upi_payee_name || "";
+    if ($("#sPayBeforePrint")) $("#sPayBeforePrint").checked = Boolean(s.pay_before_print);
     $("#sBwA4").value = s.rate_bw_a4;
     $("#sColA4").value = s.rate_color_a4;
     $("#sBwA3").value = s.rate_bw_a3;
@@ -1209,6 +1911,12 @@
         shop_name: $("#sShopName").value,
         currency: $("#sCurrency").value,
         wifi_name: $("#sWifi").value,
+        store_slug: $("#sStoreSlug") ? $("#sStoreSlug").value.trim() : "",
+        permanent_base_url: $("#sPermBase") ? $("#sPermBase").value.trim() : "",
+        cf_tunnel_token: $("#sCfToken") ? $("#sCfToken").value.trim() : "",
+        upi_id: $("#sUpiId") ? $("#sUpiId").value.trim() : "",
+        upi_payee_name: $("#sUpiName") ? $("#sUpiName").value.trim() : "",
+        pay_before_print: $("#sPayBeforePrint") ? $("#sPayBeforePrint").checked : false,
         rate_bw_a4: Number($("#sBwA4").value),
         rate_color_a4: Number($("#sColA4").value),
         rate_bw_a3: Number($("#sBwA3").value),
@@ -1257,8 +1965,27 @@
     default_printer_bw: $("#dpBw").value,
     default_printer_color: $("#dpColor").value,
     default_printer_other: $("#dpOther").value,
+    print_scale_mode: ($("#dpScaleMode") && $("#dpScaleMode").value) || "fit",
     dismiss_prompt: true,
   }));
+  if ($("#installSumatraBtn")) {
+    $("#installSumatraBtn").addEventListener("click", async () => {
+      const btn = $("#installSumatraBtn");
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Downloading SumatraPDF...";
+      try {
+        const res = await api("/api/admin/print-engine/install-sumatra", { method: "POST" });
+        toast(`SumatraPDF CLI installed (${res.size_mb} MB)! Silent printing upgraded.`);
+        loadPrinters();
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    });
+  }
 
   $("#mDpSaveBtn").addEventListener("click", () => saveDefaultPrinters({
     use_default_printers: $("#mDpToggle").checked,
@@ -1519,7 +2246,8 @@
         </div>
         <div class="row-btns">
           ${ordBtns}
-          <button class="btn btn-sm" data-prep-type="exchange" data-prep-id="${esc(f.id)}" title="Rotate, filter, sign, compress or OCR">✎ Edit</button>
+          <button class="btn btn-sm" data-view-type="exchange" data-view-id="${esc(f.id)}" data-view-name="${esc(f.filename)}" title="Open fullscreen viewer & crop-to-print">👁 View</button>
+          <button class="btn btn-sm" data-prep-type="exchange" data-prep-id="${esc(f.id)}" title="Rotate, filter, sign, compress or OCR">✎ Edit / Sign</button>
           <a class="btn btn-sm" href="/api/counter/exchange/download/${esc(f.id)}" download>↓ Download</a>
           ${printBtn}
           <button class="btn btn-danger btn-sm" data-excdel="${esc(f.id)}">Shred</button>
@@ -1555,6 +2283,7 @@
       } catch (e) { toast(e.message); }
     }));
     wrap.querySelectorAll("[data-prep-type]").forEach((b) => b.addEventListener("click", () => openPrep(b.dataset.prepType, b.dataset.prepId)));
+    wrap.querySelectorAll("[data-view-type]").forEach((b) => b.addEventListener("click", () => openViewer(b.dataset.viewType, b.dataset.viewId, b.dataset.viewName, 1, false, "color")));
   }
 
   async function loadExchangeCounter() {
@@ -1776,8 +2505,11 @@
   async function loadDropzone() {
     const { files } = await api("/api/owner/dropzone");
     $("#dzList").innerHTML = (files || []).map((f) =>
-      `<div class="row-item"><div><strong>${esc(f.name)}</strong><div class="jmeta">${Math.max(1, Math.round(f.size / 1024))} KB</div></div><div class="row-btns"><button class="btn btn-hot btn-sm" data-dzedit="${esc(f.name)}">✎ Edit / Tools</button><a class="btn btn-sm" href="/api/owner/dropzone/download/${encodeURIComponent(f.name)}" download>↓ Download</a><button class="btn btn-danger btn-sm" data-dzdel="${esc(f.name)}">Shred</button></div></div>`
+      `<div class="row-item"><div><strong>${esc(f.name)}</strong><div class="jmeta">${Math.max(1, Math.round(f.size / 1024))} KB</div></div><div class="row-btns"><button class="btn btn-sm" data-dzview="${esc(f.name)}">👁 View</button><button class="btn btn-hot btn-sm" data-dzedit="${esc(f.name)}">✎ Edit / Sign</button><a class="btn btn-sm" href="/api/owner/dropzone/download/${encodeURIComponent(f.name)}" download>↓ Download</a><button class="btn btn-danger btn-sm" data-dzdel="${esc(f.name)}">Shred</button></div></div>`
     ).join("") || `<div class="empty">No files in Owner Dropzone yet.</div>`;
+    $("#dzList").querySelectorAll("[data-dzview]").forEach((b) => b.addEventListener("click", () => {
+      openViewer("dropzone", b.dataset.dzview, b.dataset.dzview, 1, false, "color");
+    }));
     $("#dzList").querySelectorAll("[data-dzedit]").forEach((b) => b.addEventListener("click", () => {
       openPrep("dropzone", b.dataset.dzedit);
     }));
@@ -1800,8 +2532,11 @@
       : `<option value="">— Upload an image or PDF above first —</option>`;
     if (prev && arr.some((f) => f.name === prev)) sel.value = prev;
     list.innerHTML = arr.map((f) =>
-      `<div class="row-item"><div><strong>${esc(f.name)}</strong><div class="jmeta">${Math.max(1, Math.round(f.size / 1024))} KB</div></div><div class="row-btns"><button class="btn btn-hot btn-sm" data-tledit="${esc(f.name)}">✎ Edit Studio</button><a class="btn btn-sm" href="/api/owner/dropzone/download/${encodeURIComponent(f.name)}" download>↓ Download</a><button class="btn btn-danger btn-sm" data-tldel="${esc(f.name)}">Shred</button></div></div>`
+      `<div class="row-item"><div><strong>${esc(f.name)}</strong><div class="jmeta">${Math.max(1, Math.round(f.size / 1024))} KB</div></div><div class="row-btns"><button class="btn btn-sm" data-tlview="${esc(f.name)}">👁 View</button><button class="btn btn-hot btn-sm" data-tledit="${esc(f.name)}">✎ Edit Studio</button><a class="btn btn-sm" href="/api/owner/dropzone/download/${encodeURIComponent(f.name)}" download>↓ Download</a><button class="btn btn-danger btn-sm" data-tldel="${esc(f.name)}">Shred</button></div></div>`
     ).join("") || `<div class="empty">Upload any image or PDF above to compress, convert, or edit — zero customer needed.</div>`;
+    list.querySelectorAll("[data-tlview]").forEach((b) => b.addEventListener("click", () => {
+      openViewer("dropzone", b.dataset.tlview, b.dataset.tlview, 1, false, "color");
+    }));
     list.querySelectorAll("[data-tledit]").forEach((b) => b.addEventListener("click", () => {
       openPrep("dropzone", b.dataset.tledit);
     }));
@@ -2092,9 +2827,11 @@
     const ost = p.ocrStatus || {};
     $("#prepOcrNote").textContent = ost.rapidocr
       ? `Offline AI OCR (RapidOCR${ost.opencv ? " + OpenCV Deskew" : ""}) + Searchable PDF ready.`
-      : (p.ocrAvailable
-        ? "Native PDF text + local OCR ready (100% offline)."
-        : "Extracts digital PDF text offline (install rapidocr-onnxruntime for scanned OCR).");
+      : (ost.windows_ocr
+        ? "Windows built-in offline OCR + Searchable PDF ready (zero download)."
+        : (p.ocrAvailable
+          ? "Native PDF text + local OCR ready (100% offline)."
+          : "Extracts digital PDF text offline."));
   }
 
   async function refreshPrepInfo() {
@@ -2378,6 +3115,7 @@
     if (tag === "input" || tag === "textarea" || tag === "select") return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "d" || e.key === "D") toggleTheme();
+    else if (e.key === "c" || e.key === "C") openQuickCollect();
     else if ((e.key === "r" || e.key === "R") && $("#repeatLastBtn") && !$("#repeatLastBtn").classList.contains("hidden")) {
       $("#repeatLastBtn").click();
     } else if ((e.key === "a" || e.key === "A") && state.activeTab === "orders") {
@@ -2387,8 +3125,130 @@
   });
 
   $("#pvClose").addEventListener("click", () => $("#previewModal").classList.add("hidden"));
-  $("#pvPrev").addEventListener("click", () => { if (state.pvPage > 0) { state.pvPage--; renderPvPage(); } });
-  $("#pvNext").addEventListener("click", () => { if (state.pvJob && state.pvPage < state.pvJob.total_pages - 1) { state.pvPage++; renderPvPage(); } });
+
+  // ---------- Quick Collect Terminal (Zero-Fee Local UPI Gateway) ----------
+  state.qcTag = "CSC Form";
+  state.qcActiveId = "";
+
+  async function loadQuickCollects() {
+    try {
+      const data = await api("/api/counter/quick-collect");
+      const sel = $("#qcCustomerSel");
+      if (sel) {
+        const cur = sel.value;
+        sel.innerHTML = `<option value="">Walk-In Counter QR (Show on PC Screen)</option>` +
+          (data.customers || []).map((c) => `<option value="${esc(c.customer_token)}">Send to Phone: ${esc(c.customer_name || "Customer")}</option>`).join("");
+        if (cur) sel.value = cur;
+      }
+      const list = $("#qcHistoryList");
+      if (list) {
+        list.innerHTML = (data.items || []).map((x) => {
+          const stBadge = x.paid
+            ? `<span class="badge b-paid">PAID · ${esc(String(x.payment_method || "UPI").toUpperCase())}</span>`
+            : (x.payment_claimed ? `<span class="badge b-claimed">PAYMENT CLAIMED</span>` : `<span class="badge b-unpaid">PENDING</span>`);
+          const btns = x.paid
+            ? `<button type="button" class="btn btn-sm" data-qc-unpay="${esc(x.id)}">Undo</button>`
+            : `<button type="button" class="btn btn-ok btn-sm" data-qc-pay="${esc(x.id)}" data-qcm="upi">UPI ✓</button>
+               <button type="button" class="btn btn-sm" data-qc-pay="${esc(x.id)}" data-qcm="cash">CASH ✓</button>
+               <button type="button" class="btn btn-danger btn-sm" data-qc-del="${esc(x.id)}">✕</button>`;
+          return `<div class="row-item">
+            <div><strong>#${x.receipt_no} · ${esc(x.service_tag)} · ${esc(x.currency)}${Number(x.amount).toFixed(2)}</strong>
+              <div class="jmeta">${esc(x.customer_name)}${x.note ? ` · ${esc(x.note)}` : ""}</div></div>
+            <div class="row-btns">${stBadge}${btns}</div>
+          </div>`;
+        }).join("") || `<div class="empty">No Quick Collect bills yet.</div>`;
+        list.querySelectorAll("[data-qc-pay]").forEach((b) => b.addEventListener("click", async () => {
+          await api(`/api/counter/quick-collect/${b.dataset.qcPay}/paid`, { method: "POST", body: JSON.stringify({ paid: true, payment_method: b.dataset.qcm }) });
+          toast(`Marked ${b.dataset.qcm.toUpperCase()} paid!`);
+          loadQuickCollects();
+          if (state.activeTab === "revenue") loadRevenue();
+        }));
+        list.querySelectorAll("[data-qc-unpay]").forEach((b) => b.addEventListener("click", async () => {
+          await api(`/api/counter/quick-collect/${b.dataset.qcUnpay}/paid`, { method: "POST", body: JSON.stringify({ paid: false, payment_method: "" }) });
+          loadQuickCollects();
+        }));
+        list.querySelectorAll("[data-qc-del]").forEach((b) => b.addEventListener("click", async () => {
+          await api(`/api/counter/quick-collect/${b.dataset.qcDel}`, { method: "DELETE" });
+          loadQuickCollects();
+        }));
+      }
+      if (!data.upi_id && $("#qcMsg")) {
+        $("#qcMsg").textContent = "Note: Add your Merchant UPI ID in 09 Pricing & Staff to enable QR codes.";
+      } else if ($("#qcMsg")) {
+        $("#qcMsg").textContent = `Merchant UPI: ${data.upi_id}`;
+      }
+    } catch (_) {}
+  }
+
+  function openQuickCollect() {
+    const m = $("#quickCollectModal");
+    if (!m) return;
+    m.classList.remove("hidden");
+    loadQuickCollects();
+    setTimeout(() => { if ($("#qcAmount")) $("#qcAmount").focus(); }, 60);
+  }
+
+  if ($("#quickCollectNavBtn")) $("#quickCollectNavBtn").addEventListener("click", openQuickCollect);
+  if ($("#qcCloseBtn")) $("#qcCloseBtn").addEventListener("click", () => $("#quickCollectModal").classList.add("hidden"));
+  if ($("#qcTagChips")) {
+    $("#qcTagChips").querySelectorAll("[data-qctag]").forEach((b) => b.addEventListener("click", () => {
+      $("#qcTagChips").querySelectorAll("[data-qctag]").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      state.qcTag = b.dataset.qctag;
+    }));
+  }
+  if ($("#qcGenerateBtn")) $("#qcGenerateBtn").addEventListener("click", async () => {
+    const amt = parseFloat(($("#qcAmount") && $("#qcAmount").value) || "0");
+    if (!Number.isFinite(amt) || amt <= 0) return toast("Enter a valid amount (₹).");
+    const ctok = ($("#qcCustomerSel") && $("#qcCustomerSel").value) || "";
+    const note = ($("#qcNote") && $("#qcNote").value) || "";
+    try {
+      const res = await api("/api/counter/quick-collect", {
+        method: "POST",
+        body: JSON.stringify({ amount: amt, service_tag: state.qcTag || "CSC Form", note, customer_token: ctok }),
+      });
+      const it = res.item;
+      state.qcActiveId = it.id;
+      if ($("#qcQrEmpty")) $("#qcQrEmpty").classList.add("hidden");
+      if ($("#qcQrLive")) $("#qcQrLive").classList.remove("hidden");
+      if ($("#qcQrRef")) $("#qcQrRef").textContent = `${it.service_tag.toUpperCase()} // #${it.receipt_no}${ctok ? " (SENT TO PHONE)" : " (WALK-IN QR)"}`;
+      if ($("#qcQrAmt")) $("#qcQrAmt").textContent = `${it.currency}${Number(it.amount).toFixed(2)}`;
+      if (res.upi && res.upi.upi_id) {
+        if ($("#qcQrImg")) {
+          $("#qcQrImg").src = `/api/counter/upi-qr?amount=${encodeURIComponent(it.amount)}&ref=QC${it.receipt_no}&tag=${encodeURIComponent(it.service_tag)}&t=${Date.now()}`;
+          $("#qcQrImg").style.display = "block";
+        }
+        if ($("#qcQrUpi")) $("#qcQrUpi").textContent = `UPI: ${res.upi.upi_id} · Amount locked`;
+      } else {
+        if ($("#qcQrImg")) $("#qcQrImg").style.display = "none";
+        if ($("#qcQrUpi")) $("#qcQrUpi").textContent = "Add Merchant UPI ID in 09 Pricing & Staff to show QR.";
+      }
+      toast(ctok ? `Pushed ₹${Number(it.amount).toFixed(2)} payment request to phone!` : `Counter QR ready for ₹${Number(it.amount).toFixed(2)}!`);
+      loadQuickCollects();
+    } catch (e) { toast(e.message); }
+  });
+  async function _qcSetActivePaid(paid, method) {
+    if (!state.qcActiveId) return;
+    await api(`/api/counter/quick-collect/${state.qcActiveId}/paid`, { method: "POST", body: JSON.stringify({ paid, payment_method: method }) });
+    toast(paid ? `Quick Collect marked ${method.toUpperCase()} PAID!` : "Cancelled.");
+    state.qcActiveId = "";
+    if ($("#qcQrLive")) $("#qcQrLive").classList.add("hidden");
+    if ($("#qcQrEmpty")) $("#qcQrEmpty").classList.remove("hidden");
+    if ($("#qcAmount")) $("#qcAmount").value = "";
+    if ($("#qcNote")) $("#qcNote").value = "";
+    loadQuickCollects();
+    if (state.activeTab === "revenue") loadRevenue();
+  }
+  if ($("#qcMarkUpiBtn")) $("#qcMarkUpiBtn").addEventListener("click", () => _qcSetActivePaid(true, "upi"));
+  if ($("#qcMarkCashBtn")) $("#qcMarkCashBtn").addEventListener("click", () => _qcSetActivePaid(true, "cash"));
+  if ($("#qcCancelBtn")) $("#qcCancelBtn").addEventListener("click", async () => {
+    if (!state.qcActiveId) return;
+    await api(`/api/counter/quick-collect/${state.qcActiveId}`, { method: "DELETE" });
+    state.qcActiveId = "";
+    if ($("#qcQrLive")) $("#qcQrLive").classList.add("hidden");
+    if ($("#qcQrEmpty")) $("#qcQrEmpty").classList.remove("hidden");
+    loadQuickCollects();
+  });
 
   async function openLauncherWindow() {
     try {
