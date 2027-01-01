@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/kiosk.css?v=3.2.2" />
+  <link rel="stylesheet" href="/static/kiosk.css?v=3.2.5" />
 </head>
 <body>
   <div class="kframe">
@@ -48,12 +48,12 @@
         Uploads are temporarily paused by the counter staff. Please check with the desk.
       </div>
 
-      <div id="installBanner" class="kinstall hidden">
+      <div id="installBanner" class="kinstall">
         <div>
-          <strong>Share straight from WhatsApp?</strong>
-          <span>Install Quick-Print once so TrayBeam appears in your phone's Share menu.</span>
+          <strong>📲 Sending from WhatsApp?</strong>
+          <span id="installSubText">Install TrayBeam App (50 KB · No Play Store) so you can tap <strong>Share → TrayBeam</strong> inside any WhatsApp chat!</span>
         </div>
-        <button type="button" id="installBtn" class="kinstall-btn">Install</button>
+        <button type="button" id="installBtn" class="kinstall-btn">Install App</button>
       </div>
 
       <div id="sharedNotice" class="kshared hidden"></div>
@@ -395,6 +395,6 @@
     </div>
   </div>
 
-  <script src="/static/kiosk.js?v=3.2.2"></script>
+  <script src="/static/kiosk.js?v=3.2.9"></script>
 </body>
 </html>

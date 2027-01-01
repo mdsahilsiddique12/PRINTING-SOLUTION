@@ -43,6 +43,10 @@ def main() -> None:
         f"{BASE_DIR / 'static'};static",
         "--add-data",
         f"{BASE_DIR / 'assets'};assets",
+        "--add-data",
+        f"{BASE_DIR / 'licenses'};licenses",
+        "--add-data",
+        f"{BASE_DIR / 'store_config.json'};.",
         *(
             ["--add-data", f"{BASE_DIR / 'bin' / 'SumatraPDF.exe'};bin"]
             if (BASE_DIR / "bin" / "SumatraPDF.exe").is_file()

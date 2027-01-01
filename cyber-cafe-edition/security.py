@@ -26,29 +26,10 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+from paths import get_data_dir, get_resource_dir
 
-
-def _resolve_app_base_dir() -> Path:
-    """ALWAYS store user data in %LOCALAPPDATA%\\TrayBeamCafe for compiled EXEs
-    (just like WhatsApp / VS Code / Chrome — NEVER create folders inside Downloads or Desktop!).
-    Portable mode activates ONLY if a user intentionally creates a '.portable' marker file next to the EXE."""
-    if getattr(sys, "frozen", False):
-        exe_dir = Path(sys.executable).resolve().parent
-        if (exe_dir / ".portable").is_file():
-            return exe_dir
-        local_app = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
-        if local_app:
-            app_dir = Path(local_app) / "TrayBeamCafe"
-            app_dir.mkdir(parents=True, exist_ok=True)
-            return app_dir
-        fallback = Path.home() / "TrayBeamCafe"
-        fallback.mkdir(parents=True, exist_ok=True)
-        return fallback
-    return Path(__file__).resolve().parent
-
-
-BASE_DIR = _resolve_app_base_dir()
+RESOURCE_DIR = get_resource_dir()
+BASE_DIR = get_data_dir()
 AUTH_PATH = BASE_DIR / "auth.json"
 CERTS_DIR = BASE_DIR / "certs"
 CERT_FILE = CERTS_DIR / "cafe.crt"

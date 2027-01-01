@@ -7,7 +7,7 @@
 
 #define MyAppName "TrayBeam Cyber Cafe"
 #define MyAppDisplayName "TrayBeam Cyber Café"
-#define MyAppVersion "3.2.0"
+#define MyAppVersion "3.2.1"
 #define MyAppPublisher "TrayBeam"
 #define MyAppURL "https://traybeam.in"
 #define MyAppSupportURL "https://traybeam.in"
@@ -41,7 +41,7 @@ WizardStyle=modern
 CloseApplications=force
 RestartApplications=no
 ArchitecturesInstallIn64BitMode=x64compatible
-VersionInfoVersion=3.2.0.0
+VersionInfoVersion=3.2.1.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppDisplayName} Installer
 VersionInfoProductName={#MyAppDisplayName}

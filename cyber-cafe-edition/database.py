@@ -56,8 +56,12 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "pay_before_print": False,
     "upi_id": "",
     "upi_payee_name": "",
+    "upi_is_merchant": False,
+    "upi_mcc": "",
+    "upi_merchant_qr_uri": "",
     "update_feed_url": "",
     "dismissed_update_notice": "",
+    "applied_web_notice": "",
     "last_update_check": 0.0,
 }
 
@@ -280,7 +284,7 @@ class CafeDatabase:
                     v = max(0.0, float(v))
                 elif k == "max_upload_mb":
                     v = max(5, min(250, int(v)))
-                elif k in {"auto_delete_after_print", "smart_routing_enabled", "kiosk_enabled", "use_default_printers", "default_printer_prompt_dismissed", "watch_enabled", "watch_auto_print", "pay_before_print"}:
+                elif k in {"auto_delete_after_print", "smart_routing_enabled", "kiosk_enabled", "use_default_printers", "default_printer_prompt_dismissed", "watch_enabled", "watch_auto_print", "pay_before_print", "upi_is_merchant"}:
                     v = bool(v)
                 elif k == "store_slug":
                     import re as _re
@@ -298,9 +302,15 @@ class CafeDatabase:
                     v = raw_tok[:1024]
                 elif k in {"uploads_dir", "exchange_dir", "dropzone_dir", "watch_folder"}:
                     v = str(v).strip()[:260]
+                elif k == "upi_mcc":
+                    digits = re.sub(r"\D+", "", str(v or ""))
+                    v = digits if len(digits) == 4 else ""
+                elif k == "upi_merchant_qr_uri":
+                    raw_qr = str(v or "").strip()
+                    v = raw_qr[:1000] if raw_qr.lower().startswith("upi://pay") else ""
                 elif k == "update_feed_url":
                     v = str(v).strip()[:300]
-                elif k == "dismissed_update_notice":
+                elif k in {"dismissed_update_notice", "applied_web_notice"}:
                     v = str(v).strip()[:80]
                 elif k == "last_update_check":
                     v = max(0.0, float(v))

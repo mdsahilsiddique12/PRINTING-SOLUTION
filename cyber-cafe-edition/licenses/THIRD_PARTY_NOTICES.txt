@@ -1,0 +1,68 @@
+TrayBeam Cyber Cafe — Third-Party Software Notices
+===================================================
+
+TrayBeam Cyber Cafe is proprietary commercial software.
+Copyright (c) TrayBeam (Sahil Siddique). All rights reserved.
+Website: https://traybeam.in | Support: mdsahilsiddique12@gmail.com | +91 8581868466
+
+The following third-party components are bundled with or invoked by TrayBeam Cyber Cafe.
+Each component remains subject to its own license terms listed below.
+
+------------------------------------------------------------------------
+1. SumatraPDF (CLI Silent Printing Helper — bin\SumatraPDF.exe)
+   License: GNU General Public License v3.0 (GPL-3.0)
+   Author: Krzysztof Kowalczyk and contributors
+   Website / Source Code: https://github.com/sumatrapdfreader/sumatrapdf
+   Invoked as a separate unmodified executable for silent Windows printing.
+
+2. Cloudflare Tunnel Client (cloudflared — bin\cloudflared.exe)
+   License: Apache License 2.0
+   Copyright: Cloudflare, Inc.
+   Website / Source Code: https://github.com/cloudflare/cloudflared
+
+3. PyMuPDF (fitz) / MuPDF
+   License: GNU Affero General Public License v3.0 (AGPL-3.0) or commercial license from Artifex
+   Website / Source Code: https://github.com/pymupdf/PyMuPDF
+
+4. Pillow (Python Imaging Library fork)
+   License: Historical Permission Notice and Disclaimer (HPND / MIT-CMU)
+   Website: https://github.com/python-pillow/Pillow
+
+5. FastAPI & Starlette & Pydantic
+   License: MIT License
+   Websites: https://fastapi.tiangolo.com | https://github.com/pydantic/pydantic
+
+6. Uvicorn
+   License: BSD 3-Clause License
+   Website: https://github.com/encode/uvicorn
+
+7. pywebview & pythonnet & clr_loader
+   License: BSD 3-Clause (pywebview) / MIT License (pythonnet, clr_loader)
+   Website: https://github.com/r0x0r/pywebview
+
+8. cryptography
+   License: Apache License 2.0 or BSD 3-Clause License
+   Website: https://github.com/pyca/cryptography
+
+9. qrcode
+   License: BSD License
+   Website: https://github.com/lincolnloop/python-qrcode
+
+10. certifi
+    License: Mozilla Public License 2.0 (MPL-2.0)
+    Website: https://github.com/certifi/python-certifi
+
+11. psutil
+    License: BSD 3-Clause License
+    Website: https://github.com/giampaolo/psutil
+
+12. pywin32
+    License: Python Software Foundation License (PSF)
+    Website: https://github.com/mhammond/pywin32
+
+13. Microsoft Windows Built-in OCR (WinRT Windows.Media.Ocr)
+    Provided by Windows 10/11 operating system (no third-party redistribution).
+
+------------------------------------------------------------------------
+For full license texts or questions, contact:
+  mdsahilsiddique12@gmail.com | https://traybeam.in

@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#FF4A1C" />
+  <link rel="manifest" href="/app/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/app/logo-192.png" />
+  <link rel="apple-touch-icon" href="/app/logo-192.png" />
+  <title>TrayBeam Print Drop — WhatsApp to Printer</title>
+  <style>
+    :root {
+      --bg: #f5f0e7;
+      --card: #ffffff;
+      --ink: #111113;
+      --muted: #5a5d66;
+      --line: #1f2229;
+      --line-soft: #dfd8ca;
+      --accent: #ff4a1c;
+      --accent-dark: #d93810;
+      --green: #0a8f5b;
+      --green-bg: #e7f8f0;
+      --amber-bg: #fff4db;
+      --amber-line: #edd08c;
+      --mono: "JetBrains Mono", Consolas, ui-monospace, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      min-height: 100vh;
+      padding-bottom: 36px;
+    }
+    .wrap { max-width: 480px; margin: 0 auto; padding: 14px; }
+    header {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 0 14px; border-bottom: 2px solid var(--line); margin-bottom: 14px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand img { width: 36px; height: 36px; border-radius: 6px; border: 1.5px solid var(--line); }
+    .brand h1 { margin: 0; font-size: 1.15rem; letter-spacing: -0.03em; line-height: 1.1; }
+    .brand span { font-family: var(--mono); font-size: 0.65rem; font-weight: 700; color: var(--accent); letter-spacing: 0.08em; text-transform: uppercase; }
+    .pill {
+      font-family: var(--mono); font-size: 0.62rem; font-weight: 800;
+      padding: 5px 8px; border: 1.5px solid var(--green); color: var(--green);
+      background: var(--green-bg); border-radius: 99px; white-space: nowrap;
+    }
+    .card {
+      background: var(--card); border: 2px solid var(--line); border-radius: 6px;
+      padding: 14px; margin-bottom: 12px;
+      box-shadow: 4px 4px 0 rgba(17, 17, 19, 0.12);
+    }
+    .install-card {
+      background: #14171d; color: #fff; border: 2px solid #14171d;
+    }
+    .install-card h2 { margin: 0 0 4px; font-size: 0.98rem; }
+    .install-card p { margin: 0 0 10px; font-size: 0.78rem; color: #d5d9e2; line-height: 1.45; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      width: 100%; min-height: 44px; padding: 10px 14px;
+      border: 2px solid var(--line); border-radius: 5px;
+      background: var(--card); color: var(--ink);
+      font-family: var(--sans); font-weight: 800; font-size: 0.88rem; cursor: pointer;
+      text-decoration: none;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-hot { background: var(--accent); color: #fff; border-color: var(--line); }
+    .btn-hot:hover { background: var(--accent-dark); }
+    .btn-sm { min-height: 34px; padding: 6px 10px; font-size: 0.76rem; width: auto; }
+    .btn-ghost { background: transparent; color: #e5e7eb; border-color: rgba(255,255,255,0.28); margin-top: 6px; min-height: 36px; font-size: 0.76rem; }
+    .label {
+      display: block; font-family: var(--mono); font-size: 0.66rem; font-weight: 800;
+      letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px;
+    }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .inp, select, textarea {
+      width: 100%; min-height: 40px; padding: 8px 10px;
+      border: 1.5px solid var(--line); border-radius: 5px;
+      background: #fff; color: var(--ink); font-family: var(--sans); font-size: 0.9rem; font-weight: 600;
+    }
+    .pin-inp { font-family: var(--mono); font-size: 1.25rem; letter-spacing: 0.24em; text-align: center; }
+    .saved-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .cafe-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 10px; border: 1.5px solid var(--line); border-radius: 5px;
+      background: #f9f6f0; color: var(--ink); font-size: 0.76rem; font-weight: 700; cursor: pointer;
+    }
+    .cafe-chip.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .cafe-chip .rm {
+      display: inline-grid; place-items: center; width: 18px; height: 18px;
+      border-radius: 50%; background: rgba(255,255,255,0.2); font-size: 0.72rem; line-height: 1;
+    }
+    .cafe-chip:not(.active) .rm { background: rgba(0,0,0,0.08); }
+    .mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+    .mtab {
+      min-height: 38px; border: 1.5px solid var(--line); border-radius: 5px;
+      background: #f9f6f0; font-weight: 800; font-size: 0.8rem; cursor: pointer;
+    }
+    .mtab.active { background: var(--ink); color: #fff; }
+    .file-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border: 1.5px solid var(--line-soft); border-radius: 5px;
+      background: #fbfaf7; margin-bottom: 6px; font-size: 0.82rem;
+    }
+    .file-item strong { display: block; word-break: break-word; font-size: 0.8rem; }
+    .file-item span { font-family: var(--mono); font-size: 0.68rem; color: var(--muted); }
+    .dropzone {
+      border: 2px dashed var(--line); border-radius: 6px; padding: 18px 12px;
+      text-align: center; background: #fbf8f1; cursor: pointer; margin-bottom: 8px;
+    }
+    .notice {
+      padding: 9px 11px; border-radius: 5px; font-size: 0.78rem; line-height: 1.4; margin-bottom: 10px;
+      background: var(--amber-bg); border: 1.5px solid var(--amber-line); color: #4d3b14;
+    }
+    .ok-box {
+      padding: 12px; border-radius: 6px; font-size: 0.84rem; line-height: 1.45;
+      background: var(--green-bg); border: 2px solid var(--green); color: #065f3d;
+    }
+    .err-box {
+      padding: 10px; border-radius: 6px; font-size: 0.8rem;
+      background: #ffe8eb; border: 1.5px solid #e11d48; color: #9f1239; margin-bottom: 10px;
+    }
+    .hidden { display: none !important; }
+    .muted { font-size: 0.75rem; color: var(--muted); line-height: 1.4; }
+    details summary { cursor: pointer; font-family: var(--mono); font-size: 0.68rem; font-weight: 700; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <img src="/app/logo-192.png" alt="TrayBeam" />
+        <div>
+          <h1>TrayBeam</h1>
+          <span>WhatsApp → Printer App</span>
+        </div>
+      </div>
+      <span class="pill">● DIRECT HTTPS</span>
+    </header>
+
+    <!-- Prominent 1-Tap PWA Install Banner -->
+    <section id="installCard" class="card install-card">
+      <h2>📲 Sending files from WhatsApp?</h2>
+      <p>Install TrayBeam once (<strong>instant · ~50 KB · no Play Store</strong>) so you can tap <strong>Share → TrayBeam</strong> directly inside any WhatsApp chat without searching phone folders.</p>
+      <button type="button" id="installBtn" class="btn btn-hot">⚡ Install App for WhatsApp Share</button>
+      <button type="button" id="installDismissBtn" class="btn btn-ghost">Continue on Web Browser ↓</button>
+      <p id="installHelp" class="hidden" style="margin:8px 0 0;font-size:0.73rem;color:#fcd34d"></p>
+    </section>
+
+    <div id="sharedBanner" class="ok-box hidden" style="margin-bottom:12px"></div>
+    <div id="errBox" class="err-box hidden"></div>
+    <div id="resultBox" class="ok-box hidden" style="margin-bottom:12px"></div>
+
+    <!-- Step 1: Saved Cafés & 6-Digit PIN -->
+    <section class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px">
+        <span class="label" style="margin:0">1. Choose Café (Saved Forever)</span>
+        <button type="button" id="toggleAddBtn" class="btn btn-sm">+ Add PIN</button>
+      </div>
+
+      <div id="savedList" class="saved-list"></div>
+      <div id="activeCafeMeta" class="muted hidden" style="margin-bottom:8px"></div>
+
+      <div id="addCafeBox">
+        <div class="row">
+          <input id="pinInput" class="inp pin-inp" inputmode="numeric" maxlength="6" placeholder="6-digit PIN" />
+          <button type="button" id="resolvePinBtn" class="btn btn-hot btn-sm" style="min-height:42px;min-width:104px">Save Café</button>
+        </div>
+        <details style="margin-top:8px">
+          <summary>Have a café HTTPS link instead?</summary>
+          <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
+            <input id="directNameInput" class="inp" placeholder="Café Name (e.g. Sharma Cyber Café)" />
+            <input id="directUrlInput" class="inp" placeholder="https://shop.traybeam.in" />
+            <button type="button" id="saveDirectBtn" class="btn btn-sm">Save Direct Link</button>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- Step 2: Files (Auto-loaded from WhatsApp Share OR manual pick) -->
+    <section class="card">
+      <span class="label">2. Files to Send</span>
+      <div id="fileList"></div>
+      <input id="filePicker" type="file" multiple accept=".pdf,image/*,.doc,.docx" class="hidden" />
+      <div id="pickDrop" class="dropzone">
+        <strong>+ Tap to add PDF or Photos</strong><br />
+        <span class="muted">Or open WhatsApp → tap Share → pick <strong>TrayBeam</strong></span>
+      </div>
+
+      <div class="row" style="margin-top:8px">
+        <div style="flex:1">
+          <span class="label">Your Name</span>
+          <input id="custName" class="inp" maxlength="48" placeholder="e.g. Rahul" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 3: Print Settings or Drop Zone + Send -->
+    <section class="card">
+      <span class="label">3. Delivery Mode</span>
+      <div class="mode-tabs">
+        <button type="button" id="modePrintBtn" class="mtab active">🖨 Print Order</button>
+        <button type="button" id="modeDzBtn" class="mtab">📥 Drop Zone Only</button>
+      </div>
+
+      <div id="printOpts">
+        <div class="grid2" style="margin-bottom:8px">
+          <div>
+            <span class="label">Color</span>
+            <select id="optColor">
+              <option value="bw">Black &amp; White</option>
+              <option value="color">Color</option>
+            </select>
+          </div>
+          <div>
+            <span class="label">Copies</span>
+            <input id="optCopies" class="inp" type="number" min="1" max="100" value="1" />
+          </div>
+          <div>
+            <span class="label">Paper Size</span>
+            <select id="optSize">
+              <option value="A4">A4</option>
+              <option value="A3">A3</option>
+              <option value="LETTER">Letter</option>
+              <option value="LEGAL">Legal</option>
+            </select>
+          </div>
+          <div>
+            <span class="label">Sides</span>
+            <select id="optDuplex">
+              <option value="0">1-Sided</option>
+              <option value="1">2-Sided</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-bottom:10px">
+          <span class="label">Note (Optional)</span>
+          <input id="optNote" class="inp" maxlength="160" placeholder="e.g. Print page 1 only" />
+        </div>
+      </div>
+
+      <div id="dzNote" class="notice hidden">
+        Files go straight into the café's private <strong>Drop Zone</strong> for editing, forms, or viewing (not auto-printed).
+      </div>
+
+      <button type="button" id="sendBtn" class="btn btn-hot">Send to Printer →</button>
+      <p class="muted" style="margin:8px 0 0;text-align:center">Files transfer directly to the café PC over HTTPS. Nothing is stored on TrayBeam servers.</p>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      const $ = (s) => document.querySelector(s);
+      const SAVED_KEY = "tb_saved_cafes";
+      const LAST_KEY = "tb_last_cafe_key";
+      const NAME_KEY = "tb_customer_name";
+      const API_BASE = "https://traybeam-pin-registry.mdsahilsiddique12.workers.dev";
+      const IDB_NAME = "traybeam_share_db";
+      const IDB_STORE = "files";
+
+      let deferredPrompt = null;
+      let attachedFiles = [];
+      let sendMode = "print";
+      let savedCafes = [];
+      let activeKey = "";
+
+      function loadState() {
+        try { savedCafes = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]") || []; } catch { savedCafes = []; }
+        activeKey = localStorage.getItem(LAST_KEY) || (savedCafes[0] && savedCafes[0].key) || "";
+        const nm = localStorage.getItem(NAME_KEY) || "";
+        if (nm) $("#custName").value = nm;
+      }
+
+      function persistCafes() {
+        localStorage.setItem(SAVED_KEY, JSON.stringify(savedCafes));
+        if (activeKey) localStorage.setItem(LAST_KEY, activeKey);
+      }
+
+      function showErr(msg) {
+        const el = $("#errBox");
+        if (!msg) { el.classList.add("hidden"); el.textContent = ""; return; }
+        el.textContent = msg;
+        el.classList.remove("hidden");
+      }
+
+      function fmtBytes(n) {
+        if (!n) return "0 B";
+        if (n < 1024) return `${n} B`;
+        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+        return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+      }
+
+      function esc(s) {
+        return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      }
+
+      function getActiveCafe() {
+        return savedCafes.find((c) => c.key === activeKey) || null;
+      }
+
+      function upsertCafe(cafe) {
+        const cleanUrl = String(cafe.tunnel_url || "").trim().replace(/\/+$/, "");
+        if (!cleanUrl.startsWith("https://")) return false;
+        const pin = String(cafe.pin || "").trim();
+        const key = pin ? `pin:${pin}` : `url:${cleanUrl}`;
+        const entry = {
+          key,
+          pin,
+          cafe_name: String(cafe.cafe_name || "TrayBeam Café").trim().slice(0, 60),
+          city: String(cafe.city || "").trim().slice(0, 40),
+          tunnel_url: cleanUrl,
+          saved_at: Date.now(),
+        };
+        savedCafes = [entry, ...savedCafes.filter((x) => x.key !== key)].slice(0, 15);
+        activeKey = key;
+        persistCafes();
+        renderCafes();
+        return true;
+      }
+
+      function renderCafes() {
+        const list = $("#savedList");
+        const meta = $("#activeCafeMeta");
+        if (!savedCafes.length) {
+          list.innerHTML = `<span class="muted">No cafés saved yet. Enter a 6-digit Café PIN below (or scan a counter QR).</span>`;
+          meta.classList.add("hidden");
+          $("#addCafeBox").classList.remove("hidden");
+          return;
+        }
+        list.innerHTML = savedCafes.map((c) => `
+          <div class="cafe-chip ${c.key === activeKey ? "active" : ""}" data-select="${esc(c.key)}">
+            <span>★ ${esc(c.cafe_name)}${c.pin ? ` (${esc(c.pin)})` : ""}</span>
+            <span class="rm" data-rm="${esc(c.key)}" title="Remove">×</span>
+          </div>
+        `).join("");
+        const cur = getActiveCafe();
+        if (cur) {
+          meta.innerHTML = `Selected: <strong>${esc(cur.cafe_name)}</strong>${cur.city ? ` · ${esc(cur.city)}` : ""} · <a href="${esc(cur.tunnel_url)}/kiosk" style="color:var(--accent);font-weight:700">Open full desk ↗</a>`;
+          meta.classList.remove("hidden");
+        } else {
+          meta.classList.add("hidden");
+        }
+        list.querySelectorAll("[data-select]").forEach((el) => {
+          el.addEventListener("click", (ev) => {
+            const rm = ev.target.closest("[data-rm]");
+            if (rm) {
+              ev.stopPropagation();
+              const k = rm.dataset.rm;
+              savedCafes = savedCafes.filter((x) => x.key !== k);
+              if (activeKey === k) activeKey = savedCafes[0] ? savedCafes[0].key : "";
+              persistCafes();
+              renderCafes();
+              return;
+            }
+            activeKey = el.dataset.select;
+            persistCafes();
+            renderCafes();
+          });
+        });
+      }
+
+      function renderFiles() {
+        const box = $("#fileList");
+        if (!attachedFiles.length) {
+          box.innerHTML = "";
+          return;
+        }
+        box.innerHTML = attachedFiles.map((f, i) => `
+          <div class="file-item">
+            <div style="min-width:0">
+              <strong>${esc(f.name)}</strong>
+              <span>${fmtBytes(f.size)}</span>
+            </div>
+            <button type="button" class="btn btn-sm" data-del="${i}">✕</button>
+          </div>
+        `).join("");
+        box.querySelectorAll("[data-del]").forEach((b) => {
+          b.addEventListener("click", () => {
+            attachedFiles.splice(Number(b.dataset.del), 1);
+            renderFiles();
+          });
+        });
+      }
+
+      async function resolvePin(pin, fallbackUrl = "", fallbackName = "") {
+        showErr("");
+        const cleanPin = String(pin || "").replace(/\D+/g, "").slice(0, 6);
+        if (cleanPin.length !== 6) {
+          showErr("Please enter a valid 6-digit Café PIN.");
+          return false;
+        }
+        $("#resolvePinBtn").disabled = true;
+        $("#resolvePinBtn").textContent = "Checking...";
+        try {
+          const resp = await fetch(`${API_BASE}/api/resolve-pin?pin=${encodeURIComponent(cleanPin)}`, { cache: "no-store" });
+          const ct = resp.headers.get("content-type") || "";
+          if (resp.ok && ct.includes("application/json")) {
+            const data = await resp.json();
+            if (data.ok && data.tunnel_url) {
+              upsertCafe(data);
+              $("#pinInput").value = "";
+              $("#addCafeBox").classList.add("hidden");
+              return true;
+            }
+          }
+          if (fallbackUrl && fallbackUrl.startsWith("https://")) {
+            upsertCafe({ pin: cleanPin, cafe_name: fallbackName || `TrayBeam Café (${cleanPin})`, tunnel_url: fallbackUrl });
+            $("#addCafeBox").classList.add("hidden");
+            return true;
+          }
+          showErr(`PIN ${cleanPin} not found or café is offline right now. Ask the counter for their latest QR link.`);
+          return false;
+        } catch {
+          if (fallbackUrl && fallbackUrl.startsWith("https://")) {
+            upsertCafe({ pin: cleanPin, cafe_name: fallbackName || `TrayBeam Café (${cleanPin})`, tunnel_url: fallbackUrl });
+            $("#addCafeBox").classList.add("hidden");
+            return true;
+          }
+          showErr("Could not reach PIN lookup server. Check internet or paste the café's HTTPS link below.");
+          return false;
+        } finally {
+          $("#resolvePinBtn").disabled = false;
+          $("#resolvePinBtn").textContent = "Save Café";
+        }
+      }
+
+      function openShareDb() {
+        return new Promise((resolve, reject) => {
+          const req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(IDB_STORE)) {
+              db.createObjectStore(IDB_STORE, { keyPath: "id", autoIncrement: true });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async function pullSharedFiles() {
+        try {
+          const db = await openShareDb();
+          const rows = await new Promise((resolve, reject) => {
+            const tx = db.transaction(IDB_STORE, "readonly");
+            const req = tx.objectStore(IDB_STORE).getAll();
+            req.onsuccess = () => resolve(req.result || []);
+            req.onerror = () => reject(req.error);
+          });
+          db.close();
+          if (rows.length) {
+            attachedFiles = rows.map((r) => new File([r.blob], r.name || "shared.pdf", { type: r.type || "application/octet-stream", lastModified: r.lastModified || Date.now() }));
+            renderFiles();
+            const sb = $("#sharedBanner");
+            sb.innerHTML = `✅ Received <strong>${attachedFiles.length} file(s)</strong> from WhatsApp! Pick your café and tap <strong>Send</strong>.`;
+            sb.classList.remove("hidden");
+          }
+        } catch {}
+      }
+
+      async function clearSharedDb() {
+        try {
+          const db = await openShareDb();
+          await new Promise((resolve) => {
+            const tx = db.transaction(IDB_STORE, "readwrite");
+            tx.objectStore(IDB_STORE).clear();
+            tx.oncomplete = resolve;
+            tx.onerror = resolve;
+          });
+          db.close();
+        } catch {}
+      }
+
+      // Refresh live tunnel URL for PIN-based café before sending (handles Quick Tunnel restarts!)
+      async function refreshCafeUrl(cafe) {
+        if (!cafe.pin) return cafe;
+        try {
+          const r = await fetch(`${API_BASE}/api/resolve-pin?pin=${encodeURIComponent(cafe.pin)}`, { cache: "no-store" });
+          if (r.ok && (r.headers.get("content-type") || "").includes("application/json")) {
+            const d = await r.json();
+            if (d.ok && d.tunnel_url && d.tunnel_url.startsWith("https://")) {
+              upsertCafe(d);
+              return getActiveCafe();
+            }
+          }
+        } catch {}
+        return cafe;
+      }
+
+      async function sendFiles() {
+        showErr("");
+        $("#resultBox").classList.add("hidden");
+        let cafe = getActiveCafe();
+        if (!cafe) { showErr("Please select or add a café using its 6-digit PIN first."); return; }
+        if (!attachedFiles.length) { showErr("Please add at least one file (or share from WhatsApp)."); return; }
+
+        const cname = ($("#custName").value || "Walk-in Guest").trim().slice(0, 48) || "Walk-in Guest";
+        localStorage.setItem(NAME_KEY, cname);
+
+        const btn = $("#sendBtn");
+        btn.disabled = true;
+        btn.textContent = "Sending securely...";
+        try {
+          cafe = await refreshCafeUrl(cafe);
+          const fd = new FormData();
+          for (const f of attachedFiles) fd.append("files", f, f.name);
+          fd.append("customer_name", cname);
+
+          let endpoint = "/api/kiosk/upload";
+          if (sendMode === "print") {
+            fd.append("copies", String(Math.max(1, Math.min(100, Number($("#optCopies").value) || 1))));
+            fd.append("color_mode", $("#optColor").value === "color" ? "color" : "bw");
+            fd.append("paper_size", $("#optSize").value || "A4");
+            fd.append("duplex", $("#optDuplex").value === "1" ? "true" : "false");
+            fd.append("nup", "1");
+            fd.append("page_range", "all");
+            fd.append("note", ($("#optNote").value || "").trim());
+          } else {
+            endpoint = "/api/kiosk/exchange/upload";
+          }
+
+          const resp = await fetch(`${cafe.tunnel_url}${endpoint}`, { method: "POST", body: fd });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            throw new Error(data.detail || `Upload failed (${resp.status}). Is the café PC online?`);
+          }
+          await clearSharedDb();
+          const sentCount = attachedFiles.length;
+          attachedFiles = [];
+          renderFiles();
+          $("#sharedBanner").classList.add("hidden");
+
+          const rb = $("#resultBox");
+          if (sendMode === "print") {
+            const jobs = data.jobs || (data.job ? [data.job] : []);
+            const tickets = jobs.map((j) => `#${j.ticket_no}`).join(", ");
+            rb.innerHTML = `🎉 <strong>Sent ${sentCount} file(s) to ${esc(cafe.cafe_name)}!</strong><br />${tickets ? `Ticket: <strong>${esc(tickets)}</strong><br />` : ""}Tell the counter your name (<strong>${esc(cname)}</strong>) or open <a href="${esc(cafe.tunnel_url)}/kiosk" style="color:#065f3d;font-weight:800">Live Status ↗</a>`;
+          } else {
+            rb.innerHTML = `📥 <strong>Delivered ${sentCount} file(s) to ${esc(cafe.cafe_name)}'s Drop Zone!</strong><br />Sender: <strong>${esc(cname)}</strong>`;
+          }
+          rb.classList.remove("hidden");
+        } catch (err) {
+          showErr(err.message || "Upload failed. Make sure the café's TrayBeam PC is turned ON.");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = sendMode === "print" ? "Send to Printer →" : "Send to Drop Zone →";
+        }
+      }
+
+      // PWA Install Prompt
+      const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+      if (isStandalone) $("#installCard").classList.add("hidden");
+
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        $("#installCard").classList.remove("hidden");
+      });
+      $("#installBtn").addEventListener("click", async () => {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          const choice = await deferredPrompt.userChoice;
+          deferredPrompt = null;
+          if (choice && choice.outcome === "accepted") $("#installCard").classList.add("hidden");
+          return;
+        }
+        const help = $("#installHelp");
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+        help.textContent = isIOS
+          ? "On iPhone: tap the Share button in Safari → Add to Home Screen."
+          : "Tap Chrome's ⋮ menu (top-right) → Install app / Add to Home screen. Then TrayBeam appears inside WhatsApp Share!";
+        help.classList.remove("hidden");
+      });
+      $("#installDismissBtn").addEventListener("click", () => $("#installCard").classList.add("hidden"));
+
+      // Event bindings
+      $("#toggleAddBtn").addEventListener("click", () => $("#addCafeBox").classList.toggle("hidden"));
+      $("#resolvePinBtn").addEventListener("click", () => resolvePin($("#pinInput").value));
+      $("#pinInput").addEventListener("keydown", (e) => { if (e.key === "Enter") resolvePin($("#pinInput").value); });
+      $("#saveDirectBtn").addEventListener("click", () => {
+        showErr("");
+        const url = ($("#directUrlInput").value || "").trim().replace(/\/+$/, "");
+        if (!url.startsWith("https://")) { showErr("Direct link must start with https://"); return; }
+        upsertCafe({ cafe_name: $("#directNameInput").value || "Saved Café", tunnel_url: url });
+        $("#directNameInput").value = "";
+        $("#directUrlInput").value = "";
+        $("#addCafeBox").classList.add("hidden");
+      });
+
+      $("#pickDrop").addEventListener("click", () => $("#filePicker").click());
+      $("#filePicker").addEventListener("change", (e) => {
+        if (e.target.files && e.target.files.length) {
+          attachedFiles = [...attachedFiles, ...Array.from(e.target.files)];
+          renderFiles();
+          e.target.value = "";
+        }
+      });
+
+      $("#modePrintBtn").addEventListener("click", () => {
+        sendMode = "print";
+        $("#modePrintBtn").classList.add("active");
+        $("#modeDzBtn").classList.remove("active");
+        $("#printOpts").classList.remove("hidden");
+        $("#dzNote").classList.add("hidden");
+        $("#sendBtn").textContent = "Send to Printer →";
+      });
+      $("#modeDzBtn").addEventListener("click", () => {
+        sendMode = "dropzone";
+        $("#modeDzBtn").classList.add("active");
+        $("#modePrintBtn").classList.remove("active");
+        $("#printOpts").classList.add("hidden");
+        $("#dzNote").classList.remove("hidden");
+        $("#sendBtn").textContent = "Send to Drop Zone →";
+      });
+      $("#sendBtn").addEventListener("click", sendFiles);
+
+      // Service Worker Registration
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("/app/sw.js", { scope: "/app/" }).catch(() => {});
+      }
+
+      // Boot: load saved cafés + auto-save QR query params + load WhatsApp shared files
+      loadState();
+      renderCafes();
+      if (savedCafes.length) $("#addCafeBox").classList.add("hidden");
+
+      const qs = new URLSearchParams(location.search);
+      const qrPin = qs.get("pin") || "";
+      const qrUrl = qs.get("url") || "";
+      const qrName = qs.get("name") || "";
+      if (qrPin) {
+        $("#pinInput").value = qrPin;
+        resolvePin(qrPin, qrUrl, qrName);
+      } else if (qrUrl && qrUrl.startsWith("https://")) {
+        upsertCafe({ cafe_name: qrName || "TrayBeam Café", tunnel_url: qrUrl });
+        $("#addCafeBox").classList.add("hidden");
+      }
+      if (qs.get("shared") === "1") pullSharedFiles();
+    })();
+  </script>
+</body>
+</html>

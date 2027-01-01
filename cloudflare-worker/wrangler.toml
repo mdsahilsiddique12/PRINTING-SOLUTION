@@ -1,0 +1,11 @@
+name = "traybeam-pin-registry"
+main = "pin-registry-worker.js"
+compatibility_date = "2026-01-01"
+
+[[kv_namespaces]]
+binding = "TRAYBEAM_PINS"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+routes = [
+  { pattern = "api.traybeam.in", custom_domain = true }
+]

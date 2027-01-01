@@ -468,37 +468,73 @@
         ? `🔒 Verified Shop UPI: ${state.info.upi_payee_name || state.info.shop_name} (${state.info.upi_id})`
         : "Cash at desk (Owner has not added a UPI ID yet)";
     }
+    if (state.info.cafe_pin && $("#installSubText")) {
+      $("#installSubText").innerHTML = `Install TrayBeam App (50 KB · PIN: <strong>${esc(state.info.cafe_pin)}</strong>) → tap <strong>Share → TrayBeam</strong> inside WhatsApp!`;
+    }
     if (!state.customerName) openNameModal(true);
   }
 
-  // ---------- Local Zero-Fee UPI URI Builder + Dynamic Payment Card ----------
-  function generateTrayBeamUpiPayload({ upiId, shopName, amount, orderId, serviceTag = "Print" }) {
+  // ---------- Safe Mismatch-Free NPCI UPI URI Builder (Zero fake mc=7399 / mode=02!) ----------
+  function buildVerifiedUpiPayload({ upiId, shopName, amount, orderId, serviceTag = "Print", isMerchant = false, mcc = "" }) {
     const formattedAmt = Number(amount).toFixed(2);
-    const note = `TB-${orderId}-${serviceTag}`.slice(0, 40);
-    const query = `pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(shopName)}&am=${formattedAmt}&cu=INR&tn=${encodeURIComponent(note)}`;
+    const cleanShop = String(shopName || "TrayBeam Cafe").replace(/[^a-zA-Z0-9 ]/g, "").trim().slice(0, 40) || "Print Shop";
+    const note = `${serviceTag} ${orderId}`.replace(/[^a-zA-Z0-9 ]/g, "").trim().slice(0, 30) || "Print Order";
+    const cleanMcc = String(mcc || "").replace(/\D+/g, "");
+    const parts = [
+      `pa=${encodeURIComponent(String(upiId).trim())}`,
+      `pn=${encodeURIComponent(cleanShop)}`,
+    ];
+    if (isMerchant) {
+      if (cleanMcc.length === 4) parts.push(`mc=${cleanMcc}`);
+      const txnRef = `TB${Date.now()}${orderId}`.replace(/[^a-zA-Z0-9]/g, "").slice(0, 25);
+      parts.push(`tr=${encodeURIComponent(txnRef)}`);
+    }
+    parts.push(`tn=${encodeURIComponent(note)}`, `am=${formattedAmt}`, "cu=INR");
+    const query = parts.join("&");
     return {
       amount: formattedAmt,
+      isMerchant: Boolean(isMerchant),
       qrString: `upi://pay?${query}`,
       apps: [
-        { id: "gpay", label: `Pay ₹${formattedAmt} · GPay`, uri: `tez://upi/pay?${query}` },
-        { id: "phonepe", label: `Pay ₹${formattedAmt} · PhonePe`, uri: `phonepe://pay?${query}` },
-        { id: "paytm", label: `Pay ₹${formattedAmt} · Paytm`, uri: `paytmmp://pay?${query}` },
-        { id: "other", label: "Other UPI App", uri: `upi://pay?${query}` },
+        { id: "gpay", label: `GPay ₹${formattedAmt}`, uri: `tez://upi/pay?${query}` },
+        { id: "phonepe", label: `PhonePe ₹${formattedAmt}`, uri: `phonepe://pay?${query}` },
+        { id: "paytm", label: `Paytm ₹${formattedAmt}`, uri: `paytmmp://pay?${query}` },
+        { id: "other", label: "Any UPI App", uri: `upi://pay?${query}` },
       ],
     };
   }
+  const generateTrayBeamUpiPayload = buildVerifiedUpiPayload;
 
   function renderUpiPayCard({ amount, currency = "₹", ref, jobId = "", qcId = "", tag = "Print", label = "", claimed = false, claimAttr = "", switchAttr = "", switchLabel = "" }) {
     const upiId = (state.info && state.info.upi_id) || "";
     const shop = (state.info && (state.info.upi_payee_name || state.info.shop_name)) || "TrayBeam Cafe";
+    const isMerchant = Boolean(state.info && state.info.upi_is_merchant);
+    const mcc = (state.info && state.info.upi_mcc) || "";
     if (!upiId || Number(amount) <= 0) return "";
-    const p = generateTrayBeamUpiPayload({ upiId, shopName: shop, amount, orderId: ref, serviceTag: tag });
-    // Anti-fraud: use DB-locked server QR endpoints bound strictly to jobId/qcId whenever available!
+    const p = buildVerifiedUpiPayload({ upiId, shopName: shop, amount, orderId: ref, serviceTag: tag, isMerchant, mcc });
     const qrUrl = jobId
       ? `/api/kiosk/my-jobs/${encodeURIComponent(jobId)}/upi-qr?t=${Date.now()}`
       : (qcId
         ? `/api/kiosk/quick-collect/${encodeURIComponent(qcId)}/upi-qr?t=${Date.now()}`
         : `/api/kiosk/upi-qr?amount=${encodeURIComponent(p.amount)}&ref=${encodeURIComponent(ref)}&tag=${encodeURIComponent(tag)}&t=${Date.now()}`);
+    const qrBlock = `
+        <div class="kpay-qr-wrap">
+          <img src="${qrUrl}" alt="UPI QR for ${esc(currency)}${p.amount}" />
+          <div class="kpay-qr-meta">
+            <strong>Scan QR (most reliable)</strong><br />
+            Amount: <strong>${esc(currency)}${p.amount}</strong><br />
+            <code>${esc(upiId)}</code><br />
+            <button type="button" class="kmini-pill" style="margin-top:5px" data-copy-upi="${esc(upiId)}">📋 Copy UPI ID</button>
+          </div>
+        </div>`;
+    const appsBlock = isMerchant
+      ? `<div style="font-size:0.69rem;color:#4a5568;margin-top:2px">Quick app shortcut (if blocked by your bank app, scan QR above):</div>
+        <div class="kpay-apps">
+          ${p.apps.map((a) => `<a class="kpay-btn ${a.id}" href="${esc(a.uri)}">${esc(a.label)}</a>`).join("")}
+        </div>`
+      : `<div style="font-size:0.71rem;color:#5a4a2a;background:#fff4db;border:1px solid #f0d399;padding:6px 8px;border-radius:6px">
+          💡 Scan the QR above or tap <strong>Copy UPI ID</strong> to pay <strong>${esc(currency)}${p.amount}</strong> inside GPay / PhonePe / Paytm.
+        </div>`;
     return `
       <div class="kpay-card">
         <div class="kpay-head">
@@ -506,23 +542,33 @@
           <span class="kpay-tag">${esc(tag)}${label ? ` · ${esc(label)}` : ""}</span>
         </div>
         <div style="font-size:0.71rem;color:#14804a;font-weight:700">🔒 Verified Shop UPI: ${esc(shop)} (${esc(upiId)})</div>
-        <div class="kpay-apps">
-          ${p.apps.map((a) => `<a class="kpay-btn ${a.id}" href="${esc(a.uri)}">${esc(a.label)}</a>`).join("")}
-        </div>
-        <div class="kpay-qr-wrap">
-          <img src="${qrUrl}" alt="UPI QR for ${esc(currency)}${p.amount}" />
-          <div class="kpay-qr-meta">
-            <strong>Scan from any phone</strong><br />
-            Exact locked amount: <strong>${esc(currency)}${p.amount}</strong><br />
-            Only pays <code>${esc(upiId)}</code>
-          </div>
-        </div>
+        ${qrBlock + appsBlock}
         <button type="button" class="kpay-claim" ${claimAttr} ${claimed ? "disabled" : ""}>
           ${claimed ? "✓ Payment Sent — Owner Verifying Soundbox..." : `I Have Paid ${esc(currency)}${p.amount} ✓`}
         </button>
         ${switchAttr ? `<button type="button" class="kbtn-sec" style="min-height:32px;font-size:0.74rem" ${switchAttr}>${esc(switchLabel || "Switch to Cash")}</button>` : ""}
       </div>`;
   }
+
+  // Global delegated 1-tap Copy UPI ID fallback (zero blocked intents!)
+  document.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("[data-copy-upi]");
+    if (!btn) return;
+    const upi = btn.dataset.copyUpi || "";
+    try {
+      await navigator.clipboard.writeText(upi);
+    } catch (_) {
+      const ta = document.createElement("textarea");
+      ta.value = upi;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch (__) {}
+      ta.remove();
+    }
+    const orig = btn.textContent;
+    btn.textContent = "✓ Copied!";
+    setTimeout(() => { btn.textContent = orig; }, 1600);
+  });
 
   async function loadQuickCollects() {
     const wrap = $("#myQcList");
@@ -705,11 +751,21 @@
     const instBtn = $("#installBtn");
     if (instBtn) {
       instBtn.addEventListener("click", async () => {
-        if (!state.installPrompt) return;
-        state.installPrompt.prompt();
-        try { await state.installPrompt.userChoice; } catch (_) {}
-        state.installPrompt = null;
-        $("#installBanner").classList.add("hidden");
+        // Prefer the permanent traybeam.in/app PWA so WhatsApp Share survives tunnel restarts & supports multiple cafés!
+        if (state.info && state.info.pwa_app_url && location.hostname !== "127.0.0.1" && location.hostname !== "localhost") {
+          window.location.href = state.info.pwa_app_url;
+          return;
+        }
+        if (state.installPrompt) {
+          state.installPrompt.prompt();
+          try { await state.installPrompt.userChoice; } catch (_) {}
+          state.installPrompt = null;
+          $("#installBanner").classList.add("hidden");
+          return;
+        }
+        if (state.info && state.info.pwa_app_url) {
+          window.open(state.info.pwa_app_url, "_blank", "noopener");
+        }
       });
     }
 

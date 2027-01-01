@@ -26,14 +26,11 @@ CLOUDFLARED_URL = (
 TRYCLOUDFLARE_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 
 
+from paths import find_bundled_bin
+
+
 def find_cloudflared(base_dir: Path) -> Path | None:
-    local_bin = base_dir / "bin" / "cloudflared.exe"
-    if local_bin.is_file() and local_bin.stat().st_size > 1_000_000:
-        return local_bin
-    sys_bin = shutil.which("cloudflared")
-    if sys_bin:
-        return Path(sys_bin)
-    return None
+    return find_bundled_bin("cloudflared.exe", extra_dirs=(base_dir,), min_bytes=1_000_000)
 
 
 def _build_ssl_context() -> ssl.SSLContext:

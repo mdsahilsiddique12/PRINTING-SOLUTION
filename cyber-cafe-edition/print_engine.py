@@ -413,7 +413,7 @@ def render_preview_png(
                 if len(doc) == 0:
                     return _fallback_preview(path, "Empty PDF")
                 page = doc[max(0, min(len(doc) - 1, page_index))]
-                scale = max(0.3, min(2.0, max_width / max(1.0, page.rect.width)))
+                scale = max(0.3, min(4.0, max_width / max(1.0, page.rect.width)))
                 return page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False).tobytes("png")
         if ext in IMAGE_EXTENSIONS:
             with Image.open(path) as img:
@@ -486,6 +486,8 @@ def _resource_bin_candidates(base_dir: Path | None = None) -> list[Path]:
     meipass = getattr(sys, "_MEIPASS", None)
     if meipass:
         cands.append(Path(meipass) / "bin" / "SumatraPDF.exe")
+    if getattr(sys, "frozen", False):
+        cands.append(Path(sys.executable).resolve().parent / "bin" / "SumatraPDF.exe")
     cands.append(Path(__file__).resolve().parent / "bin" / "SumatraPDF.exe")
     if base_dir is not None:
         cands.append(Path(base_dir) / "bin" / "SumatraPDF.exe")

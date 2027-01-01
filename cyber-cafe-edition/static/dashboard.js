@@ -10,7 +10,9 @@
     allowRemote: false,
     isHostPc: false,
     orgId: "",
-    appVersion: "3.0.0",
+    appVersion: "3.2.1",
+    installMode: "standalone",
+    isMsix: false,
     serverUrl: location.origin,
     lastUpdate: null,
     license: null,
@@ -309,7 +311,9 @@
     state.allowRemote = typeof me === "object" ? Boolean(me.allow_remote) : state.role === "owner";
     state.isHostPc = typeof me === "object" ? Boolean(me.is_host_pc) : false;
     state.orgId = (typeof me === "object" && me.org_id) || state.orgId || "";
-    state.appVersion = (typeof me === "object" && me.app_version) || state.appVersion || "3.0.0";
+    state.appVersion = (typeof me === "object" && me.app_version) || state.appVersion || "3.2.1";
+    state.installMode = (typeof me === "object" && me.install_mode) || "standalone";
+    state.isMsix = Boolean(typeof me === "object" && me.is_msix);
     state.serverUrl = (typeof me === "object" && me.server_url) || location.origin;
     if (typeof me === "object" && me.license) applyLicenseState(me.license);
 
@@ -465,15 +469,6 @@
         : (pChoice === "upi"
           ? `<button class="btn btn-ok btn-sm" data-paid="${esc(j.id)}" data-next="1" data-method="upi" title="Verify UPI payment in Soundbox/app">VERIFY UPI ✓</button>`
           : `<button class="btn btn-sm" data-paid="${esc(j.id)}" data-next="1" data-method="cash" title="Mark Cash paid">CASH PAID</button>`);
-      const moreItems = [
-        !j.wiped && !j.paid && pChoice !== "upi" ? `<button type="button" class="jmenu-item" data-paid="${esc(j.id)}" data-next="1" data-method="upi">Mark UPI Paid</button>` : "",
-        !j.wiped && !j.paid && pChoice === "upi" ? `<button type="button" class="jmenu-item" data-paid="${esc(j.id)}" data-next="1" data-method="cash">Mark Cash Paid</button>` : "",
-        !j.wiped && j.ext === ".pdf" ? `<button type="button" class="jmenu-item" data-split="${esc(j.id)}">Split Color / B&amp;W</button>` : "",
-        !j.wiped ? `<a class="jmenu-item" href="/api/counter/jobs/${esc(j.id)}/download" download>Download File</a>` : "",
-        `<button type="button" class="jmenu-item" data-rcpt="${esc(j.id)}" data-rcpt-no="${esc(j.ticket_no)}">View Receipt</button>`,
-        j.status === "awaiting_approval" ? `<button type="button" class="jmenu-item danger" data-reject="${esc(j.id)}">Reject Order</button>` : "",
-        !j.wiped ? `<button type="button" class="jmenu-item danger" data-wipe="${esc(j.id)}">Shred File</button>` : `<span class="jmenu-item" style="opacity:0.5;cursor:default">File Wiped</span>`,
-      ].filter(Boolean).join("");
       const statusBadgeCls = j.status === "completed" ? "b-paid" : (j.status === "awaiting_approval" || j.status === "printing" ? "b-unpaid" : "");
       return `
       <div class="job-card st-${esc(j.status)}">
@@ -505,21 +500,17 @@
           <button class="btn btn-sm" data-pv="${esc(j.id)}">VIEW</button>
           ${paidBtn}
           ${!j.wiped ? `<button class="btn btn-sm" data-prep-type="job" data-prep-id="${esc(j.id)}" title="Rotate, filter, sign, compress or OCR">EDIT</button>` : ""}
-          <div class="jmenu-wrap">
-            <button type="button" class="btn btn-sm" data-jmenu-toggle="${esc(j.id)}" title="More actions">⋯</button>
-            <div class="jmenu-pop hidden" data-jmenu-pop="${esc(j.id)}">${moreItems}</div>
-          </div>
+          <button type="button" class="btn btn-sm" data-jmenu-toggle="${esc(j.id)}" title="More actions">⋯</button>
         </div>
       </div>`;
     }).join("");
+    closeJobMenu();
     wrap.querySelectorAll("[data-jmenu-toggle]").forEach((btn) => {
       btn.addEventListener("click", (ev) => {
         ev.stopPropagation();
         const id = btn.dataset.jmenuToggle;
-        const pop = wrap.querySelector(`[data-jmenu-pop="${id}"]`);
-        const wasHidden = pop && pop.classList.contains("hidden");
-        document.querySelectorAll(".jmenu-pop").forEach((p) => p.classList.add("hidden"));
-        if (pop && wasHidden) pop.classList.remove("hidden");
+        if (state.openMenuJobId === id) { closeJobMenu(); return; }
+        openJobMenu(btn, id);
       });
     });
 
@@ -631,8 +622,33 @@
     }));
   }
 
+  // ---------- In-App Counter Poster Modal (Zero external-browser 401 cookie loss!) ----------
+  async function openPosterModal() {
+    closeJobMenu();
+    const modal = $("#posterModal");
+    const frame = $("#posterFrame");
+    if (!modal || !frame) return;
+    frame.srcdoc = `<body style="font-family:Segoe UI,sans-serif;padding:28px;color:#333">Generating TrayBeam Counter Poster...</body>`;
+    modal.classList.remove("hidden");
+    try {
+      const res = await fetch("/api/counter/poster", { credentials: "same-origin" });
+      if (!res.ok) throw new Error(`Could not load poster (${res.status}). Sign in as Owner first.`);
+      frame.srcdoc = await res.text();
+    } catch (e) {
+      frame.srcdoc = `<body style="font-family:Segoe UI,sans-serif;padding:28px;color:#b91c1c">${esc(e.message)}</body>`;
+      toast(e.message);
+    }
+  }
+  if ($("#openPosterBtn")) $("#openPosterBtn").addEventListener("click", openPosterModal);
+  if ($("#posterCloseBtn")) $("#posterCloseBtn").addEventListener("click", () => $("#posterModal").classList.add("hidden"));
+  if ($("#posterPrintBtn")) $("#posterPrintBtn").addEventListener("click", () => {
+    const frame = $("#posterFrame");
+    if (frame && frame.contentWindow) { frame.contentWindow.focus(); frame.contentWindow.print(); }
+  });
+
   // ---------- In-App Receipt Modal (Zero external-browser 401 cookie loss!) ----------
   async function openReceiptModal(jobId, ticketNo) {
+    closeJobMenu();
     const modal = $("#receiptModal");
     const frame = $("#rcptFrame");
     if (!modal || !frame) return;
@@ -654,10 +670,93 @@
     if (frame && frame.contentWindow) { frame.contentWindow.focus(); frame.contentWindow.print(); }
   });
 
-  // Close any open 3-dot order menu on outside click / Escape
-  document.addEventListener("click", () => {
-    document.querySelectorAll(".jmenu-pop").forEach((p) => p.classList.add("hidden"));
-  });
+  // ---------- Bulletproof Fixed-Position 3-Dot Menu Portal (Zero clipping, zero transparency, never over modals) ----------
+  state.openMenuJobId = "";
+  function closeJobMenu() {
+    state.openMenuJobId = "";
+    const portal = $("#jmenuPortal");
+    if (portal) { portal.classList.add("hidden"); portal.innerHTML = ""; }
+  }
+  function openJobMenu(btn, jobId) {
+    const portal = $("#jmenuPortal");
+    const j = state.jobs.find((x) => x.id === jobId);
+    if (!portal || !j) return;
+    const pChoice = String(j.payment_choice || "").toLowerCase();
+    const items = [
+      !j.wiped && !j.paid && pChoice !== "upi" ? `<button type="button" class="jmenu-item" data-jm-paid="${esc(j.id)}" data-jm-method="upi">Mark UPI Paid</button>` : "",
+      !j.wiped && !j.paid && pChoice === "upi" ? `<button type="button" class="jmenu-item" data-jm-paid="${esc(j.id)}" data-jm-method="cash">Mark Cash Paid</button>` : "",
+      !j.wiped && j.ext === ".pdf" ? `<button type="button" class="jmenu-item" data-jm-split="${esc(j.id)}">Split Color / B&amp;W</button>` : "",
+      !j.wiped ? `<a class="jmenu-item" href="/api/counter/jobs/${esc(j.id)}/download" download>Download File</a>` : "",
+      `<button type="button" class="jmenu-item" data-jm-rcpt="${esc(j.id)}" data-jm-no="${esc(j.ticket_no)}">View Receipt</button>`,
+      j.status === "awaiting_approval" ? `<button type="button" class="jmenu-item danger" data-jm-rej="${esc(j.id)}">Reject Order</button>` : "",
+      !j.wiped ? `<button type="button" class="jmenu-item danger" data-jm-wipe="${esc(j.id)}">Shred File</button>` : `<span class="jmenu-item" style="opacity:0.5;cursor:default">File Wiped</span>`,
+    ].filter(Boolean).join("");
+    portal.innerHTML = items;
+    portal.classList.remove("hidden");
+    portal.style.visibility = "hidden";
+    const rect = btn.getBoundingClientRect();
+    const mh = portal.offsetHeight || 180;
+    const mw = portal.offsetWidth || 184;
+    const rightPx = Math.max(8, window.innerWidth - rect.right);
+    const leftPx = Math.max(8, Math.min(window.innerWidth - mw - 8, window.innerWidth - rightPx - mw));
+    const showAbove = rect.bottom + mh + 10 > window.innerHeight && rect.top > mh + 10;
+    portal.style.left = `${leftPx}px`;
+    portal.style.top = showAbove ? `${Math.max(8, rect.top - mh - 6)}px` : `${rect.bottom + 6}px`;
+    portal.style.visibility = "visible";
+    state.openMenuJobId = jobId;
+
+    portal.querySelectorAll("[data-jm-paid]").forEach((b) => b.addEventListener("click", async () => {
+      closeJobMenu();
+      await api(`/api/counter/jobs/${b.dataset.jmPaid}/paid`, { method: "POST", body: JSON.stringify({ paid: true, payment_method: b.dataset.jmMethod || "cash" }) });
+      loadJobs();
+    }));
+    portal.querySelectorAll("[data-jm-split]").forEach((b) => b.addEventListener("click", () => {
+      const id = b.dataset.jmSplit;
+      closeJobMenu();
+      const job = state.jobs.find((x) => x.id === id);
+      if (!job) return;
+      (async () => {
+        let pw = "";
+        if (job.pdf_locked) {
+          const entered = prompt(`"${job.filename}" is password-protected.\nEnter password to detect Color vs B&W pages in RAM:`);
+          if (entered === null) return;
+          pw = entered;
+        }
+        try {
+          const info = await api(`/api/counter/jobs/${id}/analyze-color`, { method: "POST", body: JSON.stringify({ pdf_password: pw }) });
+          const msg = `Color/B&W Auto-Analysis (${info.total_pages} pages):\n\n• B&W Pages (${info.bw_pages.length}): ${info.bw_range || "none"} → ${info.currency}${info.bw_price.toFixed(2)}\n• Color Pages (${info.color_pages.length}): ${info.color_range || "none"} → ${info.currency}${info.color_price.toFixed(2)}\n\nSplit Total: ${info.currency}${info.split_total.toFixed(2)}\n\nSend split jobs to your default printers now?`;
+          if (!confirm(msg)) return;
+          const res = await api(`/api/counter/jobs/${id}/split-print`, { method: "POST", body: JSON.stringify({ pdf_password: pw }) });
+          toast(`Split printed! Total: ${res.currency}${res.split_total.toFixed(2)}`);
+          loadJobs();
+        } catch (e) { toast(e.message); }
+      })();
+    }));
+    portal.querySelectorAll("a.jmenu-item").forEach((a) => a.addEventListener("click", () => setTimeout(closeJobMenu, 50)));
+    portal.querySelectorAll("[data-jm-rcpt]").forEach((b) => b.addEventListener("click", () => { closeJobMenu(); openReceiptModal(b.dataset.jmRcpt, b.dataset.jmNo); }));
+    portal.querySelectorAll("[data-jm-rej]").forEach((b) => b.addEventListener("click", async () => {
+      const id = b.dataset.jmRej;
+      closeJobMenu();
+      const reason = prompt("Reason for rejecting this order?", "File unreadable or counter busy.");
+      if (reason === null) return;
+      await api(`/api/counter/jobs/${id}/reject`, { method: "POST", body: JSON.stringify({ reason }) });
+      toast("Order rejected & file wiped.");
+      loadJobs();
+    }));
+    portal.querySelectorAll("[data-jm-wipe]").forEach((b) => b.addEventListener("click", async () => {
+      const id = b.dataset.jmWipe;
+      closeJobMenu();
+      await api(`/api/counter/jobs/${id}/wipe`, { method: "POST" });
+      toast("Customer file shredded.");
+      loadJobs();
+    }));
+  }
+  const _jmPortal = $("#jmenuPortal");
+  if (_jmPortal) _jmPortal.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", closeJobMenu);
+  window.addEventListener("scroll", closeJobMenu, true);
+  window.addEventListener("resize", closeJobMenu);
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeJobMenu(); });
 
   // ---------- Large 85vw×85vh Lightbox Viewer + Interactive Crop-to-A4 Placement Canvas ----------
   const PAPER_MM = {
@@ -771,12 +870,40 @@
       if ($("#pvCropBadge")) $("#pvCropBadge").classList.add("hidden");
     }
     const img = $("#pvImg");
-    img.onload = () => {
-      applyPvZoom();
-      if (v.mode === "crop" && !v.crop) v.crop = { x0: 0.08, y0: 0.12, x1: 0.92, y1: 0.80 };
-      updateCropOverlay();
-    };
-    img.src = `/api/counter/viewer/page/${encodeURIComponent(v.sourceType)}/${encodeURIComponent(v.itemId)}?page=${v.page}&max_width=2000&rotate=${v.rotate}&t=${Date.now()}`;
+    const wrap = $("#pvCanvasWrap");
+    const statusBox = $("#pvStatusBox");
+    const spinner = $("#pvSpinner");
+    const statusTxt = $("#pvStatusText");
+    if (statusBox) statusBox.classList.remove("hidden");
+    if (spinner) spinner.style.display = "block";
+    if (statusTxt) statusTxt.textContent = `Rendering page ${v.page + 1}...`;
+    if (wrap) wrap.classList.add("hidden");
+
+    const url = `/api/counter/viewer/page/${encodeURIComponent(v.sourceType)}/${encodeURIComponent(v.itemId)}?page=${v.page}&max_width=2000&rotate=${v.rotate}&format=json&t=${Date.now()}`;
+    api(url).then((data) => {
+      if (state.viewer.itemId !== v.itemId || state.viewer.page !== v.page || state.viewer.rotate !== v.rotate) return;
+      if (!data || !data.data_url) throw new Error("Server returned empty page image.");
+      v.currentPageDataUrl = data.data_url;
+      img.onload = () => {
+        if (statusBox) statusBox.classList.add("hidden");
+        if (wrap) wrap.classList.remove("hidden");
+        applyPvZoom();
+        if (v.mode === "crop" && !v.crop) v.crop = { x0: 0.08, y0: 0.12, x1: 0.92, y1: 0.80 };
+        updateCropOverlay();
+      };
+      img.onerror = () => {
+        if (spinner) spinner.style.display = "none";
+        if (statusTxt) statusTxt.textContent = "Could not decode page bitmap. Try rotating or reopening the file.";
+      };
+      img.src = data.data_url;
+    }).catch((err) => {
+      if (spinner) spinner.style.display = "none";
+      if (statusTxt) statusTxt.textContent = err.message || "Preview unavailable (file may be wiped or locked).";
+      if (err && /password|locked/i.test(err.message || "") && $("#pvPassRow")) {
+        $("#pvPassRow").classList.remove("hidden");
+      }
+    });
+
     $("#pvPageLbl").textContent = `Page ${v.page + 1} of ${Math.max(1, v.pages)}`;
     $("#pvPrev").disabled = v.page <= 0;
     $("#pvNext").disabled = v.page >= Math.max(1, v.pages) - 1;
@@ -946,6 +1073,7 @@
   }
 
   async function openViewer(sourceType, itemId, title, totalPages = 1, locked = false, colorMode = "color") {
+    closeJobMenu();
     state.viewer = {
       sourceType, itemId, title,
       pages: Math.max(1, totalPages || 1),
@@ -1341,6 +1469,9 @@
     $("#kioskUrlBox").textContent = info.kiosk_url;
     $("#kioskQrImg").src = `/api/counter/kiosk-qr?t=${Date.now()}`;
     if ($("#orgIdBadge")) $("#orgIdBadge").textContent = info.org_id || "—";
+    if ($("#cafePinBox")) $("#cafePinBox").textContent = info.cafe_pin || "—";
+    state.cafePin = info.cafe_pin || "";
+    state.pwaAppUrl = info.pwa_app_url || "";
     if ($("#mode5gBadge")) {
       $("#mode5gBadge").textContent = info.tunnel_live ? "⚡ 5G Drop: LIVE" : "⚡ 5G Drop: Standby (Launch in GUI)";
       $("#mode5gBadge").className = `badge ${info.tunnel_live ? "b-paid" : "b-unpaid"}`;
@@ -1409,6 +1540,9 @@
     if ($("#sCfToken")) $("#sCfToken").value = s.cf_tunnel_token || "";
     if ($("#sUpiId")) $("#sUpiId").value = s.upi_id || "";
     if ($("#sUpiName")) $("#sUpiName").value = s.upi_payee_name || "";
+    if ($("#sUpiMcc")) $("#sUpiMcc").value = s.upi_mcc || "";
+    if ($("#sUpiQrUri")) $("#sUpiQrUri").value = s.upi_merchant_qr_uri || "";
+    if ($("#sUpiIsMerchant")) $("#sUpiIsMerchant").checked = Boolean(s.upi_is_merchant);
     if ($("#sPayBeforePrint")) $("#sPayBeforePrint").checked = Boolean(s.pay_before_print);
     $("#sBwA4").value = s.rate_bw_a4;
     $("#sColA4").value = s.rate_color_a4;
@@ -1446,6 +1580,7 @@
 
   // ---------- Profile Details Modal ----------
   function openProfileModal() {
+    closeJobMenu();
     const m = $("#profileModal");
     if (!m) return;
     $("#profHeading").textContent = state.role === "owner" ? "Owner Profile" : `Staff Profile · ${state.staffName}`;
@@ -1455,7 +1590,7 @@
     $("#profOrgId").textContent = state.orgId || "—";
     $("#profRemote").textContent = (state.role === "owner" || state.allowRemote) ? "ALLOWED" : "RESTRICTED";
     $("#profHost").textContent = state.isHostPc ? "HOST PC (LOCAL)" : "REMOTE CLIENT";
-    $("#profVersion").textContent = `v${state.appVersion || "3.0.0"}`;
+    $("#profVersion").textContent = `v${state.appVersion || "3.2.1"}${state.isMsix ? " · Store" : ""}`;
     $("#profServerUrl").textContent = state.serverUrl || location.origin;
     if ($("#profLicense")) {
       const l = state.license;
@@ -1470,7 +1605,7 @@
           ? `v${u.latest_version} available (dismissed)`
           : `v${u.latest_version} ready`;
       } else {
-        $("#profUpdateStatus").textContent = `v${state.appVersion || "2.3.2"} · Up to date`;
+        $("#profUpdateStatus").textContent = `v${state.appVersion || "3.2.1"} · Up to date`;
       }
     }
     m.classList.remove("hidden");
@@ -1578,6 +1713,7 @@
   }
 
   async function openPlansModal() {
+    closeJobMenu();
     const l = state.license || (await loadLicenseStatus());
     if (!l || !$("#plansModal")) return;
     const grid = $("#plansGrid");
@@ -1650,6 +1786,46 @@
     const dlLink = $("#updDownloadLink");
     const dismissBtn = $("#updDismissBtn");
     const banner = $("#updateBanner");
+    const storeBtn = $("#updOpenStoreBtn");
+    const feedDetails = $("#updFeedDetails");
+    const vtLink = $("#updVtLink");
+    const channelNote = $("#updChannelNote");
+
+    const msixMode = Boolean(u.is_msix || u.install_mode === "msix");
+    if ($("#updSubMeta")) {
+      $("#updSubMeta").textContent = `Installed: v${u.current_version || state.appVersion}${msixMode ? " · Microsoft Store Edition" : " · Direct Installer Edition"}`;
+    }
+    if (channelNote) {
+      channelNote.textContent = msixMode ? "Channel: Microsoft Store (auto-updated)" : "Channel: Direct EXE (traybeam.in / GitHub)";
+    }
+    if (storeBtn) storeBtn.classList.toggle("hidden", !msixMode);
+    if (feedDetails) feedDetails.classList.toggle("hidden", msixMode);
+    if (vtLink) vtLink.classList.toggle("hidden", msixMode);
+
+    if (msixMode) {
+      if (badge) { badge.textContent = "MICROSOFT STORE"; badge.className = "badge b-paid"; }
+      if (statusText) {
+        statusText.textContent = u.store_product_id
+          ? `Installed from the Microsoft Store (v${u.current_version}). Windows updates TrayBeam automatically in the background.`
+          : `Running Microsoft Store package (v${u.current_version}). Updates are delivered automatically by the Microsoft Store.`;
+      }
+      if (notesBox) {
+        if (u.notes) {
+          notesBox.textContent = `${u.released_at ? `[${u.released_at}] ` : ""}${u.notes}`;
+          notesBox.classList.remove("hidden");
+        } else {
+          notesBox.classList.add("hidden");
+        }
+      }
+      if (applyBtn) applyBtn.classList.add("hidden");
+      if (dlLink) dlLink.classList.add("hidden");
+      if (dismissBtn) dismissBtn.classList.add("hidden");
+      if (banner) banner.classList.add("hidden");
+      if ($("#profUpdateStatus")) {
+        $("#profUpdateStatus").textContent = `v${u.current_version} · Microsoft Store`;
+      }
+      return;
+    }
 
     const appUpd = Boolean(u.app_update_available);
     const webUpd = Boolean(u.web_update_available);
@@ -1724,7 +1900,8 @@
       const u = await api(`/api/admin/updates/status?check=${forceCheck ? 1 : 0}`);
       renderUpdateState(u);
       if (forceCheck) {
-        if (u.error && !u.update_available) toast("Could not reach update server.");
+        if (u.is_msix || u.install_mode === "msix") toast("Microsoft Store manages updates automatically.");
+        else if (u.error && !u.update_available) toast("Could not reach update server.");
         else if (u.update_available) toast(`Update v${u.latest_version} available!`);
         else toast(`Up to date (v${u.current_version}).`);
       }
@@ -1893,6 +2070,15 @@
     loadJobs();
   });
 
+  if ($("#copyCafePinBtn")) $("#copyCafePinBtn").addEventListener("click", async () => {
+    const ok = await copyText(state.cafePin || ($("#cafePinBox")?.textContent || "").trim());
+    toast(ok ? `Copied Café PIN: ${state.cafePin}` : "Could not copy PIN.");
+  });
+  if ($("#copyPwaUrlBtn")) $("#copyPwaUrlBtn").addEventListener("click", async () => {
+    const url = state.pwaAppUrl || (state.cafePin ? `https://traybeam.in/app/?pin=${state.cafePin}` : "https://traybeam.in/app/");
+    const ok = await copyText(url);
+    toast(ok ? "Copied WhatsApp Share App link!" : "Could not copy link.");
+  });
   $("#copyQrUrlBtn").addEventListener("click", async () => {
     const ok = await copyText($("#kioskUrlBox").textContent);
     toast(ok ? "Copied counter QR link!" : "Select & copy the link manually.");
@@ -1916,6 +2102,9 @@
         cf_tunnel_token: $("#sCfToken") ? $("#sCfToken").value.trim() : "",
         upi_id: $("#sUpiId") ? $("#sUpiId").value.trim() : "",
         upi_payee_name: $("#sUpiName") ? $("#sUpiName").value.trim() : "",
+        upi_mcc: $("#sUpiMcc") ? $("#sUpiMcc").value.replace(/\D+/g, "").slice(0, 4) : "",
+        upi_merchant_qr_uri: $("#sUpiQrUri") ? $("#sUpiQrUri").value.trim() : "",
+        upi_is_merchant: Boolean($("#sUpiIsMerchant") && $("#sUpiIsMerchant").checked),
         pay_before_print: $("#sPayBeforePrint") ? $("#sPayBeforePrint").checked : false,
         rate_bw_a4: Number($("#sBwA4").value),
         rate_color_a4: Number($("#sColA4").value),
@@ -2853,6 +3042,7 @@
   }
 
   async function openPrep(sourceType, itemId) {
+    closeJobMenu();
     state.prep = { sourceType, itemId, filename: "...", ext: "", sizeBytes: 0, pages: 1, page: 0, pdfPassword: "", stampDataUrl: "", ocrAvailable: false };
     $("#prepOcrOut").classList.add("hidden");
     $("#prepOcrCopyBtn").classList.add("hidden");
@@ -3181,6 +3371,7 @@
   }
 
   function openQuickCollect() {
+    closeJobMenu();
     const m = $("#quickCollectModal");
     if (!m) return;
     m.classList.remove("hidden");
@@ -3303,6 +3494,29 @@
     setTimeout(() => $("#updatesCard")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
   });
   if ($("#updCheckBtn")) $("#updCheckBtn").addEventListener("click", () => loadUpdateStatus(true));
+  if ($("#updOpenStoreBtn")) $("#updOpenStoreBtn").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/admin/updates/open-store", { method: "POST" });
+      toast(res.message || (res.ok ? "Opened Microsoft Store!" : "Store ID not configured yet."));
+    } catch (e) { toast(e.message || "Could not open Microsoft Store."); }
+  });
+  if ($("#openNoticesBtn")) $("#openNoticesBtn").addEventListener("click", async () => {
+    closeJobMenu();
+    const m = $("#noticesModal");
+    if (!m) return;
+    $("#noticesText").textContent = "Loading third-party notices...";
+    m.classList.remove("hidden");
+    try {
+      const res = await api("/api/admin/third-party-notices");
+      $("#noticesText").textContent = res.text || "No notices file found.";
+    } catch (e) {
+      $("#noticesText").textContent = e.message || "Could not load notices.";
+    }
+  });
+  if ($("#noticesCloseBtn")) $("#noticesCloseBtn").addEventListener("click", () => $("#noticesModal").classList.add("hidden"));
+  if ($("#noticesModal")) $("#noticesModal").addEventListener("click", (e) => {
+    if (e.target === $("#noticesModal")) $("#noticesModal").classList.add("hidden");
+  });
   if ($("#updApplyWebBtn")) $("#updApplyWebBtn").addEventListener("click", applyWebUpdate);
   if ($("#updDismissBtn")) $("#updDismissBtn").addEventListener("click", dismissCurrentUpdate);
   if ($("#updSaveFeedBtn")) $("#updSaveFeedBtn").addEventListener("click", saveUpdateFeed);

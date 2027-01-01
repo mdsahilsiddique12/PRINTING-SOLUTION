@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/dashboard.css?v=3.2.4" />
+  <link rel="stylesheet" href="/static/dashboard.css?v=3.2.8" />
 </head>
 <body>
   <!-- Login Gate -->
@@ -206,6 +206,19 @@
               <button id="copyTunnelUrlBtn" class="btn btn-hot">Copy 5G Link</button>
               <a href="/kiosk" target="_blank" class="btn">Preview Kiosk ↗</a>
             </div>
+            <div style="margin-top:12px;padding:10px 12px;border:1.5px solid var(--accent);background:var(--bg-deep);border-radius:4px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
+              <div>
+                <div class="jmeta" style="color:var(--accent);font-weight:800;letter-spacing:.08em">📲 WHATSAPP SHARE APP · 6-DIGIT CAFÉ PIN</div>
+                <div style="display:flex;align-items:center;gap:10px;margin-top:2px">
+                  <strong id="cafePinBox" style="font-family:'JetBrains Mono',Consolas,monospace;font-size:1.35rem;letter-spacing:0.2em;color:var(--ink)">——————</strong>
+                  <span class="jmeta">Customers install <strong>traybeam.in/app</strong> once &amp; tap <strong>Share → TrayBeam</strong> from WhatsApp!</span>
+                </div>
+              </div>
+              <div class="row-btns">
+                <button type="button" id="copyCafePinBtn" class="btn btn-sm">Copy PIN</button>
+                <button type="button" id="copyPwaUrlBtn" class="btn btn-hot btn-sm">Copy WhatsApp App Link</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -218,7 +231,7 @@
             <code id="kioskUrlBox" class="url-box">—</code>
             <div class="row-btns">
               <button id="copyQrUrlBtn" class="btn">Copy Wi-Fi Link</button>
-              <a href="/api/counter/poster" target="_blank" class="btn btn-hot">🖨 Print Counter Poster</a>
+              <button type="button" id="openPosterBtn" class="btn btn-hot">🖨 Print Counter Poster</button>
               <button id="rotateQrBtn" class="btn btn-danger owner-only">Rotate QR Secret</button>
             </div>
           </div>
@@ -301,9 +314,12 @@
             <div class="grid4" style="margin-top:8px;align-items:end">
               <div class="field"><label>UPI ID (Auto-Amount QR)</label><input id="sUpiId" class="input" placeholder="e.g. shopname@ybl" /></div>
               <div class="field"><label>UPI Payee Name</label><input id="sUpiName" class="input" placeholder="e.g. Sharma Cyber Cafe" /></div>
-              <div class="field" style="grid-column:span 2;padding-bottom:8px">
-                <label class="chk" style="margin:0"><input type="checkbox" id="sPayBeforePrint" /> Require Payment Before Print (locks Approve until UPI/Cash verified)</label>
-                <div class="jmeta" style="margin-top:4px">Tip: Use your free <strong>Paytm / PhonePe / GPay Business Merchant UPI ID</strong> so 1-tap phone links work reliably and your counter Soundbox announces every payment.</div>
+              <div class="field"><label>Merchant MCC (Optional, 4 digits)</label><input id="sUpiMcc" class="input" maxlength="4" placeholder="Blank = safe default (e.g. 7338)" /></div>
+              <div class="field"><label>Official Merchant QR URI (Optional)</label><input id="sUpiQrUri" class="input" placeholder="Paste upi://pay?... from standee QR" /></div>
+              <div class="field" style="grid-column:span 4;padding-bottom:6px">
+                <label class="chk" style="margin:0 0 4px"><input type="checkbox" id="sUpiIsMerchant" /> <strong>Verified Business Merchant UPI Account</strong> (PhonePe / Paytm / BharatPe / GPay Business)</label>
+                <label class="chk" style="margin:0"><input type="checkbox" id="sPayBeforePrint" /> Mark orders as Pay-First hint (Owner can still print anytime)</label>
+                <div class="jmeta" style="margin-top:4px">Leave MCC blank unless your bank explicitly gave you a 4-digit code (avoids mismatch declines). <strong>Always confirm payment on your own Soundbox / Business App</strong> before clicking Approve.</div>
               </div>
             </div>
           </div>
@@ -484,11 +500,12 @@
               <img src="/static/kiosk-icon-192.png" alt="TrayBeam" class="modal-logo" />
               <div>
                 <h3 style="margin:0">Software &amp; Website Updates</h3>
-                <div class="jmeta" id="updSubMeta">Installed: v3.0.0</div>
+                <div class="jmeta" id="updSubMeta">Installed: v3.2.1</div>
               </div>
             </div>
             <div class="row-btns">
               <button type="button" id="updOpenLauncherBtn" class="btn btn-sm hidden">Open QR / Launcher</button>
+              <button type="button" id="updOpenStoreBtn" class="btn btn-hot btn-sm hidden">Open Microsoft Store ↗</button>
               <button type="button" id="updCheckBtn" class="btn btn-sm">↻ Check for Updates</button>
             </div>
           </div>
@@ -503,13 +520,17 @@
             <a id="updVtLink" href="https://www.virustotal.com/gui/file/caa850860e47b17b422bf1fefef13fb0177d337bb60e3ff50e0a981deb58c8e4/detection" target="_blank" rel="noopener" class="badge b-paid" style="text-decoration:none;padding:6px 10px" title="v2.4.0 scan: Microsoft, Kaspersky, BitDefender, Google, Malwarebytes — Undetected (1/68 generic ML false positive)">VIRUSTOTAL: 67/68 CLEAN (v2.4.0) ↗</a>
             <button type="button" id="updDismissBtn" class="btn btn-sm hidden">Later · Don't Ask Again</button>
           </div>
-          <details style="margin-top:12px">
+          <details id="updFeedDetails" style="margin-top:12px">
             <summary class="muted" style="cursor:pointer;font-family:'JetBrains Mono',monospace;font-size:0.7rem;font-weight:700">ADVANCED: UPDATE FEED URL</summary>
             <div class="row-btns mt" style="gap:8px">
               <input id="updFeedInput" class="input" style="flex:1;min-width:220px" placeholder="Default official GitHub update.json" />
               <button type="button" id="updSaveFeedBtn" class="btn btn-sm">Save Feed</button>
             </div>
           </details>
+          <div class="row-btns mt" style="justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--line-soft)">
+            <span class="jmeta" id="updChannelNote">Channel: Direct EXE</span>
+            <button type="button" id="openNoticesBtn" class="btn btn-sm">Third-Party Notices</button>
+          </div>
           <div class="support-block">
             <span class="support-lbl">CONTACT &amp; SUPPORT</span>
             <div class="support-links">
@@ -937,6 +958,20 @@
     </div>
   </div>
 
+  <!-- In-App Counter Poster Modal (Fixes WebView2 external-browser 401 Owner sign-in error!) -->
+  <div id="posterModal" class="modal hidden">
+    <div class="modal-card" style="width:92vw;max-width:740px;height:90vh;display:flex;flex-direction:column">
+      <div class="modal-h">
+        <strong>🖨 Counter QR Poster (TrayBeam + Café Branding)</strong>
+        <div class="row-btns">
+          <button type="button" id="posterPrintBtn" class="btn btn-hot btn-sm">🖨 Print Poster</button>
+          <button type="button" id="posterCloseBtn" class="btn btn-sm">✕</button>
+        </div>
+      </div>
+      <iframe id="posterFrame" title="Counter Poster" style="flex:1;width:100%;border:1px solid var(--line);background:#fff"></iframe>
+    </div>
+  </div>
+
   <!-- In-App Receipt Modal (Fixes WebView2 external-browser 401 login error!) -->
   <div id="receiptModal" class="modal hidden">
     <div class="modal-card" style="max-width:440px;width:94vw">
@@ -1007,6 +1042,10 @@
         </div>
 
         <div id="pvStage" class="pv-stage">
+          <div id="pvStatusBox" class="pv-status-box hidden">
+            <div class="pv-spinner" id="pvSpinner"></div>
+            <div id="pvStatusText">Rendering high-DPI page...</div>
+          </div>
           <div id="pvCanvasWrap" class="pv-canvas-wrap">
             <img id="pvImg" alt="Document preview" draggable="false" />
             <div id="pvCropRect" class="pv-crop-rect">
@@ -1368,7 +1407,21 @@
     </div>
   </div>
 
+  <div id="noticesModal" class="modal hidden">
+    <div class="modal-card" style="max-width:740px">
+      <div class="modal-h">
+        <div>
+          <h3 style="margin:0">Third-Party &amp; Open Source Notices</h3>
+          <div class="jmeta">TrayBeam Cyber Café is proprietary commercial software. Bundled components retain their respective licenses.</div>
+        </div>
+        <button type="button" id="noticesCloseBtn" class="btn btn-sm">✕</button>
+      </div>
+      <pre id="noticesText" style="max-height:60vh;overflow:auto;background:var(--bg-deep);border:1px solid var(--line);padding:12px;font-family:'JetBrains Mono',Consolas,monospace;font-size:0.74rem;line-height:1.45;white-space:pre-wrap;margin:0;color:var(--ink)"></pre>
+    </div>
+  </div>
+
+  <div id="jmenuPortal" class="jmenu-portal hidden" role="menu"></div>
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/dashboard.js?v=3.2.4"></script>
+  <script src="/static/dashboard.js?v=3.2.10"></script>
 </body>
 </html>

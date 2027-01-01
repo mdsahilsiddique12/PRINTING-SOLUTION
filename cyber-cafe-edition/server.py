@@ -52,6 +52,7 @@ import peer_discovery
 import print_engine
 import remote_control
 from database import CafeDatabase, calculate_price
+from paths import get_app_dir, get_install_mode, get_store_product_id, is_msix
 from security import (
     BASE_DIR,
     RESOURCE_DIR,
@@ -75,6 +76,10 @@ STATIC_DIR = BASE_DIR / "static"
 for _d in (UPLOADS_DIR, EXCHANGE_DIR, DROPZONE_DIR, TEMP_DIR, STATIC_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
+ADMIN_COOKIE = "traybeam_cafe_session"
+CUSTOMER_COOKIE = "traybeam_cafe_customer"
+APP_VERSION = "3.2.1"
+
 # When running from a standalone PyInstaller .exe, sync writable BASE_DIR/static
 # from bundled RESOURCE_DIR/static whenever the EXE bundle version changes
 # so upgrading TrayBeamCafe-Setup.exe always refreshes the UI immediately,
@@ -89,7 +94,7 @@ if getattr(sys, "frozen", False):
             _cur_marker = _ver_marker.read_text(encoding="utf-8").strip() if _ver_marker.is_file() else ""
         except Exception:
             _cur_marker = ""
-        _refresh_all = _cur_marker != "3.2.0"
+        _refresh_all = _cur_marker != APP_VERSION
         for _src in _bundled_static.iterdir():
             if _src.is_file():
                 _dst = STATIC_DIR / _src.name
@@ -99,7 +104,7 @@ if getattr(sys, "frozen", False):
                     except Exception:
                         pass
         try:
-            _ver_marker.write_text("3.2.0", encoding="utf-8")
+            _ver_marker.write_text(APP_VERSION, encoding="utf-8")
         except Exception:
             pass
 
@@ -143,10 +148,6 @@ def _exchange_dir() -> Path:
 
 def _dropzone_dir() -> Path:
     return _resolve_configured_dir("dropzone_dir", DROPZONE_DIR)
-
-ADMIN_COOKIE = "traybeam_cafe_session"
-CUSTOMER_COOKIE = "traybeam_cafe_customer"
-APP_VERSION = "3.2.0"
 DEFAULT_UPDATE_FEED_URL = (
     "https://raw.githubusercontent.com/mdsahilsiddique12/"
     "PRINTING-SOLUTION/main/cyber-cafe-edition/update.json"
@@ -181,10 +182,87 @@ def set_tunnel_manager(mgr: Any) -> None:
     _tunnel_mgr_ref = mgr
 
 
+def derive_cafe_pin(org_id: str) -> str:
+    """Deterministic 6-digit Café PIN (100000-999999) derived from unique Org ID."""
+    import hashlib as _hashlib
+    digest = _hashlib.sha256(str(org_id or "traybeam").encode("utf-8")).hexdigest()
+    return str((int(digest[:8], 16) % 900000) + 100000)
+
+
+def _cafe_pin() -> str:
+    return derive_cafe_pin(db.get_org_id())
+
+
+def _pin_registry_secret() -> str:
+    import hashlib as _hashlib
+    raw = f"{auth.get_kiosk_secret()}:{db.get_org_id()}:traybeam-pin-v1"
+    return _hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _pwa_app_url() -> str:
+    """Permanent traybeam.in/app link pre-filled with 6-digit PIN + fallback live HTTPS URL."""
+    import urllib.parse
+    s = db.get_settings()
+    pin = _cafe_pin()
+    params = {"pin": pin}
+    perm_base = str(s.get("permanent_base_url") or "").strip().rstrip("/")
+    live_base = perm_base if perm_base.startswith("https://") else (
+        _active_tunnel_url.strip().rstrip("/") if _active_tunnel_url.startswith("https://") else ""
+    )
+    if live_base:
+        params["url"] = live_base
+    shop = str(s.get("shop_name") or "").strip()
+    if shop:
+        params["name"] = shop
+    return f"https://traybeam.in/app/?{urllib.parse.urlencode(params)}"
+
+
+_last_pin_reg: dict[str, Any] = {"url": "", "ts": 0.0}
+
+
+def _register_cafe_pin_async(tunnel_url: str) -> None:
+    """Silently register 6-digit PIN -> live HTTPS tunnel URL with traybeam.in Cloudflare Worker."""
+    clean_url = str(tunnel_url or "").strip().rstrip("/")
+    if not clean_url.startswith("https://") or "custom-tunnel" in clean_url:
+        return
+    now = time.time()
+    if _last_pin_reg["url"] == clean_url and (now - _last_pin_reg["ts"]) < 60:
+        return
+    _last_pin_reg["url"] = clean_url
+    _last_pin_reg["ts"] = now
+
+    def _worker() -> None:
+        try:
+            s = db.get_settings()
+            payload = json.dumps({
+                "pin": _cafe_pin(),
+                "org_id": db.get_org_id(),
+                "secret": _pin_registry_secret(),
+                "cafe_name": str(s.get("shop_name") or "TrayBeam Café").strip()[:64],
+                "city": str(s.get("shop_address") or "").strip()[:48],
+                "tunnel_url": clean_url,
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                "https://traybeam-pin-registry.mdsahilsiddique12.workers.dev/api/register-pin",
+                data=payload,
+                method="POST",
+                headers={"Content-Type": "application/json", "User-Agent": f"TrayBeam-Cafe/{APP_VERSION}"},
+            )
+            with urllib.request.urlopen(req, timeout=6, context=_make_ssl_ctx()):
+                pass
+        except Exception:
+            # Non-fatal: Worker may not be deployed yet or PC may be offline.
+            pass
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
 def set_tunnel_status(url: str = "", status_text: str = "") -> None:
     global _active_tunnel_url, _tunnel_status_text
     if url is not None:
         _active_tunnel_url = str(url).strip()
+        if _active_tunnel_url.startswith("https://"):
+            _register_cafe_pin_async(_active_tunnel_url)
     if status_text is not None:
         _tunnel_status_text = str(status_text).strip()
 _gui_callbacks: dict[str, Any] = {}
@@ -1134,6 +1212,8 @@ async def auth_me(request: Request):
         "device": sess["device"],
         "org_id": db.get_org_id(),
         "app_version": APP_VERSION,
+        "install_mode": get_install_mode(),
+        "is_msix": is_msix(),
         "server_url": str(request.base_url).rstrip("/"),
         "license": lic.get_status(),
     }
@@ -1431,6 +1511,8 @@ def _launcher_status_payload() -> dict[str, Any]:
         "pending_count": len(db.list_jobs(status="awaiting_approval", limit=200)),
         "exchange_count": len(db.list_exchange_all(200)),
         "app_version": APP_VERSION,
+        "install_mode": get_install_mode(),
+        "is_msix": is_msix(),
     }
 
 
@@ -1657,7 +1739,7 @@ async def desktop_launcher_page(request: Request):
         <div><strong id="stTunnel" style="font-size:12px;color:var(--ink);padding-top:6px">—</strong>5G DROP</div>
       </div>
       <button id="fwBtn" class="btn" type="button">Firewall Setup</button>
-      <a href="/api/counter/poster" target="_blank" class="btn">Print Poster</a>
+      <a href="/api/launcher/poster" target="_blank" class="btn">Print Poster</a>
     </div>
 
     <div class="grid">
@@ -1870,6 +1952,8 @@ async def kiosk_info(request: Request, response: Response):
     s = db.get_settings()
     return {
         "shop_name": s["shop_name"],
+        "cafe_pin": _cafe_pin(),
+        "pwa_app_url": _pwa_app_url(),
         "currency": s["currency"],
         "kiosk_enabled": bool(s.get("kiosk_enabled", True)),
         "customer_name": str(sess.get("customer_name") or ""),
@@ -1888,6 +1972,9 @@ async def kiosk_info(request: Request, response: Response):
         "retention_hours": float(s.get("retention_hours", 1.0)),
         "upi_id": str(s.get("upi_id") or "").strip(),
         "upi_payee_name": str(s.get("upi_payee_name") or s.get("shop_name") or "").strip(),
+        "upi_is_merchant": bool(s.get("upi_is_merchant", False)),
+        "upi_mcc": re.sub(r"\D+", "", str(s.get("upi_mcc") or ""))[:4],
+        "upi_has_standee_qr": bool(str(s.get("upi_merchant_qr_uri") or "").strip().lower().startswith("upi://pay")),
         "pay_before_print": bool(s.get("pay_before_print", False)),
     }
 
@@ -2252,30 +2339,80 @@ async def kiosk_cancel_my_job(job_id: str, request: Request):
     return {"ok": True, "wiped": deleted or not p.exists()}
 
 
+def _parse_merchant_qr_uri(raw_uri: str) -> dict[str, str]:
+    """Safely parse a shop's official standee upi://pay?... URI to extract verified pa/pn/mc.
+    Never reuses a stale cryptographic 'sign=' parameter on a modified amount."""
+    import urllib.parse
+    text = str(raw_uri or "").strip()
+    if not text.lower().startswith("upi://pay"):
+        return {}
+    try:
+        parsed = urllib.parse.urlparse(text)
+        qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=False)
+        out: dict[str, str] = {}
+        for key in ("pa", "pn", "mc"):
+            val = (qs.get(key) or [""])[0].strip()
+            if val:
+                out[key] = val
+        if "mc" in out:
+            digits = re.sub(r"\D+", "", out["mc"])
+            out["mc"] = digits if len(digits) == 4 else ""
+        return out
+    except Exception:
+        return {}
+
+
 def _build_upi_links(s: dict[str, Any], amount: float, ref_id: str, service_tag: str = "Print") -> dict[str, Any]:
-    """Build exact-amount NPCI UPI URI + same-device app intents (zero fees, 100% local)."""
-    upi = str(s.get("upi_id") or "").strip()
-    if not upi or "@" not in upi or float(amount or 0.0) <= 0:
+    """Build safe, mismatch-free NPCI UPI URI (zero fake mc=7399 or unsigned mode=02!).
+    - If official Merchant Standee QR URI is provided, inherits its exact verified pa/pn/mc.
+    - Only includes 'mc' when explicitly provided by the shop or parsed from their official QR.
+    - Includes unique alphanumeric 'tr' for merchant accounts (reconciliation without bank declines).
+    - Never attaches a stale 'sign=' to a dynamic amount URI."""
+    if float(amount or 0.0) <= 0:
         return {}
     import urllib.parse
-    pn = str(s.get("upi_payee_name") or s.get("shop_name") or "TrayBeam Cafe").strip()[:60]
+    standee = _parse_merchant_qr_uri(str(s.get("upi_merchant_qr_uri") or ""))
+    upi = str(s.get("upi_id") or "").strip() or standee.get("pa", "")
+    if not upi or "@" not in upi:
+        return {}
+    is_merchant = bool(s.get("upi_is_merchant", False)) or bool(standee.get("pa"))
+    raw_pn = str(s.get("upi_payee_name") or "").strip() or standee.get("pn", "") or str(s.get("shop_name") or "TrayBeam Cafe")
+    pn = re.sub(r"[^a-zA-Z0-9 ]+", "", raw_pn).strip()[:40] or "Print Shop"
     amt = f"{float(amount):.2f}"
-    note = f"TB-{ref_id}-{service_tag}"[:40]
-    query = (
-        f"pa={urllib.parse.quote(upi, safe='@._-')}"
-        f"&pn={urllib.parse.quote(pn)}"
-        f"&am={amt}&cu=INR&tn={urllib.parse.quote(note)}"
-    )
+    raw_tn = f"{service_tag} {ref_id}"
+    tn = re.sub(r"[^a-zA-Z0-9 ]+", "", raw_tn).strip()[:30] or "Print Order"
+    raw_mcc = re.sub(r"\D+", "", str(s.get("upi_mcc") or ""))
+    mcc = raw_mcc if len(raw_mcc) == 4 else standee.get("mc", "")
+    tr = ""
+    parts = [
+        f"pa={urllib.parse.quote(upi, safe='@._-')}",
+        f"pn={urllib.parse.quote(pn)}",
+    ]
+    if is_merchant:
+        if mcc:
+            parts.append(f"mc={mcc}")
+        raw_tr = f"TB{int(time.time())}{ref_id}"
+        tr = re.sub(r"[^a-zA-Z0-9]+", "", raw_tr)[:25] or f"TB{int(time.time())}"
+        parts.append(f"tr={urllib.parse.quote(tr)}")
+    parts.extend([
+        f"tn={urllib.parse.quote(tn)}",
+        f"am={amt}",
+        "cu=INR",
+    ])
+    query = "&".join(parts)
     return {
         "upi_id": upi,
         "payee_name": pn,
+        "mcc": mcc,
         "amount": amt,
+        "txn_ref": tr,
+        "is_merchant": is_merchant,
         "qr_string": f"upi://pay?{query}",
         "apps": [
-            {"id": "gpay", "label": f"Pay ₹{amt} · GPay", "uri": f"tez://upi/pay?{query}"},
-            {"id": "phonepe", "label": f"Pay ₹{amt} · PhonePe", "uri": f"phonepe://pay?{query}"},
-            {"id": "paytm", "label": f"Pay ₹{amt} · Paytm", "uri": f"paytmmp://pay?{query}"},
-            {"id": "other", "label": "Other UPI App", "uri": f"upi://pay?{query}"},
+            {"id": "gpay", "label": f"GPay ₹{amt}", "uri": f"tez://upi/pay?{query}"},
+            {"id": "phonepe", "label": f"PhonePe ₹{amt}", "uri": f"phonepe://pay?{query}"},
+            {"id": "paytm", "label": f"Paytm ₹{amt}", "uri": f"paytmmp://pay?{query}"},
+            {"id": "other", "label": "Any UPI App", "uri": f"upi://pay?{query}"},
         ],
     }
 
@@ -4075,6 +4212,8 @@ async def counter_kiosk_info(_sess: dict = Depends(require_owner)):
         "staff_url": _staff_url(),
         "shop_name": s["shop_name"],
         "org_id": s.get("org_id", ""),
+        "cafe_pin": _cafe_pin(),
+        "pwa_app_url": _pwa_app_url(),
         "default_mode": s.get("default_mode", "5g_drop"),
     }
 
@@ -4218,19 +4357,38 @@ async def counter_viewer_page(
     page: int = 0,
     max_width: int = Query(1800, ge=400, le=2600),
     rotate: int = Query(0),
+    format: str = Query("png"),
     _sess: dict = Depends(require_counter),
 ):
+    import base64
     from PIL import Image
     obj, p, st = _resolve_prep_item(source_type, item_id)
+    if not p.is_file():
+        raise HTTPException(status_code=404, detail="This file was already deleted or wiped for privacy.")
     pw = _get_pdf_pw(st, obj["id"])
     png = await asyncio.to_thread(print_engine.render_preview_png, p, page, max_width, pw)
+    im = Image.open(io.BytesIO(png)).convert("RGB")
     deg = int(rotate or 0) % 360
     if deg in (90, 180, 270):
-        im = Image.open(io.BytesIO(png)).convert("RGB").rotate(-deg, expand=True)
-        buf = io.BytesIO()
-        im.save(buf, format="PNG")
-        png = buf.getvalue()
-    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+        im = im.rotate(-deg, expand=True)
+    w, h = im.size
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    out_bytes = buf.getvalue()
+    if str(format or "").lower() == "json":
+        b64 = base64.b64encode(out_bytes).decode("ascii")
+        return JSONResponse(
+            {
+                "ok": True,
+                "data_url": f"data:image/png;base64,{b64}",
+                "width": w,
+                "height": h,
+                "page": int(page),
+                "rotate": deg,
+            },
+            headers={"Cache-Control": "no-store"},
+        )
+    return Response(content=out_bytes, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 class ViewerUnlockBody(BaseModel):
@@ -4407,43 +4565,115 @@ async def _handle_store_slug(store_slug: str, request: Request, t: str = ""):
     return resp
 
 
-@app.get("/api/counter/poster", response_class=HTMLResponse)
-async def counter_poster(_sess: dict = Depends(require_owner)):
+def _render_poster_html() -> str:
+    import base64
     s = db.get_settings()
     url = _public_kiosk_url()
-    wifi_line = f"<div class='wifi'>Wi-Fi: <strong>{html.escape(s['wifi_name'])}</strong></div>" if s.get("wifi_name") else ""
+    wifi_url = _kiosk_url()
+    qr_b64 = base64.b64encode(_make_qr_png(url)).decode("ascii")
+    wifi_qr_html = ""
+    if wifi_url and wifi_url != url:
+        w_b64 = base64.b64encode(_make_qr_png(wifi_url)).decode("ascii")
+        wifi_label = f"Wi-Fi: <strong>{html.escape(s['wifi_name'])}</strong>" if s.get("wifi_name") else "Local Café Wi-Fi"
+        wifi_qr_html = (
+            f"<div class='alt-qr'>"
+            f"<img src='data:image/png;base64,{w_b64}' alt='Wi-Fi QR' />"
+            f"<div><div class='alt-tag'>LARGE FILES / NO 4G?</div>"
+            f"<div class='alt-sub'>{wifi_label}</div>"
+            f"<div class='alt-url'>{html.escape(wifi_url)}</div></div></div>"
+        )
+    elif s.get("wifi_name"):
+        wifi_qr_html = f"<div class='wifi'>Wi-Fi: <strong>{html.escape(s['wifi_name'])}</strong></div>"
     cur = html.escape(s["currency"])
-    return HTMLResponse(f"""<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>Counter QR Poster - {html.escape(s['shop_name'])}</title>
+    shop = html.escape(s.get("shop_name") or "Print & Cyber Cafe")
+    return f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Counter QR Poster - {shop} | TrayBeam</title>
 <style>
-body{{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:#f2efe9;color:#111;display:flex;justify-content:center;padding:30px}}
-.poster{{width:560px;background:#fff;border:6px solid #111;padding:38px;text-align:center}}
-.tag{{display:inline-block;background:#FF4D1C;color:#fff;font-size:12px;font-weight:800;letter-spacing:2px;padding:6px 14px;margin-bottom:14px}}
-h1{{margin:0;font-size:32px;letter-spacing:-0.5px}}
-.sub{{color:#555;font-size:15px;margin:8px 0 22px}}
-.qr{{width:280px;height:280px;border:3px solid #111;padding:12px;margin:0 auto 16px;background:#fff}}
-.url{{font-family:Consolas,monospace;font-size:13px;background:#f4f1ea;padding:8px 12px;display:inline-block;margin-bottom:10px}}
-.wifi{{font-size:15px;margin:6px 0 20px}}
-.rates{{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-top:2px solid #111;padding-top:18px;margin-top:14px;text-align:left}}
-.rc{{background:#f4f1ea;padding:12px 14px;display:flex;justify-content:space-between;font-weight:700}}
-.pbtn{{margin-top:22px;padding:12px 26px;background:#111;color:#fff;border:none;font-size:14px;font-weight:700;cursor:pointer}}
-@media print{{body{{background:#fff;padding:0}}.poster{{border:4px solid #111;width:100%;max-width:680px}}.pbtn{{display:none}}}}
+*{{box-sizing:border-box}}
+body{{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:#e8e6e1;color:#14171c;display:flex;justify-content:center;padding:24px}}
+.poster{{width:620px;background:#fff;border:6px solid #14171c;padding:0;overflow:hidden;box-shadow:0 18px 46px rgba(0,0,0,.18)}}
+.topbar{{background:#14171c;color:#fff;padding:16px 28px;display:flex;justify-content:space-between;align-items:center;border-bottom:5px solid #e04f00}}
+.brand{{display:flex;align-items:center;gap:10px}}
+.logo-sq{{width:34px;height:34px;background:#e04f00;display:grid;place-items:center;font-weight:900;font-size:17px;letter-spacing:-1px;color:#fff}}
+.brand-txt{{line-height:1.1}}
+.brand-name{{font-size:17px;font-weight:900;letter-spacing:.08em}}
+.brand-sub{{font-size:10px;letter-spacing:.12em;color:#d0d4dc;text-transform:uppercase}}
+.badge{{background:#e04f00;color:#fff;font-size:10px;font-weight:800;letter-spacing:1.6px;padding:6px 11px;text-transform:uppercase}}
+.body{{padding:28px 34px 24px;text-align:center}}
+.eyebrow{{font-size:11px;font-weight:800;letter-spacing:2px;color:#e04f00;text-transform:uppercase;margin-bottom:6px}}
+h1{{margin:0;font-size:32px;line-height:1.1;letter-spacing:-0.6px;color:#14171c}}
+.sub{{color:#4b5563;font-size:14px;margin:7px 0 18px}}
+.qr-frame{{display:inline-block;border:4px solid #14171c;padding:12px;background:#fff;margin-bottom:10px}}
+.qr{{width:260px;height:260px;display:block}}
+.url{{font-family:Consolas,monospace;font-size:12px;font-weight:700;background:#f3f1ec;border:1px solid #d5d0c6;padding:6px 11px;display:inline-block;word-break:break-all;margin-bottom:14px}}
+.steps{{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 16px;text-align:left}}
+.step{{background:#f6f4ef;border-top:3px solid #e04f00;padding:9px 10px}}
+.step b{{display:block;font-size:11px;color:#e04f00;letter-spacing:.08em;margin-bottom:2px}}
+.step span{{font-size:11.5px;font-weight:700;color:#14171c}}
+.alt-qr{{display:flex;align-items:center;gap:12px;text-align:left;background:#f6f4ef;border:1px solid #d5d0c6;padding:10px 14px;margin:0 0 14px}}
+.alt-qr img{{width:72px;height:72px;border:2px solid #14171c;background:#fff;padding:3px;flex-shrink:0}}
+.alt-tag{{font-size:10px;font-weight:800;letter-spacing:.08em;color:#e04f00}}
+.alt-sub{{font-size:12px;font-weight:700;margin:2px 0}}
+.alt-url{{font-family:Consolas,monospace;font-size:10px;color:#4b5563;word-break:break-all}}
+.wifi{{font-size:13px;margin:4px 0 14px}}
+.rates{{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:2px solid #14171c;padding-top:14px;text-align:left}}
+.rc{{background:#f3f1ec;padding:10px 12px;display:flex;justify-content:space-between;font-size:13px;font-weight:700}}
+.foot{{background:#f3f1ec;border-top:1px solid #d5d0c6;padding:11px 28px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#4b5563;font-weight:600}}
+.pbtn{{display:block;width:100%;margin-top:16px;padding:12px;background:#14171c;color:#fff;border:none;font-size:14px;font-weight:800;cursor:pointer;letter-spacing:.04em}}
+@media print{{body{{background:#fff;padding:0}}.poster{{box-shadow:none;width:100%;max-width:680px}}.pbtn{{display:none}}}}
 </style></head><body><div class="poster">
-<div class="tag">SCAN TO PRINT · NO APP NEEDED</div>
-<h1>{html.escape(s['shop_name'])}</h1>
-<div class="sub">Upload PDF, Photos or Camera Scans straight from your phone</div>
-<img class="qr" src="/api/counter/kiosk-qr" alt="Counter QR Code"/>
-<div><span class="url">{html.escape(url)}</span></div>
-{wifi_line}
-<div class="rates">
-  <div class="rc"><span>A4 Black &amp; White</span><span>{cur}{s['rate_bw_a4']:.2f}</span></div>
-  <div class="rc"><span>A4 Color</span><span>{cur}{s['rate_color_a4']:.2f}</span></div>
-  <div class="rc"><span>A3 Black &amp; White</span><span>{cur}{s['rate_bw_a3']:.2f}</span></div>
-  <div class="rc"><span>A3 Color</span><span>{cur}{s['rate_color_a3']:.2f}</span></div>
+<div class="topbar">
+  <div class="brand">
+    <div class="logo-sq">TB</div>
+    <div class="brand-txt">
+      <div class="brand-name">TRAYBEAM</div>
+      <div class="brand-sub">Silent Print · Drop Zone · UPI</div>
+    </div>
+  </div>
+  <div class="badge">No App Needed</div>
 </div>
-<div style="margin-top:12px;font-size:12px;color:#666">Double-sided discount: {s['duplex_discount_pct']}% · Files auto-deleted for your privacy</div>
-<button class="pbtn" onclick="window.print()">Print Counter Poster</button>
-</div></body></html>""")
+<div class="body">
+  <div class="eyebrow">Welcome to</div>
+  <h1>{shop}</h1>
+  <div class="sub">Scan using your phone camera on <strong>4G / 5G</strong> or Café Wi-Fi to print &amp; pay instantly</div>
+  <div class="qr-frame"><img class="qr" src="data:image/png;base64,{qr_b64}" alt="Counter QR Code"/></div>
+  <div><span class="url">{html.escape(url)}</span></div>
+  <div style="margin:-6px 0 14px;display:inline-flex;align-items:center;gap:8px;background:#14171c;color:#fff;padding:7px 14px;border-radius:4px;font-size:12px;font-weight:800;letter-spacing:.04em">
+    <span>WhatsApp App: <span style="color:#ff7a52">traybeam.in/app</span></span>
+    <span style="opacity:.4">|</span>
+    <span>CAFÉ PIN: <span style="font-family:Consolas,monospace;font-size:14px;letter-spacing:2px;color:#34d399">{html.escape(_cafe_pin())}</span></span>
+  </div>
+  <div class="steps">
+    <div class="step"><b>STEP 01</b><span>Scan QR &amp; pick PDF or Photo</span></div>
+    <div class="step"><b>STEP 02</b><span>Choose B&amp;W / Color &amp; copies</span></div>
+    <div class="step"><b>STEP 03</b><span>Pay UPI / Cash &amp; collect print</span></div>
+  </div>
+  {wifi_qr_html}
+  <div class="rates">
+    <div class="rc"><span>A4 Black &amp; White</span><span>{cur}{s['rate_bw_a4']:.2f}</span></div>
+    <div class="rc"><span>A4 Color</span><span>{cur}{s['rate_color_a4']:.2f}</span></div>
+    <div class="rc"><span>A3 Black &amp; White</span><span>{cur}{s['rate_bw_a3']:.2f}</span></div>
+    <div class="rc"><span>A3 Color</span><span>{cur}{s['rate_color_a3']:.2f}</span></div>
+  </div>
+  <div style="margin-top:10px;font-size:11.5px;color:#4b5563">Double-sided discount: <strong>{s['duplex_discount_pct']}%</strong> · Encrypted HTTPS · Files auto-shredded after printing</div>
+  <button class="pbtn" onclick="window.print()">🖨 Print Counter Poster (A4)</button>
+</div>
+<div class="foot">
+  <span>Powered by <strong>TrayBeam</strong> · traybeam.in</span>
+  <span>Private &amp; Zero Cloud Storage</span>
+</div>
+</div></body></html>"""
+
+
+@app.get("/api/launcher/poster", response_class=HTMLResponse)
+async def launcher_poster(request: Request):
+    _require_loopback(request)
+    return HTMLResponse(_render_poster_html(), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/counter/poster", response_class=HTMLResponse)
+async def counter_poster(_sess: dict = Depends(require_owner)):
+    return HTMLResponse(_render_poster_html(), headers={"Cache-Control": "no-store"})
 
 
 # ============================================================
@@ -4711,9 +4941,47 @@ def _fetch_update_manifest(force: bool = False) -> tuple[dict[str, Any] | None, 
 def _build_update_status(manifest: dict[str, Any] | None, feed_url: str, err: str) -> dict[str, Any]:
     s = db.get_settings()
     dismissed_id = str(s.get("dismissed_update_notice") or "").strip()
+    applied_web_notice = str(s.get("applied_web_notice") or "").strip()
     last_check = float(s.get("last_update_check") or 0.0)
+    msix_mode = is_msix()
+    store_id = get_store_product_id()
+    store_url = f"ms-windows-store://pdp/?productid={store_id}" if store_id else ""
+    if msix_mode:
+        # Microsoft Store owns binary updates automatically (Store certification forbids
+        # external EXE installers or self-modifying package code inside MSIX installs).
+        latest_ver = str((manifest or {}).get("version") or APP_VERSION).strip()
+        notice_id = str((manifest or {}).get("notice_id") or "").strip()[:80]
+        return {
+            "install_mode": "msix",
+            "is_msix": True,
+            "store_product_id": store_id,
+            "store_url": store_url,
+            "current_version": APP_VERSION,
+            "latest_version": latest_ver,
+            "notice_id": notice_id,
+            "released_at": str((manifest or {}).get("released_at") or "").strip(),
+            "notes": str((manifest or {}).get("notes") or "").strip()[:800],
+            "download_url": "",
+            "virustotal_url": "",
+            "web_base_url": "",
+            "web_files": [],
+            "app_update_available": False,
+            "web_update_available": False,
+            "update_available": False,
+            "should_notify": False,
+            "dismissed": False,
+            "dismissed_notice_id": dismissed_id,
+            "applied_web_notice": applied_web_notice,
+            "feed_url": feed_url,
+            "last_check": last_check,
+            "error": err,
+        }
     if not manifest:
         return {
+            "install_mode": "standalone",
+            "is_msix": False,
+            "store_product_id": store_id,
+            "store_url": store_url,
             "current_version": APP_VERSION,
             "latest_version": APP_VERSION,
             "notice_id": "",
@@ -4722,10 +4990,13 @@ def _build_update_status(manifest: dict[str, Any] | None, feed_url: str, err: st
             "download_url": "",
             "web_base_url": "",
             "web_files": [],
+            "app_update_available": False,
+            "web_update_available": False,
             "update_available": False,
             "should_notify": False,
             "dismissed": False,
             "dismissed_notice_id": dismissed_id,
+            "applied_web_notice": applied_web_notice,
             "feed_url": feed_url,
             "last_check": last_check,
             "error": err,
@@ -4733,7 +5004,12 @@ def _build_update_status(manifest: dict[str, Any] | None, feed_url: str, err: st
     latest_ver = str(manifest.get("version") or APP_VERSION).strip()
     notice_id = str(manifest.get("notice_id") or latest_ver).strip()[:80]
     ver_newer = _parse_version_tuple(latest_ver) > _parse_version_tuple(APP_VERSION)
-    web_newer = (not ver_newer) and bool(notice_id) and (notice_id != f"{APP_VERSION}-r1")
+    web_newer = (
+        (not ver_newer)
+        and bool(notice_id)
+        and (notice_id != f"{APP_VERSION}-r1")
+        and (notice_id != applied_web_notice)
+    )
     has_push = ver_newer or web_newer
     dismissed = bool(notice_id) and (notice_id == dismissed_id)
     should_notify = has_push and not dismissed
@@ -4751,6 +5027,10 @@ def _build_update_status(manifest: dict[str, Any] | None, feed_url: str, err: st
     if vt_url and not vt_url.startswith("https://"):
         vt_url = ""
     return {
+        "install_mode": "standalone",
+        "is_msix": False,
+        "store_product_id": store_id,
+        "store_url": store_url,
         "current_version": APP_VERSION,
         "latest_version": latest_ver,
         "notice_id": notice_id,
@@ -4766,6 +5046,7 @@ def _build_update_status(manifest: dict[str, Any] | None, feed_url: str, err: st
         "should_notify": bool(should_notify),
         "dismissed": dismissed,
         "dismissed_notice_id": dismissed_id,
+        "applied_web_notice": applied_web_notice,
         "feed_url": feed_url,
         "last_check": last_check,
         "error": err,
@@ -4807,8 +5088,47 @@ async def admin_updates_feed(body: UpdateFeedBody, request: Request, sess: dict 
     return {"ok": True, "feed_url": raw or DEFAULT_UPDATE_FEED_URL}
 
 
+@app.post("/api/admin/updates/open-store")
+async def admin_updates_open_store(_sess: dict = Depends(require_owner)):
+    store_id = get_store_product_id()
+    if not store_id:
+        return {
+            "ok": False,
+            "configured": False,
+            "message": "Microsoft Store Product ID is not configured yet (set store_product_id in store_config.json after reserving TrayBeam in Partner Center).",
+        }
+    uri = f"ms-windows-store://pdp/?productid={store_id}"
+    try:
+        if os.name == "nt":
+            os.startfile(uri)  # type: ignore[attr-defined]
+        else:
+            import webbrowser
+            webbrowser.open(uri)
+        return {"ok": True, "configured": True, "store_url": uri, "message": "Opened Microsoft Store page for TrayBeam."}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Could not open Microsoft Store: {exc}")
+
+
+@app.get("/api/admin/third-party-notices")
+async def admin_third_party_notices(_sess: dict = Depends(require_counter)):
+    for root in (RESOURCE_DIR, get_app_dir(), BASE_DIR):
+        p = root / "licenses" / "THIRD_PARTY_NOTICES.txt"
+        if p.is_file():
+            return {"ok": True, "text": p.read_text(encoding="utf-8", errors="replace")}
+    return {
+        "ok": True,
+        "text": "TrayBeam Cyber Café is proprietary commercial software.\nThird-party components: see https://traybeam.in/notices",
+    }
+
+
 @app.post("/api/admin/updates/apply-web")
 async def admin_updates_apply_web(request: Request, sess: dict = Depends(require_owner)):
+    if is_msix():
+        raise HTTPException(
+            status_code=403,
+            detail="Updates for the Microsoft Store edition are managed automatically by the Microsoft Store.",
+        )
+
     def _do_apply() -> dict[str, Any]:
         manifest, _feed_url, err = _fetch_update_manifest(True)
         if not manifest:
@@ -4851,6 +5171,10 @@ async def admin_updates_apply_web(request: Request, sess: dict = Depends(require
         res = await asyncio.to_thread(_do_apply)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=str(exc))
+    applied_nid = str(res.get("notice_id") or "").strip()[:80]
+    if applied_nid:
+        db.update_settings({"applied_web_notice": applied_nid, "dismissed_update_notice": applied_nid})
+    _update_cache.update({"ts": 0.0, "feed_url": "", "manifest": None, "error": ""})
     db.log_audit(
         sess["role"],
         "web_ui_updated",
@@ -5533,13 +5857,34 @@ async def ws_kiosk(ws: WebSocket):
 
 kiosk_app = FastAPI(title="TrayBeam Kiosk Only", docs_url=None, redoc_url=None, openapi_url=None)
 
+_KIOSK_CORS_ORIGINS = {
+    "https://traybeam.in",
+    "https://www.traybeam.in",
+    "https://traybeamcafe.netlify.app",
+}
+
 
 @kiosk_app.middleware("http")
 async def kiosk_only_headers(request: Request, call_next):
+    origin = (request.headers.get("origin") or "").strip().rstrip("/")
+    allow_cors = origin in _KIOSK_CORS_ORIGINS
+    if request.method == "OPTIONS" and allow_cors:
+        preflight = Response(status_code=204)
+        preflight.headers["Access-Control-Allow-Origin"] = origin
+        preflight.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
+        preflight.headers["Access-Control-Allow-Headers"] = "Content-Type, Accept"
+        preflight.headers["Access-Control-Max-Age"] = "86400"
+        preflight.headers["Vary"] = "Origin"
+        return preflight
     resp = await call_next(request)
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Referrer-Policy"] = "no-referrer"
+    if allow_cors:
+        resp.headers["Access-Control-Allow-Origin"] = origin
+        resp.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Accept"
+        resp.headers["Vary"] = "Origin"
     return resp
 
 
