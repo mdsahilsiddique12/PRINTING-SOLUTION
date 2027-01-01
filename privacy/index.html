@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — TrayBeam Cyber Café</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f5f0e7; color: #14171c; line-height: 1.6; }
+    .wrap { max-width: 780px; margin: 0 auto; padding: 36px 20px 60px; }
+    .card { background: #fff; border: 2px solid #14171c; border-radius: 6px; padding: 28px 30px; box-shadow: 6px 6px 0 rgba(20,23,28,.12); }
+    .tag { font-family: Consolas, monospace; font-size: 12px; font-weight: 800; letter-spacing: .12em; color: #ff4a1c; text-transform: uppercase; }
+    h1 { margin: 6px 0 4px; font-size: 1.9rem; letter-spacing: -0.03em; }
+    h2 { margin: 22px 0 8px; font-size: 1.12rem; border-bottom: 1.5px solid #e5e0d5; padding-bottom: 4px; }
+    p, li { font-size: 0.95rem; color: #2b2f38; }
+    ul { padding-left: 20px; }
+    a { color: #d93810; font-weight: 600; }
+    .meta { font-family: Consolas, monospace; font-size: 12px; color: #666; margin-bottom: 18px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="tag">TRAYBEAM // LEGAL &amp; PRIVACY</div>
+      <h1>Privacy Policy</h1>
+      <div class="meta">Effective Date: January 1, 2027 · Product: TrayBeam Cyber Café (Windows &amp; Web Print Drop)</div>
+
+      <p><strong>TrayBeam</strong> ("we", "our", "us") builds local-first counter print management software for cyber cafés, CSC centres, and print shops. We respect your privacy and designed TrayBeam so customer documents stay on the café's own computer.</p>
+
+      <h2>1. Customer Documents &amp; Files</h2>
+      <ul>
+        <li>When a customer scans a café QR code or uses <strong>traybeam.in/app/</strong> (including Android WhatsApp Share), files transfer <strong>directly over HTTPS</strong> to the café operator's own Windows PC.</li>
+        <li>TrayBeam servers do <strong>not</strong> store, read, index, or sell customer PDFs, photos, or printed documents.</li>
+        <li>Temporary files shared via the WhatsApp PWA are held briefly in the user's own browser IndexedDB and cleared immediately after sending.</li>
+        <li>On the café PC, temporary print files are stored locally under <code>%LOCALAPPDATA%\TrayBeamCafe</code> and may be securely wiped/shredded by the café operator after printing.</li>
+      </ul>
+
+      <h2>2. 6-Digit Café PIN Registry</h2>
+      <p>To support WhatsApp sharing from anywhere, the desktop app optionally registers a non-personal routing record containing the café's 6-digit PIN, shop display name, city/address (if entered), and active HTTPS tunnel URL. No customer files or customer personal data are included in this record.</p>
+
+      <h2>3. Trial, Licensing &amp; Support Inquiries</h2>
+      <ul>
+        <li><strong>Desktop App Licensing:</strong> TrayBeam generates a deterministic hardware fingerprint (SHA-256 hash) locally for offline 14-day trial and license key verification. No sensitive personal files are read.</li>
+        <li><strong>Website Download Form:</strong> Name, email, phone number, and business type submitted on <a href="https://traybeam.in">traybeam.in</a> are used solely to deliver installer links, trial onboarding, licensing support, and updates.</li>
+        <li><strong>Microsoft Store:</strong> Microsoft handles Store downloads, installation, and diagnostic telemetry according to the <a href="https://privacy.microsoft.com" target="_blank" rel="noopener">Microsoft Privacy Statement</a>.</li>
+      </ul>
+
+      <h2>4. Local Network &amp; Third-Party Tools</h2>
+      <ul>
+        <li><strong>Silent Printing:</strong> Bundled unmodified <code>SumatraPDF.exe</code> prints locally to Windows printers configured by the operator.</li>
+        <li><strong>Secure Remote QR Access:</strong> Bundled <code>cloudflared.exe</code> creates an encrypted HTTPS tunnel between customers and the café's isolated kiosk port.</li>
+        <li><strong>UPI Payments:</strong> TrayBeam generates standard NPCI UPI QR links directly to the café's own UPI ID. TrayBeam does not process, hold, or store bank credentials or card numbers.</li>
+      </ul>
+
+      <h2>5. Contact Us</h2>
+      <p>For privacy requests, deletion of website form inquiries, or support:</p>
+      <ul>
+        <li><strong>Email:</strong> <a href="mailto:mdsahilsiddique12@gmail.com">mdsahilsiddique12@gmail.com</a></li>
+        <li><strong>Phone:</strong> <a href="tel:+918581868466">+91 8581868466</a></li>
+        <li><strong>Website:</strong> <a href="https://traybeam.in">https://traybeam.in</a></li>
+      </ul>
+    </div>
+  </div>
+</body>
+</html>
