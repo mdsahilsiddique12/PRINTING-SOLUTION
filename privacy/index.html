@@ -37,10 +37,12 @@
       <h2>2. 6-Digit Café PIN Registry</h2>
       <p>To support WhatsApp sharing from anywhere, the desktop app optionally registers a non-personal routing record containing the café's 6-digit PIN, shop display name, city/address (if entered), and active HTTPS tunnel URL. No customer files or customer personal data are included in this record.</p>
 
-      <h2>3. Trial, Licensing &amp; Support Inquiries</h2>
+      <h2>3. First-Launch Setup, Licensing &amp; Support Inquiries</h2>
       <ul>
-        <li><strong>Desktop App Licensing:</strong> TrayBeam generates a deterministic hardware fingerprint (SHA-256 hash) locally for offline 14-day trial and license key verification. No sensitive personal files are read.</li>
-        <li><strong>Website Download Form:</strong> Name, email, phone number, and business type submitted on <a href="https://traybeam.in">traybeam.in</a> are used solely to deliver installer links, trial onboarding, licensing support, and updates.</li>
+        <li><strong>First-Launch Setup Record (Stored Locally Only):</strong> On first launch, TrayBeam asks for your workspace profile type (Print Counter, Hotel Lobby, Clinic/Legal, or Small Office), shop/desk name, manager name, optional email/phone, city/country, and estimated PC count. This record is kept strictly in your local <code>cafe.db</code> database to configure the app and assist with support — it is <strong>never published, sold, or released externally</strong>.</li>
+        <li><strong>No Sensitive Personal Records:</strong> TrayBeam does <strong>not</strong> collect sensitive personal records (no government IDs, bank/card numbers, biometric/health data, customer documents, or PDF passwords).</li>
+        <li><strong>Desktop App Licensing:</strong> TrayBeam generates a deterministic hardware fingerprint (SHA-256 hash) locally for offline 14-day trial and license key verification.</li>
+        <li><strong>Website Download Form:</strong> Name, email, phone number, and business type submitted on <a href="https://cafe.traybeam.in">cafe.traybeam.in</a> are used solely to deliver installer links, trial onboarding, licensing support, and updates.</li>
         <li><strong>Microsoft Store:</strong> Microsoft handles Store downloads, installation, and diagnostic telemetry according to the <a href="https://privacy.microsoft.com" target="_blank" rel="noopener">Microsoft Privacy Statement</a>.</li>
       </ul>
 
