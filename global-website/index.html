@@ -22,13 +22,14 @@
           <text x="20" y="29" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="18" font-weight="800" fill="#FFFFFF" letter-spacing="-1">TB</text>
         </svg>
         <span class="brand-name">TrayBeam</span>
-        <span class="brand-badge">v3.2 · WIN 10/11</span>
+        <span class="brand-badge">v1.0.0 · WIN 10/11</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary navigation">
-        <a href="#demo">Interactive Demo</a>
+        <a href="/sandbox">Live Sandbox</a>
+        <a href="#demo">Quick Demo</a>
         <a href="#use-cases">Use Cases</a>
-        <a href="#specs">Classified Specs</a>
+        <a href="#specs">Specs</a>
         <a href="#security">Security</a>
         <a href="#pricing">Pricing</a>
       </nav>
@@ -43,6 +44,7 @@
     </div>
   </header>
   <nav id="mobileNav" class="mobile-nav" aria-label="Mobile navigation">
+    <a href="/sandbox">Live Sandbox (Try in Browser)</a>
     <a href="#demo">Interactive Demo</a>
     <a href="#use-cases">Use Cases</a>
     <a href="#specs">Classified Specs</a>
@@ -68,6 +70,7 @@
             </p>
             <div class="hero-ctas">
               <a href="#" data-download-trial class="btn btn-primary btn-lg">Download 14-Day Free Trial (Windows x64)</a>
+              <a href="/sandbox" class="btn btn-dark btn-lg">Launch Live Sandbox →</a>
               <a href="#pricing" class="btn btn-lg">Get License — From $29</a>
             </div>
             <div class="micro-proof">
@@ -197,6 +200,10 @@ B2 09 6F A1 33 C8 54 11  7E 4D 88 22 F0 1A 6C 95</pre>
                 <button type="button" id="simShredBtn" class="btn btn-dark">Print &amp; Zero-Shred</button>
               </div>
             </div>
+          </div>
+          <div style="padding:14px 20px;background:var(--bg-inset);border-top:1px solid var(--border-line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+            <span class="mono" style="color:var(--text-muted)">WANT TO TRY THE FULL DESK STUDIO WITH YOUR OWN FILES, 300 DPI SHEET LAYOUT &amp; IMAGE COMPRESSOR?</span>
+            <a href="/sandbox" class="btn btn-primary btn-sm">Open Full Live Sandbox →</a>
           </div>
         </div>
       </div>
@@ -349,7 +356,7 @@ B2 09 6F A1 33 C8 54 11  7E 4D 88 22 F0 1A 6C 95</pre>
             <div class="eyebrow">CLASSIFIED CAPABILITY LEDGER</div>
             <h2 class="h2">Complete technical specification matrix.</h2>
           </div>
-          <p class="lead">Filter all 17 production modules shipping inside TrayBeam v3.2 for Windows 10/11.</p>
+          <p class="lead">Filter all 17 production modules shipping inside TrayBeam v1.0.0 for Windows 10/11.</p>
         </div>
 
         <div id="specFilters" class="filter-bar">
@@ -371,23 +378,23 @@ B2 09 6F A1 33 C8 54 11  7E 4D 88 22 F0 1A 6C 95</pre>
               </tr>
             </thead>
             <tbody id="specBody">
-              <tr data-cat="pdf"><td class="spec-code">PDF-01</td><td class="spec-mod">Unified Edit &amp; Prep Studio</td><td class="spec-cap">Rotate, reorder, delete, merge, split/extract PDF pages, add digital signatures &amp; stamps, and run offline OCR text extraction without Adobe Acrobat.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="pdf"><td class="spec-code">PDF-02</td><td class="spec-mod">Smart Scan &amp; Shadow Clean</td><td class="spec-cap">Auto-crop phone camera scans with Magic Color and Crisp B&amp;W thresholding for crisp document legibility.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="pdf"><td class="spec-code">PDF-03</td><td class="spec-mod">Exact Target KB Compressor</td><td class="spec-cap">One-tap compression to exact file size ceilings (20 KB, 50 KB, 100 KB, 200 KB, or custom KB/MB) for strict web upload portals.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="pdf"><td class="spec-code">PDF-04</td><td class="spec-mod">1-Click Vector Rubber Stamps</td><td class="spec-cap">Apply crisp bordered vector PAID, CONFIDENTIAL, APPROVED, and DRAFT stamps across PDF pages locally with zero raster blur.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="print"><td class="spec-code">PRT-01</td><td class="spec-mod">Mixed-PDF Color/B&amp;W Splitter</td><td class="spec-cap">Inspects every page of an incoming PDF, routes color pages to default Color printer and grayscale pages to default B&amp;W printer automatically.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="print"><td class="spec-code">PRT-02</td><td class="spec-mod">Dual-Transport QR Kiosk</td><td class="spec-cap">Simultaneous local LAN (:8444 HTTPS TLS) and isolated 4G/5G public tunnel (:8445 Cloudflare Tunnel) with zero router exposure.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="print"><td class="spec-code">PRT-03</td><td class="spec-mod">Watched Folder Auto-Print</td><td class="spec-cap">Monitors designated local folders for CorelDRAW, Photoshop, or ERP exports, prints automatically, and archives originals to /processed.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="print"><td class="spec-code">PRT-04</td><td class="spec-mod">Print-First Billing &amp; Jam Recovery</td><td class="spec-cap">1-click Repeat Last Job for paper jams, automatic page-rate calculation, thermal/A4 receipt printing, and daily CSV revenue logs.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="print"><td class="spec-code">PRT-05</td><td class="spec-mod">ID Front + Back Auto-Align</td><td class="spec-cap">Composes exact ISO/IEC 7810 ID-1 cards (85.6 × 53.98 mm) stacked or side-by-side at 300 DPI with optional dashed cut borders.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="team"><td class="spec-code">TEM-01</td><td class="spec-mod">Encrypted LAN Clipboard Beam</td><td class="spec-cap">Instantly push text snippets, URLs, and files across authorized counter/office PCs over local TLS.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="team"><td class="spec-code">TEM-02</td><td class="spec-mod">Local Remote View &amp; Telemetry</td><td class="spec-cap">View authorized staff screens, monitor live PC CPU/RAM/spooler telemetry, and enforce role-based Drop Zone permissions locally.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="team"><td class="spec-code">TEM-03</td><td class="spec-mod">Encrypted .lpbackup Vault</td><td class="spec-cap">Full configuration, pricing rules, and template backup secured with PBKDF2 key derivation + Fernet symmetric encryption.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="team"><td class="spec-code">WSP-01</td><td class="spec-mod">1-Click Workspace Profiles</td><td class="spec-cap">Switch instantly between Print Counter, Hotel Lobby, Medical/Legal Clinic, and Small Office modes with tailored kiosk flows.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="sec"><td class="spec-code">SEC-01</td><td class="spec-mod">RAM-Only PDF Decryption</td><td class="spec-cap">Passwords for locked PDFs are processed exclusively in volatile memory and purged immediately—never written to disk, SQLite, or logs.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="sec"><td class="spec-code">SEC-02</td><td class="spec-mod">Zero-Fill File Shredder</td><td class="spec-cap">Overwrites temporary upload buffers with zeros (0x00) immediately after Windows print spool completion, restricted strictly to sandboxed folders.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="sec"><td class="spec-code">SEC-03</td><td class="spec-mod">Real-Time Malware Shield</td><td class="spec-cap">Runs Windows Defender CLI scan + deep PE/PDF/ZIP structural heuristics on every uploaded file before staff can open or print it.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
-              <tr data-cat="sec"><td class="spec-code">SEC-04</td><td class="spec-mod">Auto-Expiring Drop Timer</td><td class="spec-cap">Automatically closes the public :8445 guest QR tunnel after 15 min, 1 hr, or 4 hr so reception desks never stay exposed overnight.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="pdf"><td class="spec-code">PDF-01</td><td class="spec-mod">Unified Edit &amp; Prep Studio</td><td class="spec-cap">Rotate, reorder, delete, merge, split/extract PDF pages, add digital signatures &amp; stamps, and run offline OCR text extraction without Adobe Acrobat.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="pdf"><td class="spec-code">PDF-02</td><td class="spec-mod">Smart Scan &amp; Shadow Clean</td><td class="spec-cap">Auto-crop phone camera scans with Magic Color and Crisp B&amp;W thresholding for crisp document legibility.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="pdf"><td class="spec-code">PDF-03</td><td class="spec-mod">Exact Target KB Compressor</td><td class="spec-cap">One-tap compression to exact file size ceilings (20 KB, 50 KB, 100 KB, 200 KB, or custom KB/MB) for strict web upload portals.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="pdf"><td class="spec-code">PDF-04</td><td class="spec-mod">1-Click Vector Rubber Stamps</td><td class="spec-cap">Apply crisp bordered vector PAID, CONFIDENTIAL, APPROVED, and DRAFT stamps across PDF pages locally with zero raster blur.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="print"><td class="spec-code">PRT-01</td><td class="spec-mod">Mixed-PDF Color/B&amp;W Splitter</td><td class="spec-cap">Inspects every page of an incoming PDF, routes color pages to default Color printer and grayscale pages to default B&amp;W printer automatically.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="print"><td class="spec-code">PRT-02</td><td class="spec-mod">Dual-Transport QR Kiosk</td><td class="spec-cap">Simultaneous local LAN (:8444 HTTPS TLS) and isolated 4G/5G public tunnel (:8445 Cloudflare Tunnel) with zero router exposure.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="print"><td class="spec-code">PRT-03</td><td class="spec-mod">Watched Folder Auto-Print</td><td class="spec-cap">Monitors designated local folders for CorelDRAW, Photoshop, or ERP exports, prints automatically, and archives originals to /processed.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="print"><td class="spec-code">PRT-04</td><td class="spec-mod">Print-First Billing &amp; Jam Recovery</td><td class="spec-cap">1-click Repeat Last Job for paper jams, automatic page-rate calculation, thermal/A4 receipt printing, and daily CSV revenue logs.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="print"><td class="spec-code">PRT-05</td><td class="spec-mod">ID Front + Back Auto-Align</td><td class="spec-cap">Composes exact ISO/IEC 7810 ID-1 cards (85.6 × 53.98 mm) stacked or side-by-side at 300 DPI with optional dashed cut borders.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="team"><td class="spec-code">TEM-01</td><td class="spec-mod">Encrypted LAN Clipboard Beam</td><td class="spec-cap">Instantly push text snippets, URLs, and files across authorized counter/office PCs over local TLS.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="team"><td class="spec-code">TEM-02</td><td class="spec-mod">Local Remote View &amp; Telemetry</td><td class="spec-cap">View authorized staff screens, monitor live PC CPU/RAM/spooler telemetry, and enforce role-based Drop Zone permissions locally.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="team"><td class="spec-code">TEM-03</td><td class="spec-mod">Encrypted .lpbackup Vault</td><td class="spec-cap">Full configuration, pricing rules, and template backup secured with PBKDF2 key derivation + Fernet symmetric encryption.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="team"><td class="spec-code">WSP-01</td><td class="spec-mod">1-Click Workspace Profiles</td><td class="spec-cap">Switch instantly between Print Counter, Hotel Lobby, Medical/Legal Clinic, and Small Office modes with tailored kiosk flows.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="sec"><td class="spec-code">SEC-01</td><td class="spec-mod">RAM-Only PDF Decryption</td><td class="spec-cap">Passwords for locked PDFs are processed exclusively in volatile memory and purged immediately—never written to disk, SQLite, or logs.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="sec"><td class="spec-code">SEC-02</td><td class="spec-mod">Zero-Fill File Shredder</td><td class="spec-cap">Overwrites temporary upload buffers with zeros (0x00) immediately after Windows print spool completion, restricted strictly to sandboxed folders.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="sec"><td class="spec-code">SEC-03</td><td class="spec-mod">Real-Time Malware Shield</td><td class="spec-cap">Runs Windows Defender CLI scan + deep PE/PDF/ZIP structural heuristics on every uploaded file before staff can open or print it.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
+              <tr data-cat="sec"><td class="spec-code">SEC-04</td><td class="spec-mod">Auto-Expiring Drop Timer</td><td class="spec-cap">Automatically closes the public :8445 guest QR tunnel after 15 min, 1 hr, or 4 hr so reception desks never stay exposed overnight.</td><td><span class="badge-live">LIVE v1.0.0</span></td></tr>
             </tbody>
           </table>
         </div>
@@ -410,7 +417,7 @@ B2 09 6F A1 33 C8 54 11  7E 4D 88 22 F0 1A 6C 95</pre>
               <tr>
                 <th>Tool Category Replaced</th>
                 <th>Typical Annual SaaS Cost</th>
-                <th>TrayBeam v3.2</th>
+                <th>TrayBeam v1.0.0</th>
               </tr>
             </thead>
             <tbody>
@@ -474,20 +481,20 @@ B2 09 6F A1 33 C8 54 11  7E 4D 88 22 F0 1A 6C 95</pre>
           </div>
         </div>
 
-        <div class="grid-3">
+        <div class="grid-4-price">
           <div class="price-card">
             <span class="mono" style="color:var(--text-muted)">SOLO DESK</span>
-            <h3 class="h3" style="font-size:1.35rem;margin:0">Solo Desk</h3>
-            <div class="price-amt">$29 <small>/ year</small></div>
+            <h3 class="h3" style="font-size:1.3rem;margin:0">Solo Desk</h3>
+            <div class="price-amt">$29 <small>/ lifetime</small></div>
             <div class="mono" style="color:var(--text-muted)">1 Windows PC</div>
             <ul class="feat-list">
               <li>All core PDF Studio &amp; Prep tools</li>
-              <li>QR Walk-In Kiosk (LAN + 4G/5G tunnel)</li>
+              <li>QR Walk-In Drop (LAN + 4G/5G tunnel)</li>
               <li>Smart Color / B&amp;W Auto-Splitter</li>
-              <li>RAM-Only Unlock &amp; Zero-Fill Shredding</li>
-              <li>1 full year of software updates</li>
+              <li>RAM-Only Unlock &amp; Zero-Fill Shred</li>
+              <li>Offline machine-bound license key</li>
             </ul>
-            <button type="button" class="btn btn-block" data-buy-plan="solo_29">Buy Solo Desk — $29</button>
+            <button type="button" class="btn btn-block" data-buy-plan="solo_29">Buy Solo — $29</button>
           </div>
 
           <div class="price-card featured">
@@ -495,32 +502,47 @@ B2 09 6F A1 33 C8 54 11  7E 4D 88 22 F0 1A 6C 95</pre>
               <span class="mono" style="color:var(--accent-signal);font-weight:700">MOST POPULAR</span>
               <span class="badge-live">LIFETIME</span>
             </div>
-            <h3 class="h3" style="font-size:1.35rem;margin:0">Pro Office &amp; Team</h3>
+            <h3 class="h3" style="font-size:1.3rem;margin:0">Pro Office &amp; Team</h3>
             <div class="price-amt">$69 <small>/ lifetime</small></div>
             <div class="mono" style="color:var(--text-muted)">Up to 3 Windows PCs</div>
             <ul class="feat-list">
               <li>Everything in Solo across 3 PCs</li>
-              <li>Lifetime License — no recurring fee</li>
-              <li>Encrypted LAN Clipboard Beam</li>
+              <li>Individual Staff IDs &amp; Permissions</li>
+              <li>Encrypted LAN Clipboard Sharing</li>
               <li>Watched Folder Auto-Print</li>
-              <li>Staff IDs &amp; Role Access Controls</li>
+              <li>Remote PC Assist &amp; Backups</li>
             </ul>
-            <button type="button" class="btn btn-primary btn-block" data-buy-plan="pro_69">Buy Pro Lifetime — $69</button>
+            <button type="button" class="btn btn-primary btn-block" data-buy-plan="pro_69">Buy Pro — $69</button>
           </div>
 
           <div class="price-card">
-            <span class="mono" style="color:var(--text-muted)">ENTERPRISE / MULTI-DESK</span>
-            <h3 class="h3" style="font-size:1.35rem;margin:0">Multi-Counter &amp; Agency</h3>
-            <div class="price-amt">$149 <small>/ lifetime</small></div>
+            <span class="mono" style="color:var(--text-muted)">MULTI-DESK</span>
+            <h3 class="h3" style="font-size:1.3rem;margin:0">Business Multi-Desk</h3>
+            <div class="price-amt">$119 <small>/ lifetime</small></div>
+            <div class="mono" style="color:var(--text-muted)">4–6 Windows PCs</div>
+            <ul class="feat-list">
+              <li>Everything in Pro across 4–6 PCs</li>
+              <li>Cross-Network Access Policies</li>
+              <li>Executive Billing &amp; CSV Reports</li>
+              <li>Hardware &amp; Spooler Health Console</li>
+              <li>Works 100% offline after activation</li>
+            </ul>
+            <button type="button" class="btn btn-dark btn-block" data-buy-plan="business_119">Buy Business — $119</button>
+          </div>
+
+          <div class="price-card">
+            <span class="mono" style="color:var(--text-muted)">ENTERPRISE</span>
+            <h3 class="h3" style="font-size:1.3rem;margin:0">Agency &amp; Enterprise</h3>
+            <div class="price-amt">$179 <small>/ lifetime</small></div>
             <div class="mono" style="color:var(--text-muted)">Up to 10 Windows PCs</div>
             <ul class="feat-list">
               <li>All features unlocked on 10 PCs</li>
-              <li>Lifetime software updates</li>
-              <li>Local Remote Screen View &amp; Telemetry</li>
-              <li>Custom Kiosk Logo Branding</li>
-              <li>Priority email onboarding</li>
+              <li>Full Multi-Desk Remote &amp; Telemetry</li>
+              <li>Granular Staff Accountability</li>
+              <li>Priority Email Onboarding</li>
+              <li>Lifetime Offline License Key</li>
             </ul>
-            <button type="button" class="btn btn-dark btn-block" data-buy-plan="agency_149">Buy Agency Lifetime — $149</button>
+            <button type="button" class="btn btn-dark btn-block" data-buy-plan="agency_179">Buy Agency — $179</button>
           </div>
         </div>
 
@@ -595,7 +617,8 @@ B2 09 6F A1 33 C8 54 11  7E 4D 88 22 F0 1A 6C 95</pre>
 
         <div class="footer-col">
           <h4>Product</h4>
-          <a href="#demo">Interactive Demo</a>
+          <a href="/sandbox">Live Sandbox</a>
+          <a href="#demo">Quick Demo</a>
           <a href="#use-cases">Use Cases</a>
           <a href="#specs">Classified Specs</a>
           <a href="#pricing">Pricing</a>
@@ -619,7 +642,7 @@ B2 09 6F A1 33 C8 54 11  7E 4D 88 22 F0 1A 6C 95</pre>
 
       <div class="footer-bottom">
         <span>© 2027 TrayBeam. All rights reserved.</span>
-        <span>v3.2 GLOBAL · LOCAL-FIRST WINDOWS SOFTWARE</span>
+        <span>v1.0.0 GLOBAL · LOCAL-FIRST WINDOWS SOFTWARE</span>
       </div>
     </div>
   </footer>

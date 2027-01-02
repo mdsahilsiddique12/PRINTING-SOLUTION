@@ -1,5 +1,5 @@
 /* ============================================================================
-   TrayBeam Global Edition (v3.2) — Centralized Config & Interactive Logic
+   TrayBeam Global Edition (v1.0.0) — Centralized Config & Interactive Logic
    Zero external frameworks. Pure ES6+ vanilla JS.
    ============================================================================ */
 
@@ -8,18 +8,20 @@ const TRAYBEAM_CONFIG = {
   sha256Hash: "EC0B88839D827FF40A92EA122B1FD61CD2C19DCC94482AFC0A953317955BE4FA",
   virusTotalUrl: "https://www.virustotal.com/gui/file/caa850860e47b17b422bf1fefef13fb0177d337bb60e3ff50e0a981deb58c8e4/detection",
   supportEmail: "support@traybeam.in",
-  // Paste LemonSqueezy / Paddle / Dodo / Gumroad checkout URLs here when live:
+  // Paste your Gumroad product URLs (e.g. "https://<user>.gumroad.com/l/traybeam") here when live:
   checkoutUrls: {
     solo_29: "",
     pro_69: "",
-    agency_149: "",
+    business_119: "",
+    agency_179: "",
   },
 };
 
 const PLANS = {
-  solo_29: { name: "Solo Desk", seats: "1 Windows PC · Annual License", price: "$29.00", period: "/ year" },
+  solo_29: { name: "Solo Desk", seats: "1 Windows PC · Lifetime", price: "$29.00", period: "one-time" },
   pro_69: { name: "Pro Office & Team", seats: "Up to 3 Windows PCs · Lifetime", price: "$69.00", period: "one-time" },
-  agency_149: { name: "Multi-Counter & Agency", seats: "Up to 10 Windows PCs · Lifetime", price: "$149.00", period: "one-time" },
+  business_119: { name: "Business Multi-Desk", seats: "4–6 Windows PCs · Lifetime", price: "$119.00", period: "one-time" },
+  agency_179: { name: "Agency & Enterprise", seats: "Up to 10 Windows PCs · Lifetime", price: "$179.00", period: "one-time" },
 };
 
 const SAMPLE_DOCS = {

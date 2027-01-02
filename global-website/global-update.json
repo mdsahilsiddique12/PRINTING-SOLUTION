@@ -1,0 +1,38 @@
+{
+  "channel": "global",
+  "version": "1.0.0",
+  "msix_version": "1.0.0.0",
+  "notice_id": "1.0.0-r1",
+  "released_at": "2027-01-02",
+  "notes": "Initial global release of TrayBeam v1.0.0 — Local-first PDF Studio, QR Print Hub, Same-Installer Owner & Staff PC pairing, 10-minute inactivity auto-lock, and offline-capable Lifetime licensing.",
+  "download_url": "https://traybeam.in/downloads/TrayBeam-Setup-1.0.0.exe",
+  "virustotal_url": "https://www.virustotal.com/gui/file/caa850860e47b17b422bf1fefef13fb0177d337bb60e3ff50e0a981deb58c8e4/detection",
+  "web_base_url": "",
+  "web_files": [],
+  "plans": {
+    "SOLO_1PC": {
+      "name": "Solo Desk",
+      "badge": "1 PC",
+      "price_usd": 29,
+      "billing": "lifetime"
+    },
+    "PRO_3PC": {
+      "name": "Pro Office & Team",
+      "badge": "MOST POPULAR",
+      "price_usd": 69,
+      "billing": "lifetime"
+    },
+    "BUSINESS_6PC": {
+      "name": "Business Multi-Desk",
+      "badge": "4–6 PCS",
+      "price_usd": 119,
+      "billing": "lifetime"
+    },
+    "AGENCY_10PC": {
+      "name": "Agency & Enterprise",
+      "badge": "UP TO 10 PCS",
+      "price_usd": 179,
+      "billing": "lifetime"
+    }
+  }
+}

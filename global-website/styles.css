@@ -533,6 +533,9 @@ button, input, select { font: inherit; color: inherit; }
 /* ---------- Global Use-Case Grid ---------- */
 .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.grid-4-price { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+@media (max-width: 1120px) { .grid-4-price { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 640px) { .grid-4-price { grid-template-columns: 1fr; } }
 .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
 .card {
   background: var(--bg-surface);
