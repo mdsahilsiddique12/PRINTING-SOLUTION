@@ -270,6 +270,69 @@ const PIPELINE_STAGES = [
     });
   }
 
+  // ---------- Interactive 300 DPI Sheet Placement Spotlight ----------
+  if ($("#spotPresetBar")) {
+    const fBox = $("#spotFront");
+    const bBox = $("#spotBack");
+    const lbl = $("#spotDimLabel");
+    function applySpot(mode) {
+      if (mode === "stacked") {
+        fBox.style.cssText = "left:52px;top:44px;width:72px;height:46px;display:grid";
+        bBox.style.cssText = "left:52px;top:102px;width:72px;height:46px;display:grid";
+        lbl.textContent = "ISO ID-1 Stacked · 85.6 × 54 mm";
+      } else if (mode === "side") {
+        fBox.style.cssText = "left:12px;top:40px;width:72px;height:46px;display:grid";
+        bBox.style.cssText = "left:92px;top:40px;width:72px;height:46px;display:grid";
+        lbl.textContent = "ISO ID-1 Side-by-Side · 85.6 × 54 mm";
+      } else if (mode === "top") {
+        fBox.style.cssText = "left:16px;top:14px;width:144px;height:96px;display:grid";
+        bBox.style.display = "none";
+        lbl.textContent = "Top-Half Snap · 172 × 114 mm";
+      } else {
+        fBox.style.cssText = "left:38px;top:86px;width:100px;height:76px;display:grid";
+        bBox.style.display = "none";
+        lbl.textContent = "Center Single · 119 × 91 mm";
+      }
+    }
+    $$("#spotPresetBar button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#spotPresetBar button").forEach((b) => b.classList.toggle("active", b === btn));
+        applySpot(btn.dataset.spot);
+      });
+    });
+    applySpot("stacked");
+  }
+
+  // ---------- 1-Click Workspace Profile Switcher Preview ----------
+  if ($("#profPicker")) {
+    const PROFILES = {
+      counter: {
+        title: "Drop or Share from Phone",
+        desc: "Enables itemized receipts, Quick Collect counter billing, auto-expiring guest timer (15m / 1h / 4h), and vector rubber stamps (PAID, CONFIDENTIAL, APPROVED, DRAFT).",
+      },
+      hotel: {
+        title: "Guest Boarding Pass & Itinerary Drop",
+        desc: "Hides retail cash billing, gives lobby guests a clean QR boarding-pass print kiosk, and enforces automatic post-print 0x00 zero-fill shredding.",
+      },
+      clinic: {
+        title: "Confidential Document Drop",
+        desc: "Highlights RAM-only password unlock for lab reports and legal records, enforces mandatory zero-fill shredding, and keeps encrypted .lpbackup vaults ready.",
+      },
+      office: {
+        title: "Office Print & File Hub",
+        desc: "Centers encrypted LAN Clipboard Beam, PC-to-PC Dropzone, Watched Folder Auto-Print, local remote screen assist, and offline searchable OCR.",
+      },
+    };
+    $$("#profPicker .prof-pick").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$("#profPicker .prof-pick").forEach((b) => b.classList.toggle("active", b === btn));
+        const p = PROFILES[btn.dataset.prof] || PROFILES.counter;
+        $("#profTitle").textContent = p.title;
+        $("#profDesc").textContent = p.desc;
+      });
+    });
+  }
+
   // ---------- Global USD Checkout Modal ----------
   const modal = $("#checkoutModal");
   if (modal) {

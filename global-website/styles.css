@@ -782,6 +782,88 @@ button, input, select { font: inherit; color: inherit; }
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
 }
 
+/* ---------- Interactive 300 DPI Sheet Placement & Profile Spotlight ---------- */
+.spot-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 24px;
+  align-items: stretch;
+}
+.spot-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-line);
+  border-radius: 12px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sheet-stage {
+  background: #14161A;
+  border-radius: 10px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 290px;
+}
+.virtual-a4 {
+  position: relative;
+  width: 176px;
+  height: 248px;
+  background: #FFFFFF;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  border-radius: 2px;
+}
+.virtual-id {
+  position: absolute;
+  border: 1.5px dashed #EA580C;
+  background: rgba(234, 88, 12, 0.10);
+  color: #111214;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  transition: all 0.22s ease;
+  border-radius: 2px;
+}
+.virtual-id.back { border-color: #059669; background: rgba(5, 150, 105, 0.10); }
+.spot-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.profile-card-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.prof-pick {
+  text-align: left;
+  padding: 13px 14px;
+  background: var(--bg-paper);
+  border: 1px solid var(--border-line);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.prof-pick:hover { border-color: var(--text-ink); }
+.prof-pick.active { border: 1.5px solid var(--accent-signal); background: var(--accent-soft); }
+.prof-pick strong { display: block; font-size: 13.5px; font-family: var(--font-display); }
+.prof-pick small { display: block; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.prof-preview {
+  background: var(--bg-inset);
+  border: 1px solid var(--border-line);
+  border-radius: 8px;
+  padding: 14px 16px;
+  font-size: 13.5px;
+  color: var(--text-ink);
+  margin-top: auto;
+}
+@media (max-width: 960px) {
+  .spot-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .profile-card-grid { grid-template-columns: 1fr; }
+}
+
 /* ---------- Responsive (375 / 768 / 1280 / 1920) ---------- */
 @media (max-width: 1080px) {
   .hero-copy { grid-column: span 12; }

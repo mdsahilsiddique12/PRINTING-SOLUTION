@@ -202,6 +202,68 @@ B2 09 6F A1 33 C8 54 11  7E 4D 88 22 F0 1A 6C 95</pre>
       </div>
     </section>
 
+    <!-- SECTION 2B: Interactive 300 DPI Sheet Placement & Workspace Profile Spotlight -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">ZERO-BLOAT PRECISION TOOLS</div>
+            <h2 class="h2">One unified app. Four desk profiles. Exact 300 DPI layout.</h2>
+          </div>
+          <p class="lead">Switch your desk workflow in one click, snap front-and-back IDs to exact ISO card dimensions, and apply crisp vector rubber stamps locally.</p>
+        </div>
+
+        <div class="spot-grid">
+          <div class="spot-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="mono" style="color:var(--accent-signal);font-weight:700">300 DPI VIRTUAL A4 / LETTER CANVAS</span>
+              <span id="spotDimLabel" class="mono" style="color:var(--text-muted)">ISO ID-1 · 85.6 × 54 mm</span>
+            </div>
+            <div class="sheet-stage">
+              <div class="virtual-a4" id="spotSheet">
+                <div class="virtual-id" id="spotFront">ID FRONT<br />85.6×54mm</div>
+                <div class="virtual-id back" id="spotBack">ID BACK<br />85.6×54mm</div>
+              </div>
+              <div class="mono" style="color:#A1A6B0">SUMATRAPDF CLI · -PRINT-SETTINGS "NOSCALE" · CUT BORDER ON</div>
+            </div>
+            <div id="spotPresetBar" class="spot-pills">
+              <button type="button" class="filter-pill active" data-spot="stacked">ID Front + Back (Stacked)</button>
+              <button type="button" class="filter-pill" data-spot="side">Side-by-Side</button>
+              <button type="button" class="filter-pill" data-spot="top">Top-Half Snap</button>
+              <button type="button" class="filter-pill" data-spot="center">Center Single</button>
+            </div>
+          </div>
+
+          <div class="spot-card">
+            <div class="mono" style="color:var(--accent-signal);font-weight:700">1-CLICK WORKSPACE PROFILE SWITCHER</div>
+            <div id="profPicker" class="profile-card-grid">
+              <button type="button" class="prof-pick active" data-prof="counter">
+                <strong>Print &amp; Typing Counter</strong>
+                <small>Billing, N-Up, IDs, Quick Collect</small>
+              </button>
+              <button type="button" class="prof-pick" data-prof="hotel">
+                <strong>Hotel &amp; Coworking Lobby</strong>
+                <small>Boarding pass drop, auto-shred</small>
+              </button>
+              <button type="button" class="prof-pick" data-prof="clinic">
+                <strong>Medical Clinic &amp; Legal</strong>
+                <small>RAM unlock, zero-fill enforce</small>
+              </button>
+              <button type="button" class="prof-pick" data-prof="office">
+                <strong>Small Office &amp; Agency</strong>
+                <small>Clipboard Beam, OCR, Watched Dir</small>
+              </button>
+            </div>
+            <div class="prof-preview" id="profPreviewBox">
+              <span class="mono" style="color:var(--accent-signal);display:block;margin-bottom:4px">ACTIVE KIOSK GREETING</span>
+              <strong id="profTitle">Drop or Share from Phone</strong>
+              <div id="profDesc" style="color:var(--text-muted);margin-top:3px">Enables itemized receipts, Quick Collect counter billing, auto-expiring guest timer (15m / 1h / 4h), and vector rubber stamps (PAID, CONFIDENTIAL, APPROVED, DRAFT).</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- SECTION 3: Interactive 4-Stage Pipeline Walkthrough -->
     <section class="section">
       <div class="container">
@@ -287,11 +349,11 @@ B2 09 6F A1 33 C8 54 11  7E 4D 88 22 F0 1A 6C 95</pre>
             <div class="eyebrow">CLASSIFIED CAPABILITY LEDGER</div>
             <h2 class="h2">Complete technical specification matrix.</h2>
           </div>
-          <p class="lead">Filter all 13 production modules shipping inside TrayBeam v3.2 for Windows 10/11.</p>
+          <p class="lead">Filter all 17 production modules shipping inside TrayBeam v3.2 for Windows 10/11.</p>
         </div>
 
         <div id="specFilters" class="filter-bar">
-          <button type="button" class="filter-pill active" data-cat="all">All (13)</button>
+          <button type="button" class="filter-pill active" data-cat="all">All (17)</button>
           <button type="button" class="filter-pill" data-cat="pdf">PDF &amp; Prep Studio</button>
           <button type="button" class="filter-pill" data-cat="print">Print &amp; Kiosk</button>
           <button type="button" class="filter-pill" data-cat="team">Team &amp; Remote</button>
@@ -312,16 +374,20 @@ B2 09 6F A1 33 C8 54 11  7E 4D 88 22 F0 1A 6C 95</pre>
               <tr data-cat="pdf"><td class="spec-code">PDF-01</td><td class="spec-mod">Unified Edit &amp; Prep Studio</td><td class="spec-cap">Rotate, reorder, delete, merge, split/extract PDF pages, add digital signatures &amp; stamps, and run offline OCR text extraction without Adobe Acrobat.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
               <tr data-cat="pdf"><td class="spec-code">PDF-02</td><td class="spec-mod">Smart Scan &amp; Shadow Clean</td><td class="spec-cap">Auto-crop phone camera scans with Magic Color and Crisp B&amp;W thresholding for crisp document legibility.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
               <tr data-cat="pdf"><td class="spec-code">PDF-03</td><td class="spec-mod">Exact Target KB Compressor</td><td class="spec-cap">One-tap compression to exact file size ceilings (20 KB, 50 KB, 100 KB, 200 KB, or custom KB/MB) for strict web upload portals.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="pdf"><td class="spec-code">PDF-04</td><td class="spec-mod">1-Click Vector Rubber Stamps</td><td class="spec-cap">Apply crisp bordered vector PAID, CONFIDENTIAL, APPROVED, and DRAFT stamps across PDF pages locally with zero raster blur.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
               <tr data-cat="print"><td class="spec-code">PRT-01</td><td class="spec-mod">Mixed-PDF Color/B&amp;W Splitter</td><td class="spec-cap">Inspects every page of an incoming PDF, routes color pages to default Color printer and grayscale pages to default B&amp;W printer automatically.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
               <tr data-cat="print"><td class="spec-code">PRT-02</td><td class="spec-mod">Dual-Transport QR Kiosk</td><td class="spec-cap">Simultaneous local LAN (:8444 HTTPS TLS) and isolated 4G/5G public tunnel (:8445 Cloudflare Tunnel) with zero router exposure.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
               <tr data-cat="print"><td class="spec-code">PRT-03</td><td class="spec-mod">Watched Folder Auto-Print</td><td class="spec-cap">Monitors designated local folders for CorelDRAW, Photoshop, or ERP exports, prints automatically, and archives originals to /processed.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
               <tr data-cat="print"><td class="spec-code">PRT-04</td><td class="spec-mod">Print-First Billing &amp; Jam Recovery</td><td class="spec-cap">1-click Repeat Last Job for paper jams, automatic page-rate calculation, thermal/A4 receipt printing, and daily CSV revenue logs.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="print"><td class="spec-code">PRT-05</td><td class="spec-mod">ID Front + Back Auto-Align</td><td class="spec-cap">Composes exact ISO/IEC 7810 ID-1 cards (85.6 × 53.98 mm) stacked or side-by-side at 300 DPI with optional dashed cut borders.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
               <tr data-cat="team"><td class="spec-code">TEM-01</td><td class="spec-mod">Encrypted LAN Clipboard Beam</td><td class="spec-cap">Instantly push text snippets, URLs, and files across authorized counter/office PCs over local TLS.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
               <tr data-cat="team"><td class="spec-code">TEM-02</td><td class="spec-mod">Local Remote View &amp; Telemetry</td><td class="spec-cap">View authorized staff screens, monitor live PC CPU/RAM/spooler telemetry, and enforce role-based Drop Zone permissions locally.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
               <tr data-cat="team"><td class="spec-code">TEM-03</td><td class="spec-mod">Encrypted .lpbackup Vault</td><td class="spec-cap">Full configuration, pricing rules, and template backup secured with PBKDF2 key derivation + Fernet symmetric encryption.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="team"><td class="spec-code">WSP-01</td><td class="spec-mod">1-Click Workspace Profiles</td><td class="spec-cap">Switch instantly between Print Counter, Hotel Lobby, Medical/Legal Clinic, and Small Office modes with tailored kiosk flows.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
               <tr data-cat="sec"><td class="spec-code">SEC-01</td><td class="spec-mod">RAM-Only PDF Decryption</td><td class="spec-cap">Passwords for locked PDFs are processed exclusively in volatile memory and purged immediately—never written to disk, SQLite, or logs.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
               <tr data-cat="sec"><td class="spec-code">SEC-02</td><td class="spec-mod">Zero-Fill File Shredder</td><td class="spec-cap">Overwrites temporary upload buffers with zeros (0x00) immediately after Windows print spool completion, restricted strictly to sandboxed folders.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
               <tr data-cat="sec"><td class="spec-code">SEC-03</td><td class="spec-mod">Real-Time Malware Shield</td><td class="spec-cap">Runs Windows Defender CLI scan + deep PE/PDF/ZIP structural heuristics on every uploaded file before staff can open or print it.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="sec"><td class="spec-code">SEC-04</td><td class="spec-mod">Auto-Expiring Drop Timer</td><td class="spec-cap">Automatically closes the public :8445 guest QR tunnel after 15 min, 1 hr, or 4 hr so reception desks never stay exposed overnight.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
             </tbody>
           </table>
         </div>
