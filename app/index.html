@@ -3,254 +3,590 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-  <meta name="theme-color" content="#FF4A1C" />
+  <meta name="theme-color" content="#F5F0E7" />
   <link rel="manifest" href="/app/manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="/app/logo-192.png" />
   <link rel="apple-touch-icon" href="/app/logo-192.png" />
-  <title>TrayBeam Print Drop — WhatsApp to Printer</title>
+  <title>TrayBeam — WhatsApp &amp; QR Print App</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/app/kiosk.css?v=2.0" />
   <style>
-    :root {
-      --bg: #f5f0e7;
-      --card: #ffffff;
-      --ink: #111113;
-      --muted: #5a5d66;
-      --line: #1f2229;
-      --line-soft: #dfd8ca;
-      --accent: #ff4a1c;
-      --accent-dark: #d93810;
-      --green: #0a8f5b;
-      --green-bg: #e7f8f0;
-      --amber-bg: #fff4db;
-      --amber-line: #edd08c;
-      --mono: "JetBrains Mono", Consolas, ui-monospace, monospace;
-      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    /* PWA-specific additions (keeps exact website kiosk visual identity) */
+    .knav.two-tabs { grid-template-columns: 1fr 1fr; }
+    .kcafe-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 9px 11px;
+      box-shadow: 0 2px 8px -4px rgba(22, 22, 24, 0.10);
     }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--ink);
-      font-family: var(--sans);
-      min-height: 100vh;
-      padding-bottom: 36px;
+    .kcafe-meta { min-width: 0; flex: 1; }
+    .kcafe-meta strong {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .wrap { max-width: 480px; margin: 0 auto; padding: 14px; }
-    header {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 10px 0 14px; border-bottom: 2px solid var(--line); margin-bottom: 14px;
+    .kcafe-meta span {
+      display: block;
+      font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-top: 1px;
     }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand img { width: 36px; height: 36px; border-radius: 6px; border: 1.5px solid var(--line); }
-    .brand h1 { margin: 0; font-size: 1.15rem; letter-spacing: -0.03em; line-height: 1.1; }
-    .brand span { font-family: var(--mono); font-size: 0.65rem; font-weight: 700; color: var(--accent); letter-spacing: 0.08em; text-transform: uppercase; }
-    .pill {
-      font-family: var(--mono); font-size: 0.62rem; font-weight: 800;
-      padding: 5px 8px; border: 1.5px solid var(--green); color: var(--green);
-      background: var(--green-bg); border-radius: 99px; white-space: nowrap;
+    .kcafe-btns { display: flex; gap: 5px; flex-shrink: 0; }
+    .kname-chip.locked {
+      background: #f6f2ea;
+      border-color: #d6cfc0;
+      cursor: default;
+      color: #2f2d28;
     }
-    .card {
-      background: var(--card); border: 2px solid var(--line); border-radius: 6px;
-      padding: 14px; margin-bottom: 12px;
-      box-shadow: 4px 4px 0 rgba(17, 17, 19, 0.12);
-    }
-    .install-card {
-      background: #14171d; color: #fff; border: 2px solid #14171d;
-    }
-    .install-card h2 { margin: 0 0 4px; font-size: 0.98rem; }
-    .install-card p { margin: 0 0 10px; font-size: 0.78rem; color: #d5d9e2; line-height: 1.45; }
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      width: 100%; min-height: 44px; padding: 10px 14px;
-      border: 2px solid var(--line); border-radius: 5px;
-      background: var(--card); color: var(--ink);
-      font-family: var(--sans); font-weight: 800; font-size: 0.88rem; cursor: pointer;
-      text-decoration: none;
-    }
-    .btn:active { transform: translateY(1px); }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-hot { background: var(--accent); color: #fff; border-color: var(--line); }
-    .btn-hot:hover { background: var(--accent-dark); }
-    .btn-sm { min-height: 34px; padding: 6px 10px; font-size: 0.76rem; width: auto; }
-    .btn-ghost { background: transparent; color: #e5e7eb; border-color: rgba(255,255,255,0.28); margin-top: 6px; min-height: 36px; font-size: 0.76rem; }
-    .label {
-      display: block; font-family: var(--mono); font-size: 0.66rem; font-weight: 800;
-      letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px;
-    }
-    .row { display: flex; gap: 8px; align-items: center; }
-    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .inp, select, textarea {
-      width: 100%; min-height: 40px; padding: 8px 10px;
-      border: 1.5px solid var(--line); border-radius: 5px;
-      background: #fff; color: var(--ink); font-family: var(--sans); font-size: 0.9rem; font-weight: 600;
-    }
-    .pin-inp { font-family: var(--mono); font-size: 1.25rem; letter-spacing: 0.24em; text-align: center; }
-    .saved-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .saved-list { display: flex; flex-wrap: wrap; gap: 6px; }
     .cafe-chip {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 7px 10px; border: 1.5px solid var(--line); border-radius: 5px;
-      background: #f9f6f0; color: var(--ink); font-size: 0.76rem; font-weight: 700; cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 10px;
+      border: 1.5px solid var(--line);
+      border-radius: 9px;
+      background: #f9f6f0;
+      color: var(--ink);
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
     }
-    .cafe-chip.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .cafe-chip.active { background: #141416; color: #fff; border-color: #141416; }
     .cafe-chip .rm {
-      display: inline-grid; place-items: center; width: 18px; height: 18px;
-      border-radius: 50%; background: rgba(255,255,255,0.2); font-size: 0.72rem; line-height: 1;
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      display: inline-grid;
+      place-items: center;
+      font-size: 0.72rem;
+      background: rgba(0, 0, 0, 0.08);
     }
-    .cafe-chip:not(.active) .rm { background: rgba(0,0,0,0.08); }
-    .mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
-    .mtab {
-      min-height: 38px; border: 1.5px solid var(--line); border-radius: 5px;
-      background: #f9f6f0; font-weight: 800; font-size: 0.8rem; cursor: pointer;
+    .cafe-chip.active .rm { background: rgba(255, 255, 255, 0.22); }
+    .kqr-cam-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      max-height: 280px;
+      background: #141416;
+      border-radius: 12px;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
     }
-    .mtab.active { background: var(--ink); color: #fff; }
-    .file-item {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 8px 10px; border: 1.5px solid var(--line-soft); border-radius: 5px;
-      background: #fbfaf7; margin-bottom: 6px; font-size: 0.82rem;
+    .kqr-cam-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .kqr-reticle {
+      position: absolute;
+      width: 66%;
+      aspect-ratio: 1 / 1;
+      border: 3px solid #ff6e35;
+      border-radius: 12px;
+      box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.42);
+      pointer-events: none;
     }
-    .file-item strong { display: block; word-break: break-word; font-size: 0.8rem; }
-    .file-item span { font-family: var(--mono); font-size: 0.68rem; color: var(--muted); }
-    .dropzone {
-      border: 2px dashed var(--line); border-radius: 6px; padding: 18px 12px;
-      text-align: center; background: #fbf8f1; cursor: pointer; margin-bottom: 8px;
+    .kquick-opts {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 9px 11px;
     }
-    .notice {
-      padding: 9px 11px; border-radius: 5px; font-size: 0.78rem; line-height: 1.4; margin-bottom: 10px;
-      background: var(--amber-bg); border: 1.5px solid var(--amber-line); color: #4d3b14;
+    .kquick-seg {
+      display: inline-flex;
+      background: #eae4d8;
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
     }
-    .ok-box {
-      padding: 12px; border-radius: 6px; font-size: 0.84rem; line-height: 1.45;
-      background: var(--green-bg); border: 2px solid var(--green); color: #065f3d;
+    .kquick-seg button {
+      border: none;
+      background: transparent;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
     }
-    .err-box {
-      padding: 10px; border-radius: 6px; font-size: 0.8rem;
-      background: #ffe8eb; border: 1.5px solid #e11d48; color: #9f1239; margin-bottom: 10px;
+    .kquick-seg button.active { background: #141416; color: #fff; }
+    .kqty {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: auto;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.76rem;
+      font-weight: 700;
     }
-    .hidden { display: none !important; }
-    .muted { font-size: 0.75rem; color: var(--muted); line-height: 1.4; }
-    details summary { cursor: pointer; font-family: var(--mono); font-size: 0.68rem; font-weight: 700; color: var(--muted); }
+    .kqty button {
+      width: 28px; height: 28px;
+      border: 1px solid var(--line);
+      background: #fff;
+      border-radius: 7px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .kqty input {
+      width: 40px;
+      height: 28px;
+      text-align: center;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      font-family: "JetBrains Mono", monospace;
+      font-weight: 800;
+    }
+    .kticket-card {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-left: 4px solid #179c5f;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .kticket-card.dz { border-left-color: var(--orange-2); }
+    .kticket-card strong { display: block; font-size: 0.82rem; word-break: break-word; }
+    .kticket-card small { display: block; font-family: "JetBrains Mono", monospace; font-size: 0.67rem; color: var(--muted); margin-top: 2px; }
+    .kmodal-card { max-width: 420px; width: 100%; max-height: 90vh; overflow-y: auto; }
+    .klang-btn {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.65rem;
+      font-weight: 800;
+      padding: 4px 8px;
+      border-radius: 99px;
+      cursor: pointer;
+    }
+    .kpin-big {
+      font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      font-size: 1.25rem;
+      letter-spacing: 0.22em;
+      text-align: center;
+      font-weight: 800;
+    }
+    .kshared-switch {
+      display: inline-flex;
+      gap: 6px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+    .kinstall-sub-btn {
+      background: none;
+      border: none;
+      color: #d7d2c8;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-decoration: underline;
+      padding: 2px 0;
+      cursor: pointer;
+      margin-top: 4px;
+    }
+    .kdivider { height: 1px; background: var(--line-soft); margin: 4px 0; }
+    .kpicked-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.8rem;
+    }
+    .kpicked-row strong { display: block; word-break: break-word; font-size: 0.79rem; }
+    .kpicked-row small { font-family: "JetBrains Mono", monospace; font-size: 0.66rem; color: var(--muted); }
+    .kdel-btn {
+      border: 1px solid var(--line);
+      background: #f6f2ea;
+      color: var(--ink);
+      width: 28px; height: 28px;
+      border-radius: 7px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .ksend-black {
+      width: 100%;
+      min-height: 48px;
+      border: none;
+      border-radius: 12px;
+      background: #141416;
+      color: #fff;
+      font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      font-size: 0.84rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .ksend-black:disabled { opacity: 0.45; cursor: not-allowed; }
+    .kmsg { font-size: 0.78rem; font-weight: 600; min-height: 4px; }
+    .kmsg.ok { color: var(--mint-fg); }
+    .kmsg.err { color: var(--rose-fg); }
+    .kmodal-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(20, 20, 22, 0.58);
+      backdrop-filter: blur(4px);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+    .kmodal-box {
+      background: var(--paper);
+      border: 1.5px solid var(--ink);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      box-shadow: 0 22px 54px -18px rgba(0, 0, 0, 0.45);
+    }
+    .kmodal-box h3 { margin: 0; font-size: 1.08rem; font-weight: 800; }
+    .kmodal-box p { margin: 0; font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
+    .kmodal-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .kmodal-close {
+      border: 1px solid var(--line);
+      background: #fff;
+      width: 30px; height: 30px;
+      border-radius: 8px;
+      font-weight: 800;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div class="brand">
-        <img src="/app/logo-192.png" alt="TrayBeam" />
-        <div>
-          <h1>TrayBeam</h1>
-          <span>WhatsApp → Printer App</span>
+  <div class="kframe">
+    <!-- Clean Website-Matching Header -->
+    <header class="khead">
+      <div class="kbrand">
+        <div class="kbrand-row">
+          <span class="kbrand-main">TrayBeam</span>
+          <span class="kbrand-shop" id="shopName">Select Café</span>
         </div>
+        <span id="kNameChip" class="kname-chip locked" title="Saved permanently in this app">👤 Setting name...</span>
       </div>
-      <span class="pill">● DIRECT HTTPS</span>
+      <div class="khead-right">
+        <button type="button" id="kLangBtn" class="klang-btn" aria-label="Switch language">EN | हिं</button>
+        <span class="kpill offline" id="connPill"><span class="kdot"></span> <span id="connText">NO CAFÉ</span></span>
+      </div>
     </header>
 
-    <!-- Prominent 1-Tap PWA Install Banner -->
-    <section id="installCard" class="card install-card">
-      <h2>📲 Sending files from WhatsApp?</h2>
-      <p>Install TrayBeam once (<strong>instant · ~50 KB · no Play Store</strong>) so you can tap <strong>Share → TrayBeam</strong> directly inside any WhatsApp chat without searching phone folders.</p>
-      <button type="button" id="installBtn" class="btn btn-hot">⚡ Install App for WhatsApp Share</button>
-      <button type="button" id="installDismissBtn" class="btn btn-ghost">Continue on Web Browser ↓</button>
-      <p id="installHelp" class="hidden" style="margin:8px 0 0;font-size:0.73rem;color:#fcd34d"></p>
-    </section>
-
-    <div id="sharedBanner" class="ok-box hidden" style="margin-bottom:12px"></div>
-    <div id="errBox" class="err-box hidden"></div>
-    <div id="resultBox" class="ok-box hidden" style="margin-bottom:12px"></div>
-
-    <!-- Step 1: Saved Cafés & 6-Digit PIN -->
-    <section class="card">
-      <div class="row" style="justify-content:space-between;margin-bottom:6px">
-        <span class="label" style="margin:0">1. Choose Café (Saved Forever)</span>
-        <button type="button" id="toggleAddBtn" class="btn btn-sm">+ Add PIN</button>
+    <main class="kwrap">
+      <!-- Compact Always-Visible Café PIN / QR Switcher Bar -->
+      <div class="kcafe-bar">
+        <div class="kcafe-meta">
+          <strong id="cafeBarName">No Café Connected</strong>
+          <span id="cafeBarSub">Tap PIN or Scan QR to connect</span>
+        </div>
+        <div class="kcafe-btns">
+          <button type="button" id="openScanBtn" class="kmini-pill" title="Scan Café QR">📷 Scan QR</button>
+          <button type="button" id="openCafeBtn" class="kmini-pill active" title="Enter PIN or switch café">PIN / Switch</button>
+        </div>
       </div>
 
-      <div id="savedList" class="saved-list"></div>
-      <div id="activeCafeMeta" class="muted hidden" style="margin-bottom:8px"></div>
+      <!-- Primary Top-Level View Tabs: PRINT | DROP ZONE (UPI held for now) -->
+      <nav class="knav two-tabs" role="tablist" aria-label="Customer sections">
+        <button type="button" class="knav-btn active" role="tab" aria-selected="true" data-view="print" id="kNavPrint">
+          Print
+        </button>
+        <button type="button" class="knav-btn" role="tab" aria-selected="false" data-view="dropzone" id="kNavDz">
+          Drop Zone <span id="dzBadge" class="knav-badge hidden">0</span>
+        </button>
+      </nav>
 
-      <div id="addCafeBox">
-        <div class="row">
-          <input id="pinInput" class="inp pin-inp" inputmode="numeric" maxlength="6" placeholder="6-digit PIN" />
-          <button type="button" id="resolvePinBtn" class="btn btn-hot btn-sm" style="min-height:42px;min-width:104px">Save Café</button>
+      <!-- Paused Banner (if café pauses uploads) -->
+      <div id="pausedBanner" class="kbanner hidden">
+        Uploads are temporarily paused by the counter staff. Please check with the desk.
+      </div>
+
+      <!-- 1-Tap PWA Install Banner (auto-hides once installed standalone) -->
+      <div id="installBanner" class="kinstall">
+        <div style="min-width:0">
+          <strong id="instTitle">📲 Share straight from WhatsApp?</strong>
+          <span id="instSub">Install TrayBeam (50 KB · No Play Store) so it appears inside WhatsApp Share.</span>
+          <button type="button" id="installHideBtn" class="kinstall-sub-btn">Continue on Web ↓</button>
         </div>
-        <details style="margin-top:8px">
-          <summary>Have a café HTTPS link instead?</summary>
-          <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
-            <input id="directNameInput" class="inp" placeholder="Café Name (e.g. Sharma Cyber Café)" />
-            <input id="directUrlInput" class="inp" placeholder="https://shop.traybeam.in" />
-            <button type="button" id="saveDirectBtn" class="btn btn-sm">Save Direct Link</button>
+        <button type="button" id="installBtn" class="kinstall-btn">Install App</button>
+      </div>
+
+      <div id="installHelp" class="kbanner hidden" style="background:#faf0da;border-color:#ebd6a7;color:#5c4210"></div>
+
+      <!-- WhatsApp Shared Files Received Notice -->
+      <div id="sharedNotice" class="kshared hidden"></div>
+
+      <!-- ==================== TAB 1: PRINT ==================== -->
+      <div id="view-print" class="kview active">
+        <!-- Postage-Stamp Hero Drop Card (exact match to website /kiosk) -->
+        <section class="kstamp-shell">
+          <div class="kstamp" id="dropArea" role="button" tabindex="0" aria-label="Select files to print">
+            <input type="file" id="fileInput" hidden multiple accept=".pdf,.png,.jpg,.jpeg,.jfif,.bmp,.webp,.gif,.tif,.tiff,.txt,.md,.csv,.docx" />
+            <input type="file" id="camInput" hidden multiple accept="image/*" capture="environment" />
+            <input type="file" id="galInput" hidden multiple accept="image/*" />
+
+            <div class="kstamp-inner">
+              <div class="kdrop-ic" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 14V3" />
+                  <path d="m7.5 7.5 4.5-4.5 4.5 4.5" />
+                  <path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" />
+                  <path d="M4 13h4l1.5 2h5l1.5-2h4" />
+                </svg>
+              </div>
+
+              <h1 class="kstamp-title" id="dropTitle">Drop or Share<br />from WhatsApp</h1>
+
+              <div class="kcta-orange" id="dropBtnLabel">
+                <span id="dropBtnText">Select File from Recent</span>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 15V3" />
+                  <path d="m8 7 4-4 4 4" />
+                  <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+                </svg>
+              </div>
+              <button type="button" id="galPickBtn" class="kmini-pill kgal-btn hidden">🖼 Choose from Gallery</button>
+
+              <p class="kstamp-tip" id="dropSub">
+                💡 Long-press in WhatsApp → Tap Share → select TrayBeam
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Mode Toggle (Documents vs Camera Scan -> PDF) -->
+        <div class="ktabs-mini" role="tablist" aria-label="Upload mode">
+          <button type="button" class="ktab active" data-mode="file" id="kModeFile">Upload Documents</button>
+          <button type="button" class="ktab" data-mode="camera" id="kModeCam">Camera Scan → PDF</button>
+        </div>
+
+        <!-- Contextual Scan Filter Bar (shown only in Camera Scan mode) -->
+        <div id="scanBar" class="kscan-bar hidden">
+          <span class="kscan-lbl" id="scanBarLbl">SCAN FILTER</span>
+          <div class="kscan-pills" id="scanFilterSeg">
+            <button type="button" class="active" data-flt="original">Original</button>
+            <button type="button" data-flt="magic_color">Magic Color</button>
+            <button type="button" data-flt="crisp_bw">Crisp B&amp;W</button>
+          </div>
+        </div>
+
+        <!-- Quick Print Controls (Color/B&W + Copies) -->
+        <div class="kquick-opts">
+          <div class="kquick-seg" id="colorSeg">
+            <button type="button" class="active" data-val="bw">B&amp;W</button>
+            <button type="button" data-val="color">Color</button>
+          </div>
+          <div class="kqty">
+            <span id="copiesLbl">Copies</span>
+            <button type="button" id="copyMinus">−</button>
+            <input id="copiesInput" type="number" min="1" max="100" value="1" />
+            <button type="button" id="copyPlus">+</button>
+          </div>
+        </div>
+
+        <!-- Picked Files (Pending Submit) -->
+        <div id="pickedList" class="kqueue"></div>
+        <button type="button" id="sendPrintBtn" class="ksend-black" disabled>
+          <span id="sendPrintText">SEND TO PRINTER</span><span aria-hidden="true">→</span>
+        </button>
+        <div id="submitMsg" class="kmsg"></div>
+
+        <!-- Expandable More Print Options -->
+        <details class="kopts">
+          <summary>
+            <span id="moreOptsLbl">More print options (Size, 2-Sided, Range, Note)</span>
+            <span class="kopts-chev">▾</span>
+          </summary>
+          <div class="kopts-body">
+            <div class="kgrid2">
+              <div class="kfield">
+                <label for="paperSize">Paper Size</label>
+                <select id="paperSize" class="kinput">
+                  <option value="A4">A4</option>
+                  <option value="A3">A3</option>
+                  <option value="LETTER">Letter</option>
+                  <option value="LEGAL">Legal</option>
+                </select>
+              </div>
+              <div class="kfield">
+                <label for="nupSel">Pages per Sheet</label>
+                <select id="nupSel" class="kinput">
+                  <option value="1">1-up (Normal)</option>
+                  <option value="2">2-up (Save Paper)</option>
+                  <option value="4">4-up (Handout)</option>
+                </select>
+              </div>
+            </div>
+            <div class="kgrid2">
+              <div class="kfield">
+                <label for="pageRange">Page Range</label>
+                <input id="pageRange" class="kinput" placeholder="e.g. 1-3, 5 (all)" />
+              </div>
+              <div class="kfield">
+                <label>Sides</label>
+                <div class="kseg-soft" id="duplexSeg">
+                  <button type="button" class="active" data-val="0">Single</button>
+                  <button type="button" data-val="1">2-Sided</button>
+                </div>
+              </div>
+            </div>
+            <div class="kfield">
+              <label for="custNote">Note for Counter</label>
+              <input id="custNote" class="kinput" maxlength="160" placeholder="e.g. staple top-left, urgent" />
+            </div>
+            <div class="krate" id="rateSummary">Connect a café PIN or scan QR to load live print rates.</div>
           </div>
         </details>
-      </div>
-    </section>
 
-    <!-- Step 2: Files (Auto-loaded from WhatsApp Share OR manual pick) -->
-    <section class="card">
-      <span class="label">2. Files to Send</span>
-      <div id="fileList"></div>
-      <input id="filePicker" type="file" multiple accept=".pdf,image/*,.doc,.docx" class="hidden" />
-      <div id="pickDrop" class="dropzone">
-        <strong>+ Tap to add PDF or Photos</strong><br />
-        <span class="muted">Or open WhatsApp → tap Share → pick <strong>TrayBeam</strong></span>
+        <!-- Active Sent Orders History -->
+        <section class="kqueue-sec">
+          <div class="ksec-row">
+            <span class="ksec-lbl" id="activeOrdersLbl">ACTIVE ORDERS</span>
+            <a id="openDeskLink" href="#" target="_blank" rel="noopener" class="kmini-pill hidden" style="text-decoration:none">Live Status ↗</a>
+          </div>
+          <div id="myJobsList" class="kqueue">
+            <div class="kempty" id="myJobsEmpty">Your uploaded print tickets will appear here after sending.</div>
+          </div>
+        </section>
       </div>
 
-      <div class="row" style="margin-top:8px">
-        <div style="flex:1">
-          <span class="label">Your Name</span>
-          <input id="custName" class="inp" maxlength="48" placeholder="e.g. Rahul" />
+      <!-- ==================== TAB 2: DROP ZONE ==================== -->
+      <div id="view-dropzone" class="kview hidden">
+        <section class="kstamp-shell">
+          <div class="kstamp kstamp-dz" id="exPickArea" role="button" tabindex="0" aria-label="Attach files for counter drop zone">
+            <input type="file" id="exFileInput" hidden multiple accept=".pdf,.png,.jpg,.jpeg,.jfif,.bmp,.webp,.gif,.tif,.tiff,.txt,.md,.csv,.docx,.zip" />
+            <div class="kstamp-inner">
+              <div class="kdrop-ic" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 1l4 4-4 4" />
+                  <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                  <path d="M7 23l-4-4 4-4" />
+                  <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+                </svg>
+              </div>
+              <h2 class="kstamp-title" id="dzTitle" style="font-size:1.36rem">Counter Drop Zone</h2>
+              <button type="button" id="exPickBtn" class="kcta-orange" style="border:none;cursor:pointer">
+                <span id="dzPickText">Attach Files to Send</span>
+              </button>
+              <p class="kstamp-tip" id="dzTip">Send PDFs, forms, or photos without printing — straight into the café's Drop Zone.</p>
+            </div>
+          </div>
+        </section>
+
+        <div class="kopts" style="padding:13px 14px;display:flex;flex-direction:column;gap:9px">
+          <input id="exNote" class="kinput" maxlength="160" placeholder="Optional note for counter (e.g. crop passport photo)" />
+          <div id="exPicked" class="kqueue"></div>
+          <button type="button" id="exSendBtn" class="ksend-black" style="min-height:46px" disabled>
+            <span id="exSendText">SEND TO COUNTER</span><span aria-hidden="true">→</span>
+          </button>
+          <div id="exMsg" class="kmsg"></div>
+        </div>
+
+        <section class="kqueue-sec">
+          <div class="ksec-row">
+            <span class="ksec-lbl" id="dzFromLbl">FILES FROM COUNTER</span>
+            <a id="exOpenDeskLink" href="#" target="_blank" rel="noopener" class="kmini-pill hidden" style="text-decoration:none">Open Full Desk ↗</a>
+          </div>
+          <div class="kempty" id="dzDeskHint">Tap <strong>Open Full Desk ↗</strong> to download files sent back to your phone by the counter.</div>
+        </section>
+
+        <section class="kqueue-sec">
+          <div class="ksec-row">
+            <span class="ksec-lbl" id="dzMineLbl">SENT BY ME</span>
+          </div>
+          <div id="exToCafeList" class="kqueue">
+            <div class="kempty">Files you send to the counter Drop Zone appear here.</div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== MODAL 1: PERMANENT NAME SETUP (First Open Only!) ==================== -->
+  <div id="nameModal" class="kmodal-bg hidden">
+    <div class="kmodal-box kmodal-card">
+      <h3>Welcome to TrayBeam 👋</h3>
+      <p>Enter your name once. It will be saved <strong>permanently in this app</strong> and attached automatically whenever you share from WhatsApp (until you uninstall or clear app data).</p>
+      <input id="nameModalInput" class="kinput" maxlength="48" placeholder="Your name (e.g. Rahul)" autocomplete="given-name" />
+      <button type="button" id="nameModalSave" class="ksend-black" style="min-height:44px">Save My Name Permanently →</button>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: CAFÉ SWITCHER (PIN + SAVED CAFÉS + QR) ==================== -->
+  <div id="cafeModal" class="kmodal-bg hidden">
+    <div class="kmodal-box kmodal-card">
+      <div class="kmodal-head">
+        <h3>Connect or Switch Café</h3>
+        <button type="button" id="cafeModalClose" class="kmodal-close">✕</button>
+      </div>
+
+      <div>
+        <span class="ksec-lbl" style="display:block;margin-bottom:6px">MY SAVED CAFÉS</span>
+        <div id="savedList" class="saved-list"></div>
+      </div>
+
+      <div class="kdivider"></div>
+
+      <div>
+        <span class="ksec-lbl" style="display:block;margin-bottom:6px">ENTER 6-DIGIT CAFÉ PIN</span>
+        <div style="display:flex;gap:8px">
+          <input id="pinInput" class="kinput kpin-big" inputmode="numeric" maxlength="6" placeholder="000000" />
+          <button type="button" id="resolvePinBtn" class="kcta-orange" style="border:none;border-radius:10px;padding:0 16px;min-height:46px;white-space:nowrap;cursor:pointer">Connect</button>
         </div>
       </div>
-    </section>
 
-    <!-- Step 3: Print Settings or Drop Zone + Send -->
-    <section class="card">
-      <span class="label">3. Delivery Mode</span>
-      <div class="mode-tabs">
-        <button type="button" id="modePrintBtn" class="mtab active">🖨 Print Order</button>
-        <button type="button" id="modeDzBtn" class="mtab">📥 Drop Zone Only</button>
-      </div>
+      <button type="button" id="modalScanBtn" class="ksend-black" style="min-height:44px">📷 Scan Café QR Code</button>
 
-      <div id="printOpts">
-        <div class="grid2" style="margin-bottom:8px">
-          <div>
-            <span class="label">Color</span>
-            <select id="optColor">
-              <option value="bw">Black &amp; White</option>
-              <option value="color">Color</option>
-            </select>
-          </div>
-          <div>
-            <span class="label">Copies</span>
-            <input id="optCopies" class="inp" type="number" min="1" max="100" value="1" />
-          </div>
-          <div>
-            <span class="label">Paper Size</span>
-            <select id="optSize">
-              <option value="A4">A4</option>
-              <option value="A3">A3</option>
-              <option value="LETTER">Letter</option>
-              <option value="LEGAL">Legal</option>
-            </select>
-          </div>
-          <div>
-            <span class="label">Sides</span>
-            <select id="optDuplex">
-              <option value="0">1-Sided</option>
-              <option value="1">2-Sided</option>
-            </select>
-          </div>
+      <details style="margin-top:2px">
+        <summary style="cursor:pointer;font-size:0.74rem;font-weight:700;color:var(--muted)">Have a café HTTPS link instead?</summary>
+        <div style="display:flex;flex-direction:column;gap:7px;margin-top:8px">
+          <input id="directNameInput" class="kinput" placeholder="Café Name (e.g. Sharma Cyber Café)" />
+          <input id="directUrlInput" class="kinput" placeholder="https://shop.traybeam.in" />
+          <button type="button" id="saveDirectBtn" class="kmini-pill active" style="padding:9px 12px">Save &amp; Connect Link</button>
         </div>
-        <div style="margin-bottom:10px">
-          <span class="label">Note (Optional)</span>
-          <input id="optNote" class="inp" maxlength="160" placeholder="e.g. Print page 1 only" />
-        </div>
-      </div>
+      </details>
 
-      <div id="dzNote" class="notice hidden">
-        Files go straight into the café's private <strong>Drop Zone</strong> for editing, forms, or viewing (not auto-printed).
-      </div>
+      <div id="cafeModalMsg" class="kmsg"></div>
+    </div>
+  </div>
 
-      <button type="button" id="sendBtn" class="btn btn-hot">Send to Printer →</button>
-      <p class="muted" style="margin:8px 0 0;text-align:center">Files transfer directly to the café PC over HTTPS. Nothing is stored on TrayBeam servers.</p>
-    </section>
+  <!-- ==================== MODAL 3: IN-APP QR CAMERA SCANNER ==================== -->
+  <div id="qrScanModal" class="kmodal-bg hidden">
+    <div class="kmodal-box kmodal-card">
+      <div class="kmodal-head">
+        <h3>Scan Café QR Code</h3>
+        <button type="button" id="qrScanClose" class="kmodal-close">✕</button>
+      </div>
+      <div class="kqr-cam-box">
+        <video id="qrVideo" playsinline muted autoplay></video>
+        <div class="kqr-reticle"></div>
+      </div>
+      <canvas id="qrCanvas" class="hidden"></canvas>
+      <p id="qrScanStatus" style="text-align:center">Point camera at the café's TrayBeam counter poster QR.</p>
+      <input id="qrPhotoInput" type="file" accept="image/*" hidden />
+      <button type="button" id="qrPhotoBtn" class="kmini-pill" style="width:100%;padding:10px;text-align:center">Or Select a QR Photo from Gallery</button>
+    </div>
   </div>
 
   <script>
@@ -259,64 +595,163 @@
       const SAVED_KEY = "tb_saved_cafes";
       const LAST_KEY = "tb_last_cafe_key";
       const NAME_KEY = "tb_customer_name";
+      const ORDERS_KEY = "tb_sent_orders";
+      const DZ_KEY = "tb_sent_dz";
+      const LANG_KEY = "tb_app_lang";
       const API_BASE = "https://traybeam-pin-registry.mdsahilsiddique12.workers.dev";
       const IDB_NAME = "traybeam_share_db";
       const IDB_STORE = "files";
 
       let deferredPrompt = null;
-      let attachedFiles = [];
-      let sendMode = "print";
+      let printFiles = [];
+      let dzFiles = [];
+      let uploadMode = "file"; // file | camera
+      let scanFilter = "original";
+      let colorMode = "bw";
+      let duplex = false;
       let savedCafes = [];
       let activeKey = "";
+      let activeInfo = null;
+      let sentOrders = [];
+      let sentDz = [];
+      let lang = "en";
+      let qrStream = null;
+      let qrTimer = null;
+      let jsQrLoading = null;
 
-      function loadState() {
-        try { savedCafes = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]") || []; } catch { savedCafes = []; }
-        activeKey = localStorage.getItem(LAST_KEY) || (savedCafes[0] && savedCafes[0].key) || "";
-        const nm = localStorage.getItem(NAME_KEY) || "";
-        if (nm) $("#custName").value = nm;
+      // ---------- Localization (EN | हिं) ----------
+      const I18N = {
+        en: {
+          dropTitle: "Drop or Share<br />from WhatsApp",
+          dropBtn: "Select File from Recent",
+          dropSub: "💡 Long-press in WhatsApp → Tap Share → select TrayBeam",
+          camTitle: "Snap Photos<br />→ Clean PDF",
+          camBtn: "Open Camera to Scan",
+          modeFile: "Upload Documents",
+          modeCam: "Camera Scan → PDF",
+          sendPrint: "SEND TO PRINTER",
+          sendDz: "SEND TO COUNTER",
+          dzTitle: "Counter Drop Zone",
+          dzPick: "Attach Files to Send",
+          dzTip: "Send PDFs, forms, or photos without printing — straight into the café's Drop Zone.",
+          moreOpts: "More print options (Size, 2-Sided, Range, Note)",
+          activeOrders: "ACTIVE ORDERS",
+          dzFrom: "FILES FROM COUNTER",
+          dzMine: "SENT BY ME",
+          copies: "Copies",
+          instTitle: "📲 Share straight from WhatsApp?",
+          instSub: "Install TrayBeam (50 KB · No Play Store) so it appears inside WhatsApp Share.",
+          instBtn: "Install App",
+        },
+        hi: {
+          dropTitle: "WhatsApp से सीधे<br />फ़ाइल शेयर करें",
+          dropBtn: "फ़ोन से फ़ाइल चुनें",
+          dropSub: "💡 WhatsApp में फ़ाइल दबाएँ → Share → TrayBeam चुनें",
+          camTitle: "फ़ोटो खींचें<br />→ साफ़ PDF बनाएँ",
+          camBtn: "स्कैन के लिए कैमरा खोलें",
+          modeFile: "डॉक्यूमेंट अपलोड",
+          modeCam: "कैमरा स्कैन → PDF",
+          sendPrint: "प्रिंटर पर भेजें",
+          sendDz: "काउंटर पर भेजें",
+          dzTitle: "काउंटर ड्रॉप ज़ोन",
+          dzPick: "भेजने के लिए फ़ाइल जोड़ें",
+          dzTip: "बिना प्रिंट किए PDF, फ़ॉर्म या फ़ोटो सीधे कैफ़े के ड्रॉप ज़ोन में भेजें।",
+          moreOpts: "अतिरिक्त प्रिंट ऑप्शन (साइज़, 2-साइडेड, पेज, नोट)",
+          activeOrders: "मेरे ऑर्डर",
+          dzFrom: "काउंटर से आई फ़ाइलें",
+          dzMine: "मेरे द्वारा भेजी गई फ़ाइलें",
+          copies: "कॉपी",
+          instTitle: "📲 WhatsApp से सीधे भेजें?",
+          instSub: "TrayBeam इंस्टॉल करें (50 KB · बिना Play Store) ताकि WhatsApp Share में दिखे।",
+          instBtn: "ऐप इंस्टॉल करें",
+        },
+      };
+
+      function applyLang() {
+        const t = I18N[lang] || I18N.en;
+        $("#kModeFile").textContent = t.modeFile;
+        $("#kModeCam").textContent = t.modeCam;
+        $("#dropTitle").innerHTML = uploadMode === "camera" ? t.camTitle : t.dropTitle;
+        $("#dropBtnText").textContent = uploadMode === "camera" ? t.camBtn : t.dropBtn;
+        $("#dropSub").textContent = t.dropSub;
+        $("#sendPrintText").textContent = t.sendPrint;
+        $("#exSendText").textContent = t.sendDz;
+        $("#dzTitle").textContent = t.dzTitle;
+        $("#dzPickText").textContent = t.dzPick;
+        $("#dzTip").textContent = t.dzTip;
+        $("#moreOptsLbl").textContent = t.moreOpts;
+        $("#activeOrdersLbl").textContent = t.activeOrders;
+        $("#dzFromLbl").textContent = t.dzFrom;
+        $("#dzMineLbl").textContent = t.dzMine;
+        $("#copiesLbl").textContent = t.copies;
+        $("#instTitle").textContent = t.instTitle;
+        $("#instSub").textContent = t.instSub;
+        $("#installBtn").textContent = t.instBtn;
       }
 
-      function persistCafes() {
-        localStorage.setItem(SAVED_KEY, JSON.stringify(savedCafes));
-        if (activeKey) localStorage.setItem(LAST_KEY, activeKey);
+      // ---------- Utils ----------
+      function esc(s) {
+        return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       }
-
-      function showErr(msg) {
-        const el = $("#errBox");
-        if (!msg) { el.classList.add("hidden"); el.textContent = ""; return; }
-        el.textContent = msg;
-        el.classList.remove("hidden");
-      }
-
       function fmtBytes(n) {
         if (!n) return "0 B";
         if (n < 1024) return `${n} B`;
         if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
         return `${(n / (1024 * 1024)).toFixed(2)} MB`;
       }
+      function setMsg(el, text, cls = "") {
+        if (!el) return;
+        el.textContent = text || "";
+        el.className = `kmsg${cls ? ` ${cls}` : ""}`;
+      }
+      function getSavedName() {
+        return (localStorage.getItem(NAME_KEY) || "").trim();
+      }
+      function renderNameChip() {
+        const nm = getSavedName();
+        $("#kNameChip").textContent = nm ? `👤 ${nm}` : "👤 Set name";
+      }
 
-      function esc(s) {
-        return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      function loadState() {
+        try { savedCafes = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]") || []; } catch { savedCafes = []; }
+        try { sentOrders = JSON.parse(localStorage.getItem(ORDERS_KEY) || "[]") || []; } catch { sentOrders = []; }
+        try { sentDz = JSON.parse(localStorage.getItem(DZ_KEY) || "[]") || []; } catch { sentDz = []; }
+        activeKey = localStorage.getItem(LAST_KEY) || (savedCafes[0] && savedCafes[0].key) || "";
+        lang = localStorage.getItem(LANG_KEY) === "hi" ? "hi" : "en";
+        renderNameChip();
+        applyLang();
+      }
+
+      function persistCafes() {
+        localStorage.setItem(SAVED_KEY, JSON.stringify(savedCafes));
+        if (activeKey) localStorage.setItem(LAST_KEY, activeKey);
+        else localStorage.removeItem(LAST_KEY);
       }
 
       function getActiveCafe() {
         return savedCafes.find((c) => c.key === activeKey) || null;
       }
 
+      function setConnPill(mode, text) {
+        const pill = $("#connPill");
+        pill.classList.toggle("offline", mode !== "ok");
+        $("#connText").textContent = text;
+      }
+
       function upsertCafe(cafe) {
         const cleanUrl = String(cafe.tunnel_url || "").trim().replace(/\/+$/, "");
         if (!cleanUrl.startsWith("https://")) return false;
-        const pin = String(cafe.pin || "").trim();
-        const key = pin ? `pin:${pin}` : `url:${cleanUrl}`;
+        const pin = String(cafe.pin || "").replace(/\D+/g, "").slice(0, 6);
+        const key = pin.length === 6 ? `pin:${pin}` : `url:${cleanUrl}`;
         const entry = {
           key,
-          pin,
+          pin: pin.length === 6 ? pin : "",
           cafe_name: String(cafe.cafe_name || "TrayBeam Café").trim().slice(0, 60),
           city: String(cafe.city || "").trim().slice(0, 40),
           tunnel_url: cleanUrl,
           saved_at: Date.now(),
         };
-        savedCafes = [entry, ...savedCafes.filter((x) => x.key !== key)].slice(0, 15);
+        savedCafes = [entry, ...savedCafes.filter((x) => x.key !== key)].slice(0, 20);
         activeKey = key;
         persistCafes();
         renderCafes();
@@ -324,125 +759,542 @@
       }
 
       function renderCafes() {
-        const list = $("#savedList");
-        const meta = $("#activeCafeMeta");
-        if (!savedCafes.length) {
-          list.innerHTML = `<span class="muted">No cafés saved yet. Enter a 6-digit Café PIN below (or scan a counter QR).</span>`;
-          meta.classList.add("hidden");
-          $("#addCafeBox").classList.remove("hidden");
-          return;
-        }
-        list.innerHTML = savedCafes.map((c) => `
-          <div class="cafe-chip ${c.key === activeKey ? "active" : ""}" data-select="${esc(c.key)}">
-            <span>★ ${esc(c.cafe_name)}${c.pin ? ` (${esc(c.pin)})` : ""}</span>
-            <span class="rm" data-rm="${esc(c.key)}" title="Remove">×</span>
-          </div>
-        `).join("");
         const cur = getActiveCafe();
+        const barName = $("#cafeBarName");
+        const barSub = $("#cafeBarSub");
+        const shopEl = $("#shopName");
+        const deskLink = $("#openDeskLink");
+        const exDeskLink = $("#exOpenDeskLink");
+
         if (cur) {
-          meta.innerHTML = `Selected: <strong>${esc(cur.cafe_name)}</strong>${cur.city ? ` · ${esc(cur.city)}` : ""} · <a href="${esc(cur.tunnel_url)}/kiosk" style="color:var(--accent);font-weight:700">Open full desk ↗</a>`;
-          meta.classList.remove("hidden");
+          barName.textContent = cur.cafe_name;
+          barSub.textContent = cur.pin ? `PIN: ${cur.pin}${cur.city ? ` · ${cur.city}` : ""}` : cur.tunnel_url.replace(/^https:\/\//, "");
+          shopEl.textContent = cur.cafe_name;
+          deskLink.href = `${cur.tunnel_url}/kiosk`;
+          deskLink.classList.remove("hidden");
+          exDeskLink.href = `${cur.tunnel_url}/kiosk`;
+          exDeskLink.classList.remove("hidden");
         } else {
-          meta.classList.add("hidden");
+          barName.textContent = "No Café Connected";
+          barSub.textContent = "Tap PIN or Scan QR to connect";
+          shopEl.textContent = "Select Café";
+          deskLink.classList.add("hidden");
+          exDeskLink.classList.add("hidden");
+          setConnPill("off", "NO CAFÉ");
         }
-        list.querySelectorAll("[data-select]").forEach((el) => {
-          el.addEventListener("click", (ev) => {
-            const rm = ev.target.closest("[data-rm]");
-            if (rm) {
-              ev.stopPropagation();
-              const k = rm.dataset.rm;
-              savedCafes = savedCafes.filter((x) => x.key !== k);
-              if (activeKey === k) activeKey = savedCafes[0] ? savedCafes[0].key : "";
+
+        const list = $("#savedList");
+        if (!savedCafes.length) {
+          list.innerHTML = `<span class="kempty" style="padding:10px;width:100%">No saved cafés yet. Enter a 6-digit PIN or scan a counter QR below.</span>`;
+        } else {
+          list.innerHTML = savedCafes.map((c) => `
+            <div class="cafe-chip ${c.key === activeKey ? "active" : ""}" data-select="${esc(c.key)}">
+              <span>★ ${esc(c.cafe_name)}${c.pin ? ` (${esc(c.pin)})` : ""}</span>
+              <span class="rm" data-rm="${esc(c.key)}" title="Remove">×</span>
+            </div>
+          `).join("");
+          list.querySelectorAll("[data-select]").forEach((el) => {
+            el.addEventListener("click", (ev) => {
+              const rm = ev.target.closest("[data-rm]");
+              if (rm) {
+                ev.stopPropagation();
+                const k = rm.dataset.rm;
+                savedCafes = savedCafes.filter((x) => x.key !== k);
+                if (activeKey === k) activeKey = savedCafes[0] ? savedCafes[0].key : "";
+                persistCafes();
+                renderCafes();
+                connectActiveCafe();
+                return;
+              }
+              activeKey = el.dataset.select;
               persistCafes();
               renderCafes();
-              return;
-            }
-            activeKey = el.dataset.select;
-            persistCafes();
-            renderCafes();
+              $("#cafeModal").classList.add("hidden");
+              connectActiveCafe();
+            });
           });
-        });
+        }
+        renderHistory();
       }
 
-      function renderFiles() {
-        const box = $("#fileList");
-        if (!attachedFiles.length) {
-          box.innerHTML = "";
-          return;
+      async function fetchWithTimeout(url, opts = {}, ms = 7000) {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), ms);
+        try {
+          return await fetch(url, { ...opts, signal: ctrl.signal });
+        } finally {
+          clearTimeout(t);
         }
-        box.innerHTML = attachedFiles.map((f, i) => `
-          <div class="file-item">
-            <div style="min-width:0">
-              <strong>${esc(f.name)}</strong>
-              <span>${fmtBytes(f.size)}</span>
-            </div>
-            <button type="button" class="btn btn-sm" data-del="${i}">✕</button>
-          </div>
-        `).join("");
-        box.querySelectorAll("[data-del]").forEach((b) => {
-          b.addEventListener("click", () => {
-            attachedFiles.splice(Number(b.dataset.del), 1);
-            renderFiles();
-          });
-        });
+      }
+
+      async function connectActiveCafe() {
+        let cafe = getActiveCafe();
+        if (!cafe) {
+          activeInfo = null;
+          setConnPill("off", "NO CAFÉ");
+          $("#rateSummary").textContent = "Connect a café PIN or scan QR to load live print rates.";
+          return null;
+        }
+        setConnPill("off", "CONNECTING");
+        // Refresh tunnel URL silently from Worker if this café has a 6-digit PIN
+        if (cafe.pin) {
+          try {
+            const r = await fetchWithTimeout(`${API_BASE}/api/resolve-pin?pin=${encodeURIComponent(cafe.pin)}`, { cache: "no-store" }, 5000);
+            if (r.ok && (r.headers.get("content-type") || "").includes("application/json")) {
+              const d = await r.json();
+              if (d.ok && d.tunnel_url && d.tunnel_url.startsWith("https://")) {
+                upsertCafe(d);
+                cafe = getActiveCafe();
+              }
+            }
+          } catch {}
+        }
+        // Ping café's isolated /api/kiosk/info over CORS
+        try {
+          const resp = await fetchWithTimeout(`${cafe.tunnel_url}/api/kiosk/info`, { cache: "no-store" }, 7000);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const info = await resp.json();
+          activeInfo = info;
+          if (info.shop_name && info.shop_name !== cafe.cafe_name) {
+            upsertCafe({ ...cafe, cafe_name: info.shop_name });
+            cafe = getActiveCafe();
+          }
+          setConnPill("ok", "CONNECTED");
+          $("#pausedBanner").classList.toggle("hidden", info.kiosk_enabled !== false);
+          if (info.rates) {
+            const cur = info.currency || "₹";
+            $("#rateSummary").textContent = `Live rates · A4 B&W ${cur}${info.rates.bw_a4} · Color ${cur}${info.rates.color_a4} · Duplex -${info.rates.duplex_discount_pct}%`;
+          }
+          return cafe;
+        } catch {
+          activeInfo = null;
+          setConnPill("off", "OFFLINE");
+          $("#pausedBanner").classList.add("hidden");
+          $("#rateSummary").textContent = "Café PC appears offline right now. Turn on TrayBeam & 5G Drop on the counter PC.";
+          return cafe;
+        }
       }
 
       async function resolvePin(pin, fallbackUrl = "", fallbackName = "") {
-        showErr("");
+        const msg = $("#cafeModalMsg");
+        setMsg(msg, "");
         const cleanPin = String(pin || "").replace(/\D+/g, "").slice(0, 6);
         if (cleanPin.length !== 6) {
-          showErr("Please enter a valid 6-digit Café PIN.");
+          setMsg(msg, "Please enter a valid 6-digit Café PIN.", "err");
           return false;
         }
         $("#resolvePinBtn").disabled = true;
-        $("#resolvePinBtn").textContent = "Checking...";
+        $("#resolvePinBtn").textContent = "...";
         try {
-          const resp = await fetch(`${API_BASE}/api/resolve-pin?pin=${encodeURIComponent(cleanPin)}`, { cache: "no-store" });
-          const ct = resp.headers.get("content-type") || "";
-          if (resp.ok && ct.includes("application/json")) {
+          const resp = await fetchWithTimeout(`${API_BASE}/api/resolve-pin?pin=${encodeURIComponent(cleanPin)}`, { cache: "no-store" }, 6000);
+          if (resp.ok && (resp.headers.get("content-type") || "").includes("application/json")) {
             const data = await resp.json();
             if (data.ok && data.tunnel_url) {
               upsertCafe(data);
               $("#pinInput").value = "";
-              $("#addCafeBox").classList.add("hidden");
+              setMsg(msg, `Connected to ${data.cafe_name}!`, "ok");
+              setTimeout(() => $("#cafeModal").classList.add("hidden"), 450);
+              connectActiveCafe();
               return true;
             }
           }
           if (fallbackUrl && fallbackUrl.startsWith("https://")) {
             upsertCafe({ pin: cleanPin, cafe_name: fallbackName || `TrayBeam Café (${cleanPin})`, tunnel_url: fallbackUrl });
-            $("#addCafeBox").classList.add("hidden");
+            $("#pinInput").value = "";
+            setMsg(msg, "Saved café from QR!", "ok");
+            setTimeout(() => $("#cafeModal").classList.add("hidden"), 450);
+            connectActiveCafe();
             return true;
           }
-          showErr(`PIN ${cleanPin} not found or café is offline right now. Ask the counter for their latest QR link.`);
+          setMsg(msg, `PIN ${cleanPin} not found yet. Ask the counter for their latest QR or link.`, "err");
           return false;
         } catch {
           if (fallbackUrl && fallbackUrl.startsWith("https://")) {
             upsertCafe({ pin: cleanPin, cafe_name: fallbackName || `TrayBeam Café (${cleanPin})`, tunnel_url: fallbackUrl });
-            $("#addCafeBox").classList.add("hidden");
+            setTimeout(() => $("#cafeModal").classList.add("hidden"), 450);
+            connectActiveCafe();
             return true;
           }
-          showErr("Could not reach PIN lookup server. Check internet or paste the café's HTTPS link below.");
+          setMsg(msg, "Could not reach PIN lookup server. Try scanning QR or paste the HTTPS link.", "err");
           return false;
         } finally {
           $("#resolvePinBtn").disabled = false;
-          $("#resolvePinBtn").textContent = "Save Café";
+          $("#resolvePinBtn").textContent = "Connect";
         }
       }
 
+      // ---------- Parse ANY TrayBeam QR format ----------
+      async function handleScannedQr(rawText) {
+        const txt = String(rawText || "").trim();
+        if (!txt) return false;
+        // 1. Raw 6-digit PIN
+        if (/^\d{6}$/.test(txt)) {
+          stopQrScanner();
+          $("#cafeModal").classList.remove("hidden");
+          $("#pinInput").value = txt;
+          return resolvePin(txt);
+        }
+        // 2. HTTPS URL (traybeam.in/app?pin=... OR https://shop.traybeam.in/kiosk OR trycloudflare)
+        if (txt.startsWith("https://")) {
+          try {
+            const u = new URL(txt);
+            const pin = (u.searchParams.get("pin") || "").replace(/\D+/g, "").slice(0, 6);
+            const fUrl = (u.searchParams.get("url") || "").trim();
+            const fName = (u.searchParams.get("name") || "").trim();
+            stopQrScanner();
+            if (pin.length === 6) {
+              $("#cafeModal").classList.remove("hidden");
+              $("#pinInput").value = pin;
+              return resolvePin(pin, fUrl, fName);
+            }
+            // Direct café tunnel QR (e.g. https://sahil.traybeam.in/s/sahil?t=... or /kiosk)
+            const origin = u.origin;
+            upsertCafe({ cafe_name: fName || u.hostname.replace(/\.traybeam\.in$/, "").toUpperCase() || "TrayBeam Café", tunnel_url: origin });
+            await connectActiveCafe();
+            $("#cafeModal").classList.add("hidden");
+            setMsg($("#submitMsg"), `Connected to ${getActiveCafe().cafe_name}!`, "ok");
+            return true;
+          } catch {}
+        }
+        $("#qrScanStatus").textContent = "Unrecognized QR. Please scan a TrayBeam café counter QR.";
+        return false;
+      }
+
+      function loadJsQr() {
+        if (window.jsQR) return Promise.resolve(true);
+        if (jsQrLoading) return jsQrLoading;
+        jsQrLoading = new Promise((resolve) => {
+          const s = document.createElement("script");
+          s.src = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js";
+          s.onload = () => resolve(Boolean(window.jsQR));
+          s.onerror = () => resolve(false);
+          document.head.appendChild(s);
+        });
+        return jsQrLoading;
+      }
+
+      function stopQrScanner() {
+        if (qrTimer) { clearInterval(qrTimer); qrTimer = null; }
+        if (qrStream) {
+          qrStream.getTracks().forEach((tr) => { try { tr.stop(); } catch {} });
+          qrStream = null;
+        }
+        $("#qrScanModal").classList.add("hidden");
+      }
+
+      async function startQrScanner() {
+        $("#cafeModal").classList.add("hidden");
+        $("#qrScanModal").classList.remove("hidden");
+        $("#qrScanStatus").textContent = "Starting camera...";
+        const video = $("#qrVideo");
+        const canvas = $("#qrCanvas");
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+        try {
+          qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+          video.srcObject = qrStream;
+          await video.play();
+        } catch {
+          $("#qrScanStatus").textContent = "Camera blocked/unavailable. Tap below to choose a QR photo instead.";
+          return;
+        }
+
+        const useNative = "BarcodeDetector" in window;
+        let detector = null;
+        if (useNative) {
+          try { detector = new BarcodeDetector({ formats: ["qr_code"] }); } catch { detector = null; }
+        }
+        if (!detector) await loadJsQr();
+        $("#qrScanStatus").textContent = "Point camera at the café's TrayBeam counter poster QR.";
+
+        qrTimer = setInterval(async () => {
+          if (!video.videoWidth || !video.videoHeight) return;
+          try {
+            if (detector) {
+              const codes = await detector.detect(video);
+              if (codes && codes.length && codes[0].rawValue) {
+                await handleScannedQr(codes[0].rawValue);
+                return;
+              }
+            } else if (window.jsQR) {
+              canvas.width = video.videoWidth;
+              canvas.height = video.videoHeight;
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              const code = window.jsQR(imgData.data, imgData.width, imgData.height);
+              if (code && code.data) {
+                await handleScannedQr(code.data);
+              }
+            }
+          } catch {}
+        }, 280);
+      }
+
+      async function scanQrFromPhoto(file) {
+        if (!file) return;
+        $("#qrScanStatus").textContent = "Reading QR from photo...";
+        try {
+          const bmp = await createImageBitmap(file);
+          if ("BarcodeDetector" in window) {
+            try {
+              const det = new BarcodeDetector({ formats: ["qr_code"] });
+              const found = await det.detect(bmp);
+              if (found && found.length && found[0].rawValue) {
+                await handleScannedQr(found[0].rawValue);
+                return;
+              }
+            } catch {}
+          }
+          const ok = await loadJsQr();
+          if (ok) {
+            const canvas = $("#qrCanvas");
+            canvas.width = bmp.width;
+            canvas.height = bmp.height;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(bmp, 0, 0);
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const code = window.jsQR(imgData.data, imgData.width, imgData.height);
+            if (code && code.data) {
+              await handleScannedQr(code.data);
+              return;
+            }
+          }
+          $("#qrScanStatus").textContent = "No QR code detected in that photo. Try again or type the 6-digit PIN.";
+        } catch {
+          $("#qrScanStatus").textContent = "Could not read photo.";
+        }
+      }
+
+      // ---------- File Queues & Upload ----------
+      function renderPickedPrint() {
+        const box = $("#pickedList");
+        $("#sendPrintBtn").disabled = printFiles.length === 0;
+        if (!printFiles.length) { box.innerHTML = ""; return; }
+        box.innerHTML = printFiles.map((f, i) => `
+          <div class="kpicked-row">
+            <div style="min-width:0">
+              <strong>${esc(f.name)}</strong>
+              <small>${fmtBytes(f.size)}${uploadMode === "camera" ? ` · Scan (${scanFilter})` : ""}</small>
+            </div>
+            <button type="button" class="kdel-btn" data-pdel="${i}" aria-label="Remove">✕</button>
+          </div>
+        `).join("");
+        box.querySelectorAll("[data-pdel]").forEach((b) => {
+          b.addEventListener("click", () => {
+            printFiles.splice(Number(b.dataset.pdel), 1);
+            renderPickedPrint();
+          });
+        });
+      }
+
+      function renderPickedDz() {
+        const box = $("#exPicked");
+        $("#exSendBtn").disabled = dzFiles.length === 0;
+        const badge = $("#dzBadge");
+        badge.textContent = String(dzFiles.length);
+        badge.classList.toggle("hidden", dzFiles.length === 0);
+        if (!dzFiles.length) { box.innerHTML = ""; return; }
+        box.innerHTML = dzFiles.map((f, i) => `
+          <div class="kpicked-row">
+            <div style="min-width:0">
+              <strong>${esc(f.name)}</strong>
+              <small>${fmtBytes(f.size)}</small>
+            </div>
+            <button type="button" class="kdel-btn" data-ddel="${i}" aria-label="Remove">✕</button>
+          </div>
+        `).join("");
+        box.querySelectorAll("[data-ddel]").forEach((b) => {
+          b.addEventListener("click", () => {
+            dzFiles.splice(Number(b.dataset.ddel), 1);
+            renderPickedDz();
+          });
+        });
+      }
+
+      function renderHistory() {
+        const cur = getActiveCafe();
+        const myOrders = cur ? sentOrders.filter((o) => o.cafeKey === cur.key).slice(0, 12) : sentOrders.slice(0, 6);
+        const jl = $("#myJobsList");
+        if (!myOrders.length) {
+          jl.innerHTML = `<div class="kempty">Your uploaded print tickets will appear here after sending.</div>`;
+        } else {
+          jl.innerHTML = myOrders.map((o) => `
+            <div class="kticket-card">
+              <div style="min-width:0">
+                <strong>#${esc(o.ticket_no)} · ${esc(o.filename)}</strong>
+                <small>${esc(o.spec)} · ${esc(o.cafe_name)} · ${new Date(o.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>
+              </div>
+              <span class="kpill">${esc(o.priceLabel || "SENT")}</span>
+            </div>
+          `).join("");
+        }
+        const myDz = cur ? sentDz.filter((o) => o.cafeKey === cur.key).slice(0, 12) : sentDz.slice(0, 6);
+        const dl = $("#exToCafeList");
+        if (!myDz.length) {
+          dl.innerHTML = `<div class="kempty">Files you send to the counter Drop Zone appear here.</div>`;
+        } else {
+          dl.innerHTML = myDz.map((o) => `
+            <div class="kticket-card dz">
+              <div style="min-width:0">
+                <strong>${esc(o.filename)}</strong>
+                <small>${esc(fmtBytes(o.size))} · ${esc(o.cafe_name)} · ${new Date(o.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>
+              </div>
+              <span class="kpill" style="background:#faf0da;color:#8c5c12;border-color:#ebd6a7">DROP ZONE</span>
+            </div>
+          `).join("");
+        }
+      }
+
+      async function sendPrintOrder() {
+        const msg = $("#submitMsg");
+        setMsg(msg, "");
+        if (!getSavedName()) { $("#nameModal").classList.remove("hidden"); return; }
+        let cafe = getActiveCafe();
+        if (!cafe) { $("#cafeModal").classList.remove("hidden"); setMsg($("#cafeModalMsg"), "Connect a café first.", "err"); return; }
+        if (!printFiles.length) return;
+
+        const btn = $("#sendPrintBtn");
+        btn.disabled = true;
+        $("#sendPrintText").textContent = "SENDING...";
+        try {
+          // Refresh live URL silently before uploading
+          if (cafe.pin) {
+            try {
+              const r = await fetchWithTimeout(`${API_BASE}/api/resolve-pin?pin=${encodeURIComponent(cafe.pin)}`, { cache: "no-store" }, 4500);
+              if (r.ok) {
+                const d = await r.json();
+                if (d.ok && d.tunnel_url && d.tunnel_url.startsWith("https://")) { upsertCafe(d); cafe = getActiveCafe(); }
+              }
+            } catch {}
+          }
+          const fd = new FormData();
+          for (const f of printFiles) fd.append("files", f, f.name);
+          const copies = Math.max(1, Math.min(100, Number($("#copiesInput").value) || 1));
+          fd.append("customer_name", getSavedName());
+          fd.append("copies", String(copies));
+          fd.append("color_mode", colorMode);
+          fd.append("paper_size", $("#paperSize").value || "A4");
+          fd.append("duplex", duplex ? "true" : "false");
+          fd.append("nup", $("#nupSel").value || "1");
+          fd.append("page_range", ($("#pageRange").value || "all").trim() || "all");
+          fd.append("note", ($("#custNote").value || "").trim());
+          if (uploadMode === "camera") {
+            fd.append("merge_as_pdf", "true");
+            fd.append("scan_filter", scanFilter);
+          }
+
+          const resp = await fetchWithTimeout(`${cafe.tunnel_url}/api/kiosk/upload`, { method: "POST", body: fd }, 90000);
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(data.detail || `Upload failed (${resp.status}). Is the café PC online?`);
+
+          await clearSharedDb();
+          const jobs = data.jobs || (data.job ? [data.job] : []);
+          const cur = (activeInfo && activeInfo.currency) || "₹";
+          for (const j of jobs) {
+            sentOrders.unshift({
+              cafeKey: cafe.key,
+              cafe_name: cafe.cafe_name,
+              ticket_no: j.ticket_no || "?",
+              filename: j.filename || printFiles[0].name,
+              spec: `${copies}C · ${colorMode.toUpperCase()} · ${$("#paperSize").value}`,
+              priceLabel: j.price > 0 ? `${cur}${Number(j.price).toFixed(2)}` : "SENT",
+              ts: Date.now(),
+            });
+          }
+          if (!jobs.length) {
+            sentOrders.unshift({
+              cafeKey: cafe.key,
+              cafe_name: cafe.cafe_name,
+              ticket_no: "OK",
+              filename: printFiles.map((f) => f.name).join(", "),
+              spec: `${copies}C · ${colorMode.toUpperCase()} · ${$("#paperSize").value}`,
+              priceLabel: "SENT",
+              ts: Date.now(),
+            });
+          }
+          sentOrders = sentOrders.slice(0, 40);
+          localStorage.setItem(ORDERS_KEY, JSON.stringify(sentOrders));
+          const sentCount = printFiles.length;
+          printFiles = [];
+          renderPickedPrint();
+          renderHistory();
+          $("#sharedNotice").classList.add("hidden");
+          setConnPill("ok", "CONNECTED");
+          setMsg(msg, `✓ Sent ${sentCount} file(s) to ${cafe.cafe_name}!${jobs.length ? ` Ticket #${jobs.map((x) => x.ticket_no).join(", #")}` : ""}`, "ok");
+        } catch (err) {
+          setMsg(msg, err.message || "Could not send. Check that the café PC is online.", "err");
+          setConnPill("off", "OFFLINE");
+        } finally {
+          btn.disabled = printFiles.length === 0;
+          $("#sendPrintText").textContent = (I18N[lang] || I18N.en).sendPrint;
+        }
+      }
+
+      async function sendDropZone() {
+        const msg = $("#exMsg");
+        setMsg(msg, "");
+        if (!getSavedName()) { $("#nameModal").classList.remove("hidden"); return; }
+        let cafe = getActiveCafe();
+        if (!cafe) { $("#cafeModal").classList.remove("hidden"); setMsg($("#cafeModalMsg"), "Connect a café first.", "err"); return; }
+        if (!dzFiles.length) return;
+
+        const btn = $("#exSendBtn");
+        btn.disabled = true;
+        $("#exSendText").textContent = "SENDING...";
+        try {
+          if (cafe.pin) {
+            try {
+              const r = await fetchWithTimeout(`${API_BASE}/api/resolve-pin?pin=${encodeURIComponent(cafe.pin)}`, { cache: "no-store" }, 4500);
+              if (r.ok) {
+                const d = await r.json();
+                if (d.ok && d.tunnel_url && d.tunnel_url.startsWith("https://")) { upsertCafe(d); cafe = getActiveCafe(); }
+              }
+            } catch {}
+          }
+          const fd = new FormData();
+          for (const f of dzFiles) fd.append("files", f, f.name);
+          fd.append("customer_name", getSavedName());
+          fd.append("note", ($("#exNote").value || "").trim());
+
+          const resp = await fetchWithTimeout(`${cafe.tunnel_url}/api/kiosk/exchange/upload`, { method: "POST", body: fd }, 90000);
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(data.detail || `Drop Zone upload failed (${resp.status}).`);
+
+          await clearSharedDb();
+          for (const f of dzFiles) {
+            sentDz.unshift({ cafeKey: cafe.key, cafe_name: cafe.cafe_name, filename: f.name, size: f.size, ts: Date.now() });
+          }
+          sentDz = sentDz.slice(0, 40);
+          localStorage.setItem(DZ_KEY, JSON.stringify(sentDz));
+          const cnt = dzFiles.length;
+          dzFiles = [];
+          $("#exNote").value = "";
+          renderPickedDz();
+          renderHistory();
+          $("#sharedNotice").classList.add("hidden");
+          setConnPill("ok", "CONNECTED");
+          setMsg(msg, `✓ Delivered ${cnt} file(s) to ${cafe.cafe_name}'s Drop Zone!`, "ok");
+        } catch (err) {
+          setMsg(msg, err.message || "Could not send to Drop Zone. Check café PC connection.", "err");
+          setConnPill("off", "OFFLINE");
+        } finally {
+          btn.disabled = dzFiles.length === 0;
+          $("#exSendText").textContent = (I18N[lang] || I18N.en).sendDz;
+        }
+      }
+
+      // ---------- IndexedDB WhatsApp Share Receiver ----------
       function openShareDb() {
         return new Promise((resolve, reject) => {
           const req = indexedDB.open(IDB_NAME, 1);
           req.onupgradeneeded = () => {
             const db = req.result;
-            if (!db.objectStoreNames.contains(IDB_STORE)) {
-              db.createObjectStore(IDB_STORE, { keyPath: "id", autoIncrement: true });
-            }
+            if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE, { keyPath: "id", autoIncrement: true });
           };
           req.onsuccess = () => resolve(req.result);
           req.onerror = () => reject(req.error);
         });
       }
-
       async function pullSharedFiles() {
         try {
           const db = await openShareDb();
@@ -454,15 +1306,22 @@
           });
           db.close();
           if (rows.length) {
-            attachedFiles = rows.map((r) => new File([r.blob], r.name || "shared.pdf", { type: r.type || "application/octet-stream", lastModified: r.lastModified || Date.now() }));
-            renderFiles();
-            const sb = $("#sharedBanner");
-            sb.innerHTML = `✅ Received <strong>${attachedFiles.length} file(s)</strong> from WhatsApp! Pick your café and tap <strong>Send</strong>.`;
-            sb.classList.remove("hidden");
+            const shared = rows.map((r) => new File([r.blob], r.name || "shared.pdf", { type: r.type || "application/octet-stream", lastModified: r.lastModified || Date.now() }));
+            printFiles = shared;
+            renderPickedPrint();
+            const sn = $("#sharedNotice");
+            sn.innerHTML = `✅ Received <strong>${shared.length} file(s)</strong> from WhatsApp! Ready to print — or move to Drop Zone:<div class="kshared-switch"><button type="button" id="moveSharedDz" class="kmini-pill">Move to Drop Zone →</button></div>`;
+            sn.classList.remove("hidden");
+            $("#moveSharedDz").addEventListener("click", () => {
+              dzFiles = [...printFiles];
+              printFiles = [];
+              renderPickedPrint();
+              renderPickedDz();
+              switchView("dropzone");
+            });
           }
         } catch {}
       }
-
       async function clearSharedDb() {
         try {
           const db = await openShareDb();
@@ -476,169 +1335,190 @@
         } catch {}
       }
 
-      // Refresh live tunnel URL for PIN-based café before sending (handles Quick Tunnel restarts!)
-      async function refreshCafeUrl(cafe) {
-        if (!cafe.pin) return cafe;
-        try {
-          const r = await fetch(`${API_BASE}/api/resolve-pin?pin=${encodeURIComponent(cafe.pin)}`, { cache: "no-store" });
-          if (r.ok && (r.headers.get("content-type") || "").includes("application/json")) {
-            const d = await r.json();
-            if (d.ok && d.tunnel_url && d.tunnel_url.startsWith("https://")) {
-              upsertCafe(d);
-              return getActiveCafe();
-            }
-          }
-        } catch {}
-        return cafe;
+      // ---------- Tab Switching ----------
+      function switchView(name) {
+        const isDz = name === "dropzone";
+        $("#view-print").classList.toggle("hidden", isDz);
+        $("#view-dropzone").classList.toggle("hidden", !isDz);
+        $("#kNavPrint").classList.toggle("active", !isDz);
+        $("#kNavPrint").setAttribute("aria-selected", String(!isDz));
+        $("#kNavDz").classList.toggle("active", isDz);
+        $("#kNavDz").setAttribute("aria-selected", String(isDz));
       }
 
-      async function sendFiles() {
-        showErr("");
-        $("#resultBox").classList.add("hidden");
-        let cafe = getActiveCafe();
-        if (!cafe) { showErr("Please select or add a café using its 6-digit PIN first."); return; }
-        if (!attachedFiles.length) { showErr("Please add at least one file (or share from WhatsApp)."); return; }
+      // ---------- Wire Events ----------
+      $("#kNavPrint").addEventListener("click", () => switchView("print"));
+      $("#kNavDz").addEventListener("click", () => switchView("dropzone"));
+      $("#kLangBtn").addEventListener("click", () => {
+        lang = lang === "en" ? "hi" : "en";
+        localStorage.setItem(LANG_KEY, lang);
+        applyLang();
+      });
 
-        const cname = ($("#custName").value || "Walk-in Guest").trim().slice(0, 48) || "Walk-in Guest";
-        localStorage.setItem(NAME_KEY, cname);
+      // Mode Toggle (Documents vs Camera Scan)
+      $("#kModeFile").addEventListener("click", () => {
+        uploadMode = "file";
+        $("#kModeFile").classList.add("active");
+        $("#kModeCam").classList.remove("active");
+        $("#scanBar").classList.add("hidden");
+        $("#galPickBtn").classList.add("hidden");
+        applyLang();
+        renderPickedPrint();
+      });
+      $("#kModeCam").addEventListener("click", () => {
+        uploadMode = "camera";
+        $("#kModeCam").classList.add("active");
+        $("#kModeFile").classList.remove("active");
+        $("#scanBar").classList.remove("hidden");
+        $("#galPickBtn").classList.remove("hidden");
+        applyLang();
+        renderPickedPrint();
+      });
+      $("#scanFilterSeg").querySelectorAll("button").forEach((b) => {
+        b.addEventListener("click", () => {
+          scanFilter = b.dataset.flt;
+          $("#scanFilterSeg").querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
+          renderPickedPrint();
+        });
+      });
 
-        const btn = $("#sendBtn");
-        btn.disabled = true;
-        btn.textContent = "Sending securely...";
-        try {
-          cafe = await refreshCafeUrl(cafe);
-          const fd = new FormData();
-          for (const f of attachedFiles) fd.append("files", f, f.name);
-          fd.append("customer_name", cname);
+      // Color / Copies / Duplex
+      $("#colorSeg").querySelectorAll("button").forEach((b) => {
+        b.addEventListener("click", () => {
+          colorMode = b.dataset.val === "color" ? "color" : "bw";
+          $("#colorSeg").querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
+        });
+      });
+      $("#duplexSeg").querySelectorAll("button").forEach((b) => {
+        b.addEventListener("click", () => {
+          duplex = b.dataset.val === "1";
+          $("#duplexSeg").querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
+        });
+      });
+      $("#copyMinus").addEventListener("click", () => {
+        $("#copiesInput").value = String(Math.max(1, (Number($("#copiesInput").value) || 1) - 1));
+      });
+      $("#copyPlus").addEventListener("click", () => {
+        $("#copiesInput").value = String(Math.min(100, (Number($("#copiesInput").value) || 1) + 1));
+      });
 
-          let endpoint = "/api/kiosk/upload";
-          if (sendMode === "print") {
-            fd.append("copies", String(Math.max(1, Math.min(100, Number($("#optCopies").value) || 1))));
-            fd.append("color_mode", $("#optColor").value === "color" ? "color" : "bw");
-            fd.append("paper_size", $("#optSize").value || "A4");
-            fd.append("duplex", $("#optDuplex").value === "1" ? "true" : "false");
-            fd.append("nup", "1");
-            fd.append("page_range", "all");
-            fd.append("note", ($("#optNote").value || "").trim());
-          } else {
-            endpoint = "/api/kiosk/exchange/upload";
+      // File Pickers
+      $("#dropArea").addEventListener("click", (e) => {
+        if (e.target.closest("#galPickBtn")) return;
+        (uploadMode === "camera" ? $("#camInput") : $("#fileInput")).click();
+      });
+      $("#galPickBtn").addEventListener("click", (e) => { e.stopPropagation(); $("#galInput").click(); });
+      ["#fileInput", "#camInput", "#galInput"].forEach((sel) => {
+        $(sel).addEventListener("change", (e) => {
+          if (e.target.files && e.target.files.length) {
+            printFiles = [...printFiles, ...Array.from(e.target.files)];
+            renderPickedPrint();
+            e.target.value = "";
           }
-
-          const resp = await fetch(`${cafe.tunnel_url}${endpoint}`, { method: "POST", body: fd });
-          const data = await resp.json().catch(() => ({}));
-          if (!resp.ok) {
-            throw new Error(data.detail || `Upload failed (${resp.status}). Is the café PC online?`);
-          }
-          await clearSharedDb();
-          const sentCount = attachedFiles.length;
-          attachedFiles = [];
-          renderFiles();
-          $("#sharedBanner").classList.add("hidden");
-
-          const rb = $("#resultBox");
-          if (sendMode === "print") {
-            const jobs = data.jobs || (data.job ? [data.job] : []);
-            const tickets = jobs.map((j) => `#${j.ticket_no}`).join(", ");
-            rb.innerHTML = `🎉 <strong>Sent ${sentCount} file(s) to ${esc(cafe.cafe_name)}!</strong><br />${tickets ? `Ticket: <strong>${esc(tickets)}</strong><br />` : ""}Tell the counter your name (<strong>${esc(cname)}</strong>) or open <a href="${esc(cafe.tunnel_url)}/kiosk" style="color:#065f3d;font-weight:800">Live Status ↗</a>`;
-          } else {
-            rb.innerHTML = `📥 <strong>Delivered ${sentCount} file(s) to ${esc(cafe.cafe_name)}'s Drop Zone!</strong><br />Sender: <strong>${esc(cname)}</strong>`;
-          }
-          rb.classList.remove("hidden");
-        } catch (err) {
-          showErr(err.message || "Upload failed. Make sure the café's TrayBeam PC is turned ON.");
-        } finally {
-          btn.disabled = false;
-          btn.textContent = sendMode === "print" ? "Send to Printer →" : "Send to Drop Zone →";
+        });
+      });
+      $("#exPickArea").addEventListener("click", () => $("#exFileInput").click());
+      $("#exFileInput").addEventListener("change", (e) => {
+        if (e.target.files && e.target.files.length) {
+          dzFiles = [...dzFiles, ...Array.from(e.target.files)];
+          renderPickedDz();
+          e.target.value = "";
         }
-      }
+      });
+
+      $("#sendPrintBtn").addEventListener("click", sendPrintOrder);
+      $("#exSendBtn").addEventListener("click", sendDropZone);
+
+      // Permanent Name Modal (first time only — saved forever in localStorage!)
+      $("#nameModalSave").addEventListener("click", () => {
+        const val = ($("#nameModalInput").value || "").trim().slice(0, 48);
+        if (!val) { $("#nameModalInput").focus(); return; }
+        localStorage.setItem(NAME_KEY, val);
+        renderNameChip();
+        $("#nameModal").classList.add("hidden");
+      });
+      $("#nameModalInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#nameModalSave").click(); });
+
+      // Café Modal + QR Scanner
+      $("#openCafeBtn").addEventListener("click", () => { setMsg($("#cafeModalMsg"), ""); renderCafes(); $("#cafeModal").classList.remove("hidden"); });
+      $("#cafeModalClose").addEventListener("click", () => $("#cafeModal").classList.add("hidden"));
+      $("#cafeModal").addEventListener("click", (e) => { if (e.target === $("#cafeModal")) $("#cafeModal").classList.add("hidden"); });
+      $("#resolvePinBtn").addEventListener("click", () => resolvePin($("#pinInput").value));
+      $("#pinInput").addEventListener("keydown", (e) => { if (e.key === "Enter") resolvePin($("#pinInput").value); });
+      $("#saveDirectBtn").addEventListener("click", async () => {
+        const url = ($("#directUrlInput").value || "").trim().replace(/\/+$/, "");
+        if (!url.startsWith("https://")) { setMsg($("#cafeModalMsg"), "Link must start with https://", "err"); return; }
+        upsertCafe({ cafe_name: $("#directNameInput").value || "Saved Café", tunnel_url: url });
+        $("#directNameInput").value = "";
+        $("#directUrlInput").value = "";
+        $("#cafeModal").classList.add("hidden");
+        await connectActiveCafe();
+      });
+
+      $("#openScanBtn").addEventListener("click", startQrScanner);
+      $("#modalScanBtn").addEventListener("click", startQrScanner);
+      $("#qrScanClose").addEventListener("click", stopQrScanner);
+      $("#qrScanModal").addEventListener("click", (e) => { if (e.target === $("#qrScanModal")) stopQrScanner(); });
+      $("#qrPhotoBtn").addEventListener("click", () => $("#qrPhotoInput").click());
+      $("#qrPhotoInput").addEventListener("change", (e) => {
+        if (e.target.files && e.target.files[0]) scanQrFromPhoto(e.target.files[0]);
+        e.target.value = "";
+      });
 
       // PWA Install Prompt
       const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-      if (isStandalone) $("#installCard").classList.add("hidden");
-
+      if (isStandalone) $("#installBanner").classList.add("hidden");
       window.addEventListener("beforeinstallprompt", (e) => {
         e.preventDefault();
         deferredPrompt = e;
-        $("#installCard").classList.remove("hidden");
+        $("#installBanner").classList.remove("hidden");
       });
       $("#installBtn").addEventListener("click", async () => {
         if (deferredPrompt) {
           deferredPrompt.prompt();
           const choice = await deferredPrompt.userChoice;
           deferredPrompt = null;
-          if (choice && choice.outcome === "accepted") $("#installCard").classList.add("hidden");
+          if (choice && choice.outcome === "accepted") $("#installBanner").classList.add("hidden");
           return;
         }
-        const help = $("#installHelp");
         const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-        help.textContent = isIOS
-          ? "On iPhone: tap the Share button in Safari → Add to Home Screen."
-          : "Tap Chrome's ⋮ menu (top-right) → Install app / Add to Home screen. Then TrayBeam appears inside WhatsApp Share!";
-        help.classList.remove("hidden");
+        const h = $("#installHelp");
+        h.textContent = isIOS
+          ? "On iPhone: tap Share in Safari → Add to Home Screen."
+          : "Tap Chrome's ⋮ menu (top-right) → Install app / Add to Home screen so TrayBeam appears inside WhatsApp Share!";
+        h.classList.remove("hidden");
       });
-      $("#installDismissBtn").addEventListener("click", () => $("#installCard").classList.add("hidden"));
-
-      // Event bindings
-      $("#toggleAddBtn").addEventListener("click", () => $("#addCafeBox").classList.toggle("hidden"));
-      $("#resolvePinBtn").addEventListener("click", () => resolvePin($("#pinInput").value));
-      $("#pinInput").addEventListener("keydown", (e) => { if (e.key === "Enter") resolvePin($("#pinInput").value); });
-      $("#saveDirectBtn").addEventListener("click", () => {
-        showErr("");
-        const url = ($("#directUrlInput").value || "").trim().replace(/\/+$/, "");
-        if (!url.startsWith("https://")) { showErr("Direct link must start with https://"); return; }
-        upsertCafe({ cafe_name: $("#directNameInput").value || "Saved Café", tunnel_url: url });
-        $("#directNameInput").value = "";
-        $("#directUrlInput").value = "";
-        $("#addCafeBox").classList.add("hidden");
-      });
-
-      $("#pickDrop").addEventListener("click", () => $("#filePicker").click());
-      $("#filePicker").addEventListener("change", (e) => {
-        if (e.target.files && e.target.files.length) {
-          attachedFiles = [...attachedFiles, ...Array.from(e.target.files)];
-          renderFiles();
-          e.target.value = "";
-        }
-      });
-
-      $("#modePrintBtn").addEventListener("click", () => {
-        sendMode = "print";
-        $("#modePrintBtn").classList.add("active");
-        $("#modeDzBtn").classList.remove("active");
-        $("#printOpts").classList.remove("hidden");
-        $("#dzNote").classList.add("hidden");
-        $("#sendBtn").textContent = "Send to Printer →";
-      });
-      $("#modeDzBtn").addEventListener("click", () => {
-        sendMode = "dropzone";
-        $("#modeDzBtn").classList.add("active");
-        $("#modePrintBtn").classList.remove("active");
-        $("#printOpts").classList.add("hidden");
-        $("#dzNote").classList.remove("hidden");
-        $("#sendBtn").textContent = "Send to Drop Zone →";
-      });
-      $("#sendBtn").addEventListener("click", sendFiles);
+      $("#installHideBtn").addEventListener("click", () => $("#installBanner").classList.add("hidden"));
 
       // Service Worker Registration
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("/app/sw.js", { scope: "/app/" }).catch(() => {});
       }
 
-      // Boot: load saved cafés + auto-save QR query params + load WhatsApp shared files
+      // ---------- Boot ----------
       loadState();
       renderCafes();
-      if (savedCafes.length) $("#addCafeBox").classList.add("hidden");
+      renderPickedPrint();
+      renderPickedDz();
 
+      // Prompt permanently for Name ONLY if never entered before
+      if (!getSavedName()) {
+        $("#nameModal").classList.remove("hidden");
+        setTimeout(() => $("#nameModalInput").focus(), 120);
+      }
+
+      // Handle QR query params (?pin=...&url=...&name=...&shared=1)
       const qs = new URLSearchParams(location.search);
       const qrPin = qs.get("pin") || "";
       const qrUrl = qs.get("url") || "";
       const qrName = qs.get("name") || "";
       if (qrPin) {
-        $("#pinInput").value = qrPin;
         resolvePin(qrPin, qrUrl, qrName);
       } else if (qrUrl && qrUrl.startsWith("https://")) {
         upsertCafe({ cafe_name: qrName || "TrayBeam Café", tunnel_url: qrUrl });
-        $("#addCafeBox").classList.add("hidden");
+        connectActiveCafe();
+      } else {
+        connectActiveCafe();
       }
       if (qs.get("shared") === "1") pullSharedFiles();
     })();

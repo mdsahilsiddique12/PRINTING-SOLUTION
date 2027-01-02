@@ -4,10 +4,11 @@
  * Files never leave the user's phone until uploaded directly to the selected café's HTTPS tunnel.
  */
 
-const CACHE_NAME = "traybeam-app-v1";
+const CACHE_NAME = "traybeam-app-v2";
 const SHELL_ASSETS = [
   "/app/",
   "/app/index.html",
+  "/app/kiosk.css",
   "/app/manifest.json",
   "/app/logo-192.png",
   "/app/logo-512.png",
@@ -103,7 +104,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-first for app shell so updates roll out instantly
+  // Network-first for app shell so updates roll out immediately
   if (url.pathname.startsWith("/app/")) {
     event.respondWith(
       fetch(event.request)
