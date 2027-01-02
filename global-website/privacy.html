@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — TrayBeam</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="brand">
+        <svg width="32" height="32" viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect width="40" height="40" rx="8" fill="#111214"/><rect x="4" y="4" width="32" height="4" rx="2" fill="#EA580C"/><text x="20" y="29" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="18" font-weight="800" fill="#FFFFFF" letter-spacing="-1">TB</text></svg>
+        <span class="brand-name">TrayBeam</span>
+        <span class="brand-badge">v3.2 · WIN 10/11</span>
+      </a>
+      <nav class="nav-links"><a href="/#demo">Interactive Demo</a><a href="/#specs">Classified Specs</a><a href="/security">Security</a><a href="/#pricing">Pricing</a></nav>
+      <div class="header-actions"><a href="/#pricing" class="btn btn-primary btn-sm">Get License</a></div>
+    </div>
+  </header>
+
+  <main class="legal-wrap">
+    <article class="legal-card">
+      <div class="eyebrow">LEGAL // PRIVACY POLICY</div>
+      <h1>Privacy Policy</h1>
+      <p class="mono-sm" style="color:var(--text-muted)">Effective Date: January 1, 2027 · Product: TrayBeam (Windows Desktop &amp; Companion QR Print Drop)</p>
+
+      <p>TrayBeam is engineered as a local-first Windows desktop application. We collect only the minimal information required to deliver software licenses and customer support—never your documents, passwords, or customer files.</p>
+
+      <h2>1. Local-First Document Processing</h2>
+      <ul>
+        <li>All PDF editing, compression, OCR, signing, scanning, and print spooling execute locally on your Windows 10/11 PC.</li>
+        <li>TrayBeam servers do <strong>not</strong> upload, store, inspect, train on, or monetize any customer PDF, photo, invoice, or office document.</li>
+        <li>Walk-in QR uploads travel directly from the sender's browser to your local PC over encrypted HTTPS (:8445 isolated tunnel or :8444 local LAN TLS).</li>
+      </ul>
+
+      <h2>2. RAM-Only PDF Decryption</h2>
+      <p>When an operator unlocks a password-protected PDF inside TrayBeam, the password is processed exclusively in volatile memory (RAM) for the duration of rendering or printing and is never written to disk, SQLite databases, telemetry, or audit logs.</p>
+
+      <h2>3. Immediate Zero-Fill Erasure</h2>
+      <p>Temporary upload files stored inside TrayBeam's sandboxed working directory (<code>%LOCALAPPDATA%\TrayBeamCafe</code>) are overwritten with zeros (<code>0x00</code>) and unlinked after print completion or manual shred actions.</p>
+
+      <h2>4. Minimal Billing &amp; License Metadata</h2>
+      <ul>
+        <li>When purchasing a commercial license through our Merchant-of-Record payment partner, we receive only basic license fulfillment metadata (name, work email, plan/seat count, and invoice reference). We never see or store raw credit card numbers.</li>
+        <li>For offline license verification and 14-day evaluation tracking, TrayBeam computes a deterministic one-way hardware activation ID (SHA-256 hash) locally on your workstation.</li>
+      </ul>
+
+      <h2>5. Your GDPR &amp; CCPA Rights</h2>
+      <p>You may request access to, correction of, or deletion of your licensing contact record at any time by emailing <a href="mailto:support@traybeam.in">support@traybeam.in</a>. We respond within 5 business days.</p>
+
+      <h2>6. Third-Party Services</h2>
+      <p>TrayBeam bundles unmodified <code>SumatraPDF.exe</code> for local silent printing and <code>cloudflared.exe</code> for optional encrypted HTTPS tunnel routing. Microsoft Store installations are additionally governed by the Microsoft Privacy Statement.</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-bottom" style="padding-top:0;border:none">
+      <span>© 2027 TrayBeam. All rights reserved.</span>
+      <span><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/refund">Refund</a> · <a href="/security">Security</a> · <a href="https://cafe.traybeam.in">India Print Counter Edition →</a></span>
+    </div>
+  </footer>
+</body>
+</html>

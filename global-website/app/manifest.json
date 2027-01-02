@@ -1,0 +1,52 @@
+{
+  "name": "TrayBeam Print Drop",
+  "short_name": "TrayBeam",
+  "description": "Share PDFs & photos straight from WhatsApp to any TrayBeam Cyber Café printer using a 6-digit Café PIN.",
+  "start_url": "/app/",
+  "scope": "/app/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F5F0E7",
+  "theme_color": "#FF4A1C",
+  "icons": [
+    {
+      "src": "/app/logo-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/app/logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "share_target": {
+    "action": "/app/share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "files": [
+        {
+          "name": "shared_files",
+          "accept": [
+            "application/pdf",
+            "image/*",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/msword",
+            ".pdf",
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".webp",
+            ".doc",
+            ".docx"
+          ]
+        }
+      ]
+    }
+  }
+}

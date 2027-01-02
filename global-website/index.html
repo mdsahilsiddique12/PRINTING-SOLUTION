@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrayBeam — Offline PDF Studio &amp; Instant QR Print Hub for Windows</title>
+  <meta name="description" content="Local-first Windows 10/11 PDF studio, zero-Wi-Fi QR print kiosk, and encrypted LAN file hub for modern offices, hotels, clinics, and shipping counters." />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- SECTION 1: Sticky Precision Header (64px) -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="brand" aria-label="TrayBeam Home">
+        <svg width="32" height="32" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <rect width="40" height="40" rx="8" fill="#111214" />
+          <rect x="4" y="4" width="32" height="4" rx="2" fill="#EA580C" />
+          <text x="20" y="29" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="18" font-weight="800" fill="#FFFFFF" letter-spacing="-1">TB</text>
+        </svg>
+        <span class="brand-name">TrayBeam</span>
+        <span class="brand-badge">v3.2 · WIN 10/11</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#demo">Interactive Demo</a>
+        <a href="#use-cases">Use Cases</a>
+        <a href="#specs">Classified Specs</a>
+        <a href="#security">Security</a>
+        <a href="#pricing">Pricing</a>
+      </nav>
+
+      <div class="header-actions">
+        <a href="#pricing" class="header-buy">Buy License</a>
+        <a href="#" data-download-trial class="btn btn-primary btn-sm">Download 14-Day Trial ↓</a>
+        <button type="button" id="mobileMenuBtn" class="menu-btn" aria-label="Open menu">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+  <nav id="mobileNav" class="mobile-nav" aria-label="Mobile navigation">
+    <a href="#demo">Interactive Demo</a>
+    <a href="#use-cases">Use Cases</a>
+    <a href="#specs">Classified Specs</a>
+    <a href="#security">Security</a>
+    <a href="#pricing">Pricing</a>
+    <a href="/privacy">Privacy</a>
+    <a href="/terms">Terms</a>
+  </nav>
+
+  <main>
+    <!-- SECTION 2: Asymmetric Editorial Hero + Live Dual-Screen Hardware Simulator -->
+    <section class="hero">
+      <div class="container">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <div class="status-pill">
+              <span class="pulse-dot"></span>
+              LOCAL-FIRST WINDOWS SUITE · ZERO CLOUD UPLOADS
+            </div>
+            <h1 class="h1">Offline PDF studio &amp; instant QR print hub for modern desks.</h1>
+            <p class="hero-sub">
+              Compress, sign, and OCR PDFs locally—and let visiting clients, guests, or teammates drop files from their phone via QR without joining your Wi-Fi. Auto-splits Color &amp; B&amp;W jobs and zero-fill shreds files after use.
+            </p>
+            <div class="hero-ctas">
+              <a href="#" data-download-trial class="btn btn-primary btn-lg">Download 14-Day Free Trial (Windows x64)</a>
+              <a href="#pricing" class="btn btn-lg">Get License — From $29</a>
+            </div>
+            <div class="micro-proof">
+              <span><strong>✓</strong> Full features for 14 days (No card)</span>
+              <span><strong>✓</strong> 67/68 VirusTotal Clean</span>
+              <span><strong>✓</strong> Works with any USB, LAN, or Wi-Fi printer</span>
+            </div>
+          </div>
+
+          <aside class="hero-telemetry" aria-label="System specification summary">
+            <div class="eyebrow" style="margin-bottom:8px">SYSTEM TELEMETRY // LOCAL NODE</div>
+            <div class="tele-row">
+              <span>Operating System</span>
+              <span class="tele-val">Windows 10 / 11 (x64)</span>
+            </div>
+            <div class="tele-row">
+              <span>Local Desk Transport</span>
+              <span class="tele-val tele-ok">TLS 1.3 · :8444</span>
+            </div>
+            <div class="tele-row">
+              <span>Guest QR Tunnel</span>
+              <span class="tele-val tele-orange">ISOLATED · :8445</span>
+            </div>
+            <div class="tele-row">
+              <span>External Cloud Storage</span>
+              <span class="tele-val tele-ok">0 BYTES RETAINED</span>
+            </div>
+            <div class="tele-row">
+              <span>Post-Print Cleanup</span>
+              <span class="tele-val tele-ok">0x00 ZERO-FILL</span>
+            </div>
+            <div class="tele-row">
+              <span>Silent Print Engine</span>
+              <span class="tele-val">300 DPI · SumatraPDF CLI</span>
+            </div>
+          </aside>
+        </div>
+
+        <!-- 100% Interactive Dual-Screen Hardware Simulator -->
+        <div id="demo" class="sim-shell" aria-label="Interactive dual-screen TrayBeam simulator">
+          <div class="sim-bar">
+            <div class="sim-dots" aria-hidden="true"><i></i><i></i><i></i><span class="mono" style="margin-left:8px;color:var(--text-muted)">TRAYBEAM HARDWARE SIMULATOR // INTERACTIVE</span></div>
+            <div class="sim-ports">
+              <span class="port-badge ok">● LAN :8444 (TLS 1.3)</span>
+              <span class="port-badge">4G/5G KIOSK :8445 (ISOLATED)</span>
+            </div>
+          </div>
+
+          <div class="sim-grid">
+            <!-- Left Pane: Guest Phone Kiosk -->
+            <div class="sim-phone">
+              <div class="sim-pane-head">
+                <span class="mono">GUEST PHONE KIOSK</span>
+                <span class="badge-live">NO WI-FI</span>
+              </div>
+
+              <div class="mono" style="color:var(--text-muted)">1. SELECT SAMPLE DOCUMENT</div>
+              <div id="simPhoneDocs" class="sim-doc-list">
+                <button type="button" class="sim-doc active" data-doc="boarding">
+                  <div>
+                    <strong>Flight_Boarding_Pass.pdf</strong>
+                    <small>2p · 1 Color QR, 1 B&amp;W</small>
+                  </div>
+                  <span class="mono">PDF</span>
+                </button>
+                <button type="button" class="sim-doc" data-doc="dhl">
+                  <div>
+                    <strong>DHL_Shipping_Label.pdf</strong>
+                    <small>1p · Monochrome Barcode</small>
+                  </div>
+                  <span class="mono">PDF</span>
+                </button>
+                <button type="button" class="sim-doc" data-doc="nda">
+                  <div>
+                    <strong>Signed_NDA_Contract.pdf</strong>
+                    <small>6p · 2 Color Seal, 4 B&amp;W</small>
+                  </div>
+                  <span class="mono">PDF</span>
+                </button>
+              </div>
+
+              <div class="mono" style="color:var(--text-muted)">2. PRINT ROUTING MODE</div>
+              <div id="simModeSeg" class="sim-mode-seg">
+                <button type="button" class="active" data-mode="auto">Auto-Split Color/B&amp;W</button>
+                <button type="button" data-mode="bw">Force All B&amp;W</button>
+              </div>
+
+              <button type="button" id="simSendBtn" class="btn btn-primary btn-block">SEND TO COUNTER PC →</button>
+            </div>
+
+            <!-- Right Pane: Windows Desk Control Center -->
+            <div class="sim-desk">
+              <div class="sim-pane-head">
+                <span class="mono">WINDOWS DESK CONTROL CENTER</span>
+                <span class="mono" style="color:var(--text-muted)">SMART PRINTER ROUTER</span>
+              </div>
+
+              <div id="simTicket" class="sim-ticket">
+                <div class="sim-ticket-top">
+                  <span id="simTkId" class="sim-tk-id">#109 · Flight_Boarding_Pass.pdf</span>
+                  <span id="simTkStatus" class="mono" style="color:var(--accent-signal);font-weight:700">AWAITING PRINT</span>
+                </div>
+
+                <div class="sim-route-grid">
+                  <div class="route-box">
+                    <span class="mono">COLOR QUEUE</span>
+                    <strong>Epson EcoTank L3250</strong>
+                    <span id="simColorRoute">1 page(s) · $0.50</span>
+                  </div>
+                  <div class="route-box">
+                    <span class="mono">MONO LASER QUEUE</span>
+                    <strong>HP LaserJet Pro M404</strong>
+                    <span id="simBwRoute">1 page(s) · $0.15</span>
+                  </div>
+                </div>
+
+                <div class="mono" style="color:var(--text-muted);margin-bottom:6px">VOLATILE MEMORY &amp; TEMP FILE BUFFER</div>
+                <pre id="simHexBox" class="sim-hex">4F 8A 1C 92 D4 0B 77 E3  25 50 44 46 2D 31 2E 37
+B2 09 6F A1 33 C8 54 11  7E 4D 88 22 F0 1A 6C 95</pre>
+              </div>
+
+              <div class="sim-desk-foot">
+                <div>
+                  <div class="mono" style="color:var(--text-muted)">CALCULATED SPLIT TOTAL</div>
+                  <div id="simTotalVal" class="sim-total">$0.65</div>
+                </div>
+                <button type="button" id="simShredBtn" class="btn btn-dark">Print &amp; Zero-Shred</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: Interactive 4-Stage Pipeline Walkthrough -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">END-TO-END ARCHITECTURE</div>
+            <h2 class="h2">How every document moves across your desk.</h2>
+          </div>
+          <p class="lead">Click any stage to inspect the exact local processing, transport isolation, and cryptographic erasure pipeline.</p>
+        </div>
+
+        <div id="stepperTabs" class="stepper-tabs">
+          <button type="button" class="step-tab active">
+            <span class="mono">STAGE 01</span>
+            <strong>Capture, Compress &amp; Unlock</strong>
+          </button>
+          <button type="button" class="step-tab">
+            <span class="mono">STAGE 02</span>
+            <strong>Dual-Transport Isolation</strong>
+          </button>
+          <button type="button" class="step-tab">
+            <span class="mono">STAGE 03</span>
+            <strong>Color/B&amp;W Auto-Split</strong>
+          </button>
+          <button type="button" class="step-tab">
+            <span class="mono">STAGE 04</span>
+            <strong>Defender Scan &amp; Shred</strong>
+          </button>
+        </div>
+
+        <div class="step-panel">
+          <div>
+            <div id="stepCode" class="eyebrow">STAGE 01</div>
+            <h3 id="stepTitle" class="h2" style="font-size:1.75rem">Capture, Compress &amp; Unlock</h3>
+            <p id="stepDesc" class="lead" style="font-size:1rem"></p>
+          </div>
+          <div id="stepMetrics" class="step-metrics"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: Global Industry Use-Case Matrix -->
+    <section id="use-cases" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">GLOBAL VERTICALS</div>
+            <h2 class="h2">Built for real counters, not slide decks.</h2>
+          </div>
+          <p class="lead">One lightweight Windows install replaces messy email attachments, USB sticks, and bloated PDF subscriptions.</p>
+        </div>
+
+        <div class="grid-4">
+          <article class="card">
+            <span class="card-num">USE CASE // 01</span>
+            <h3 class="h3">Small Offices &amp; Agencies</h3>
+            <p>Offline PDF editing, signing, batch merging, exact KB compression, and encrypted LAN Clipboard Beam across staff workstations.</p>
+          </article>
+          <article class="card">
+            <span class="card-num">USE CASE // 02</span>
+            <h3 class="h3">Hotels, Hostels &amp; Coworking</h3>
+            <p>Lobby QR kiosk so guests print boarding passes, visas, and itineraries directly—without asking reception for Wi-Fi or email.</p>
+          </article>
+          <article class="card">
+            <span class="card-num">USE CASE // 03</span>
+            <h3 class="h3">Pack &amp; Ship / Mail Counters</h3>
+            <p>Walk-in customers drop return labels and customs invoices straight to thermal or laser printers with automatic itemized receipts.</p>
+          </article>
+          <article class="card">
+            <span class="card-num">USE CASE // 04</span>
+            <h3 class="h3">Medical Clinics &amp; Legal Desks</h3>
+            <p>RAM-only password unlock for confidential patient and client PDFs with guaranteed 0x00 zero-fill disk erasure after printing.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: Classified Technical Specification Matrix -->
+    <section id="specs" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">CLASSIFIED CAPABILITY LEDGER</div>
+            <h2 class="h2">Complete technical specification matrix.</h2>
+          </div>
+          <p class="lead">Filter all 13 production modules shipping inside TrayBeam v3.2 for Windows 10/11.</p>
+        </div>
+
+        <div id="specFilters" class="filter-bar">
+          <button type="button" class="filter-pill active" data-cat="all">All (13)</button>
+          <button type="button" class="filter-pill" data-cat="pdf">PDF &amp; Prep Studio</button>
+          <button type="button" class="filter-pill" data-cat="print">Print &amp; Kiosk</button>
+          <button type="button" class="filter-pill" data-cat="team">Team &amp; Remote</button>
+          <button type="button" class="filter-pill" data-cat="sec">Security Engine</button>
+        </div>
+
+        <div class="spec-table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Module</th>
+                <th>Classified Technical Capability</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="specBody">
+              <tr data-cat="pdf"><td class="spec-code">PDF-01</td><td class="spec-mod">Unified Edit &amp; Prep Studio</td><td class="spec-cap">Rotate, reorder, delete, merge, split/extract PDF pages, add digital signatures &amp; stamps, and run offline OCR text extraction without Adobe Acrobat.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="pdf"><td class="spec-code">PDF-02</td><td class="spec-mod">Smart Scan &amp; Shadow Clean</td><td class="spec-cap">Auto-crop phone camera scans with Magic Color and Crisp B&amp;W thresholding for crisp document legibility.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="pdf"><td class="spec-code">PDF-03</td><td class="spec-mod">Exact Target KB Compressor</td><td class="spec-cap">One-tap compression to exact file size ceilings (20 KB, 50 KB, 100 KB, 200 KB, or custom KB/MB) for strict web upload portals.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="print"><td class="spec-code">PRT-01</td><td class="spec-mod">Mixed-PDF Color/B&amp;W Splitter</td><td class="spec-cap">Inspects every page of an incoming PDF, routes color pages to default Color printer and grayscale pages to default B&amp;W printer automatically.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="print"><td class="spec-code">PRT-02</td><td class="spec-mod">Dual-Transport QR Kiosk</td><td class="spec-cap">Simultaneous local LAN (:8444 HTTPS TLS) and isolated 4G/5G public tunnel (:8445 Cloudflare Tunnel) with zero router exposure.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="print"><td class="spec-code">PRT-03</td><td class="spec-mod">Watched Folder Auto-Print</td><td class="spec-cap">Monitors designated local folders for CorelDRAW, Photoshop, or ERP exports, prints automatically, and archives originals to /processed.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="print"><td class="spec-code">PRT-04</td><td class="spec-mod">Print-First Billing &amp; Jam Recovery</td><td class="spec-cap">1-click Repeat Last Job for paper jams, automatic page-rate calculation, thermal/A4 receipt printing, and daily CSV revenue logs.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="team"><td class="spec-code">TEM-01</td><td class="spec-mod">Encrypted LAN Clipboard Beam</td><td class="spec-cap">Instantly push text snippets, URLs, and files across authorized counter/office PCs over local TLS.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="team"><td class="spec-code">TEM-02</td><td class="spec-mod">Local Remote View &amp; Telemetry</td><td class="spec-cap">View authorized staff screens, monitor live PC CPU/RAM/spooler telemetry, and enforce role-based Drop Zone permissions locally.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="team"><td class="spec-code">TEM-03</td><td class="spec-mod">Encrypted .lpbackup Vault</td><td class="spec-cap">Full configuration, pricing rules, and template backup secured with PBKDF2 key derivation + Fernet symmetric encryption.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="sec"><td class="spec-code">SEC-01</td><td class="spec-mod">RAM-Only PDF Decryption</td><td class="spec-cap">Passwords for locked PDFs are processed exclusively in volatile memory and purged immediately—never written to disk, SQLite, or logs.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="sec"><td class="spec-code">SEC-02</td><td class="spec-mod">Zero-Fill File Shredder</td><td class="spec-cap">Overwrites temporary upload buffers with zeros (0x00) immediately after Windows print spool completion, restricted strictly to sandboxed folders.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+              <tr data-cat="sec"><td class="spec-code">SEC-03</td><td class="spec-mod">Real-Time Malware Shield</td><td class="spec-cap">Runs Windows Defender CLI scan + deep PE/PDF/ZIP structural heuristics on every uploaded file before staff can open or print it.</td><td><span class="badge-live">LIVE v3.2</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: Software Consolidation & ROI Comparison Table -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">SOFTWARE CONSOLIDATION &amp; ROI</div>
+            <h2 class="h2">Replace 4 recurring subscriptions with one desk engine.</h2>
+          </div>
+        </div>
+
+        <div class="roi-table-wrap">
+          <table class="roi-table">
+            <thead>
+              <tr>
+                <th>Tool Category Replaced</th>
+                <th>Typical Annual SaaS Cost</th>
+                <th>TrayBeam v3.2</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Desktop PDF Editor &amp; Signer (e.g., Acrobat Pro)</td><td class="roi-price">~$239 / yr</td><td class="roi-inc">✓ INCLUDED</td></tr>
+              <tr><td>Remote Desktop Screen Assist (e.g., AnyDesk / TeamViewer)</td><td class="roi-price">~$180 / yr</td><td class="roi-inc">✓ INCLUDED</td></tr>
+              <tr><td>Mobile Document Scanner Pro</td><td class="roi-price">~$60 / yr</td><td class="roi-inc">✓ INCLUDED</td></tr>
+              <tr><td>Print Queue &amp; Counter Billing Utility</td><td class="roi-price">~$120 / yr</td><td class="roi-inc">✓ INCLUDED</td></tr>
+              <tr><td>Total Cost of Ownership</td><td class="roi-price" style="color:#B91C1C">$599+ / year</td><td class="roi-inc">$29/yr · or $69–$149 Lifetime</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 7: Security & Verification Trust Bar -->
+    <section id="security" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">VERIFIED BINARY &amp; ZERO-TELEMETRY PROOF</div>
+            <h2 class="h2">Transparent security IT admins can verify.</h2>
+          </div>
+          <a href="/security" class="btn btn-sm">Read Security Deep-Dive →</a>
+        </div>
+
+        <div class="trust-grid">
+          <div class="card">
+            <span class="card-num">VIRUSTOTAL VERIFICATION</span>
+            <h3 class="h3">67 / 68 Engines Clean</h3>
+            <p>Microsoft Defender, Kaspersky, Bitdefender, Google, Malwarebytes, and QuickHeal all report <strong>Undetected</strong> (v2.4.0 public report).</p>
+            <a href="#" data-vt-link target="_blank" rel="noopener" class="btn btn-sm" style="margin-top:14px">Inspect Public Report ↗</a>
+          </div>
+
+          <div class="card">
+            <span class="card-num">SHA-256 CHECKSUM (v3.2.1 SETUP)</span>
+            <h3 class="h3">Verify Installer Integrity</h3>
+            <p>Compare this hash locally via PowerShell <code>Get-FileHash</code> before deploying across office workstations.</p>
+            <div class="hash-box">
+              <code id="sha256Text">EC0B88839D827FF40A92EA122B1FD61CD2C19DCC94482AFC0A953317955BE4FA</code>
+              <button type="button" id="copyShaBtn" class="btn btn-sm">Copy</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <span class="card-num">ZERO-TELEMETRY GUARANTEE</span>
+            <h3 class="h3">Your documents never leave the room.</h3>
+            <p>No user files, PDF passwords, or customer documents ever touch external servers. All local data resides under <code>%LOCALAPPDATA%\TrayBeamCafe</code>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 8: Global USD Pricing -->
+    <section id="pricing" class="section">
+      <div class="container">
+        <div class="section-head" style="text-align:center;justify-content:center">
+          <div>
+            <div class="eyebrow">GLOBAL USD PRICING</div>
+            <h2 class="h2">Simple licensing. Zero per-page fees.</h2>
+            <p class="lead" style="margin:0 auto">Start with a full-featured 14-day free trial on Windows 10/11—no credit card required.</p>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="price-card">
+            <span class="mono" style="color:var(--text-muted)">SOLO DESK</span>
+            <h3 class="h3" style="font-size:1.35rem;margin:0">Solo Desk</h3>
+            <div class="price-amt">$29 <small>/ year</small></div>
+            <div class="mono" style="color:var(--text-muted)">1 Windows PC</div>
+            <ul class="feat-list">
+              <li>All core PDF Studio &amp; Prep tools</li>
+              <li>QR Walk-In Kiosk (LAN + 4G/5G tunnel)</li>
+              <li>Smart Color / B&amp;W Auto-Splitter</li>
+              <li>RAM-Only Unlock &amp; Zero-Fill Shredding</li>
+              <li>1 full year of software updates</li>
+            </ul>
+            <button type="button" class="btn btn-block" data-buy-plan="solo_29">Buy Solo Desk — $29</button>
+          </div>
+
+          <div class="price-card featured">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <span class="mono" style="color:var(--accent-signal);font-weight:700">MOST POPULAR</span>
+              <span class="badge-live">LIFETIME</span>
+            </div>
+            <h3 class="h3" style="font-size:1.35rem;margin:0">Pro Office &amp; Team</h3>
+            <div class="price-amt">$69 <small>/ lifetime</small></div>
+            <div class="mono" style="color:var(--text-muted)">Up to 3 Windows PCs</div>
+            <ul class="feat-list">
+              <li>Everything in Solo across 3 PCs</li>
+              <li>Lifetime License — no recurring fee</li>
+              <li>Encrypted LAN Clipboard Beam</li>
+              <li>Watched Folder Auto-Print</li>
+              <li>Staff IDs &amp; Role Access Controls</li>
+            </ul>
+            <button type="button" class="btn btn-primary btn-block" data-buy-plan="pro_69">Buy Pro Lifetime — $69</button>
+          </div>
+
+          <div class="price-card">
+            <span class="mono" style="color:var(--text-muted)">ENTERPRISE / MULTI-DESK</span>
+            <h3 class="h3" style="font-size:1.35rem;margin:0">Multi-Counter &amp; Agency</h3>
+            <div class="price-amt">$149 <small>/ lifetime</small></div>
+            <div class="mono" style="color:var(--text-muted)">Up to 10 Windows PCs</div>
+            <ul class="feat-list">
+              <li>All features unlocked on 10 PCs</li>
+              <li>Lifetime software updates</li>
+              <li>Local Remote Screen View &amp; Telemetry</li>
+              <li>Custom Kiosk Logo Branding</li>
+              <li>Priority email onboarding</li>
+            </ul>
+            <button type="button" class="btn btn-dark btn-block" data-buy-plan="agency_149">Buy Agency Lifetime — $149</button>
+          </div>
+        </div>
+
+        <div class="pay-badges" aria-label="Accepted payment methods">
+          <span class="pay-badge">VISA</span>
+          <span class="pay-badge">MASTERCARD</span>
+          <span class="pay-badge">AMEX</span>
+          <span class="pay-badge">APPLE PAY</span>
+          <span class="pay-badge">GOOGLE PAY</span>
+          <span class="pay-badge">PAYPAL</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Checkout Drawer / Modal (Wired to centralized TRAYBEAM_CONFIG) -->
+  <div id="checkoutModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="coTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div>
+          <div class="mono" style="color:var(--accent-signal)">SECURE LICENSE CHECKOUT</div>
+          <h3 id="coTitle" class="h3" style="margin:4px 0 0;font-size:1.3rem">Complete your order</h3>
+        </div>
+        <button type="button" id="coCloseBtn" class="modal-close" aria-label="Close">✕</button>
+      </div>
+
+      <div class="checkout-summary">
+        <div>
+          <strong id="coPlanName" style="display:block;font-size:15px">Pro Office &amp; Team</strong>
+          <span id="coPlanSeats" class="mono" style="color:var(--text-muted)">Up to 3 Windows PCs · Lifetime</span>
+        </div>
+        <strong id="coPlanPrice" style="font-family:var(--font-display);font-size:1.35rem">$69.00 one-time</strong>
+      </div>
+
+      <div class="field">
+        <label for="coEmail">Work Email (for instant license key delivery)</label>
+        <input id="coEmail" type="email" placeholder="you@company.com" autocomplete="email" />
+      </div>
+      <div class="field">
+        <label for="coCompany">Company / Desk Name (Optional)</label>
+        <input id="coCompany" type="text" placeholder="e.g. Northgate Print Desk" />
+      </div>
+
+      <button type="button" id="coProceedBtn" class="btn btn-primary btn-block btn-lg">Proceed to Payment →</button>
+      <div id="coNotice" class="checkout-notice hidden"></div>
+      <div class="pay-badges" style="margin-top:14px">
+        <span class="pay-badge">VISA</span>
+        <span class="pay-badge">MC</span>
+        <span class="pay-badge">AMEX</span>
+        <span class="pay-badge">APPLE PAY</span>
+        <span class="pay-badge">GOOGLE PAY</span>
+        <span class="pay-badge">PAYPAL</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-col">
+          <div class="brand" style="margin-bottom:12px">
+            <svg width="28" height="28" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+              <rect width="40" height="40" rx="8" fill="#111214" />
+              <rect x="4" y="4" width="32" height="4" rx="2" fill="#EA580C" />
+              <text x="20" y="29" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="18" font-weight="800" fill="#FFFFFF">TB</text>
+            </svg>
+            <span class="brand-name">TrayBeam</span>
+          </div>
+          <p style="font-size:14px;color:var(--text-muted);max-width:34ch;margin:0">Local-first Windows PDF studio, instant QR print hub, and encrypted LAN file desk for modern workspaces worldwide.</p>
+        </div>
+
+        <div class="footer-col">
+          <h4>Product</h4>
+          <a href="#demo">Interactive Demo</a>
+          <a href="#use-cases">Use Cases</a>
+          <a href="#specs">Classified Specs</a>
+          <a href="#pricing">Pricing</a>
+        </div>
+
+        <div class="footer-col">
+          <h4>Security &amp; Legal</h4>
+          <a href="/security">Security Architecture</a>
+          <a href="/privacy">Privacy Policy</a>
+          <a href="/terms">Terms &amp; EULA</a>
+          <a href="/refund">Refund Policy</a>
+        </div>
+
+        <div class="footer-col">
+          <h4>Contact</h4>
+          <a href="mailto:support@traybeam.in">support@traybeam.in</a>
+          <a href="#" data-download-trial>Download Trial (Win x64)</a>
+          <a href="https://cafe.traybeam.in" rel="noopener">India Print Counter Edition →</a>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© 2027 TrayBeam. All rights reserved.</span>
+        <span>v3.2 GLOBAL · LOCAL-FIRST WINDOWS SOFTWARE</span>
+      </div>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
