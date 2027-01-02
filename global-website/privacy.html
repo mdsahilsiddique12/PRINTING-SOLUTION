@@ -44,10 +44,12 @@
       <h2>3. Immediate Zero-Fill Erasure</h2>
       <p>Temporary upload files stored inside TrayBeam's sandboxed working directory (<code>%LOCALAPPDATA%\TrayBeamCafe</code>) are overwritten with zeros (<code>0x00</code>) and unlinked after print completion or manual shred actions.</p>
 
-      <h2>4. Minimal Billing &amp; License Metadata</h2>
+      <h2>4. First-Launch Setup &amp; Minimal Billing Records</h2>
       <ul>
-        <li>When purchasing a commercial license through our Merchant-of-Record payment partner, we receive only basic license fulfillment metadata (name, work email, plan/seat count, and invoice reference). We never see or store raw credit card numbers.</li>
-        <li>For offline license verification and 14-day evaluation tracking, TrayBeam computes a deterministic one-way hardware activation ID (SHA-256 hash) locally on your workstation.</li>
+        <li><strong>First-Launch Setup Window (Stored Locally Only):</strong> On first launch, TrayBeam asks for your chosen workspace profile (Print Counter, Hotel Lobby, Medical/Legal Desk, or Small Office), business/desk name, manager name, optional support email/phone, city/country, and estimated PC count. This record is used strictly to configure your desk workflow defaults and support context, stays privately in your local <code>cafe.db</code> database on your Windows PC, and is <strong>never published, sold, or released to third parties</strong>.</li>
+        <li><strong>Are Any Sensitive Records Collected? No.</strong> TrayBeam does <strong>not</strong> collect sensitive personal records—no government ID numbers, no bank or card numbers, no biometric or medical records, no customer documents, and no PDF passwords.</li>
+        <li><strong>Billing &amp; License Metadata:</strong> When purchasing a commercial license through our Merchant-of-Record payment partner, we receive only basic fulfillment metadata (name, work email, plan/seat count, and invoice reference). We never see or store raw credit card numbers.</li>
+        <li><strong>Hardware Activation ID:</strong> For offline license verification and 14-day evaluation tracking, TrayBeam computes a deterministic one-way SHA-256 hardware fingerprint locally on your workstation.</li>
       </ul>
 
       <h2>5. Your GDPR &amp; CCPA Rights</h2>
