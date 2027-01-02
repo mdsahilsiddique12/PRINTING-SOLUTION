@@ -1,382 +1,319 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Live Interactive Sandbox — TrayBeam Desk Control Studio</title>
-  <meta name="description" content="Try TrayBeam directly in your browser—live print queue, 300 DPI sheet layout canvas, exact KB image compressor, revenue chart, and desk QR routing. 100% client-side, zero uploads." />
+  <title>TrayBeam — Desk Control Studio (Live Representation Sandbox)</title>
+  <meta name="description" content="Interactive browser representation of TrayBeam — Desk Control Studio. Test the print queue, 300 DPI sheet studio, image compressor, revenue chart, and QR desk routing locally." />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/sandbox.css" />
 </head>
-<body class="sb-body">
-  <div class="sb-banner">
-    <span><strong class="ok">● LIVE BROWSER SANDBOX</strong> · 100% CLIENT-SIDE · YOUR TEST FILES NEVER LEAVE YOUR DEVICE</span>
-    <span>Want silent printing, Defender scan &amp; 4G/5G QR tunnel? <a href="#" data-download-trial>Download Windows App (14-Day Free Trial) ↓</a></span>
+<body>
+  <div class="sb-disclaimer">
+    <span><strong>REPRESENTATION PREVIEW ONLY:</strong> Interactive browser demo of TrayBeam Desk Control Studio. The actual Windows desktop app varies slightly and is significantly faster &amp; more capable (native silent printing, WinRT OCR, Defender scan, RAM-only PDF unlock).</span>
+    <span class="row" style="gap:10px">
+      <a href="/sandbox" target="_blank" rel="noopener" class="sb-embed-only hidden" id="sbOpenFullLink">Open Fullscreen ↗</a>
+      <a href="#" data-download-trial>Download Windows App (14-Day Trial) ↓</a>
+    </span>
   </div>
 
-  <div class="sb-shell">
-    <!-- Left Sidebar -->
-    <aside class="sb-side">
-      <a href="/" class="sb-brand" title="Back to TrayBeam Home">
-        <svg width="32" height="32" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-          <rect width="40" height="40" rx="8" fill="#111214" />
-          <rect x="4" y="4" width="32" height="4" rx="2" fill="#EA580C" />
-          <text x="20" y="29" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="18" font-weight="800" fill="#FFFFFF" letter-spacing="-1">TB</text>
+  <div class="shell">
+    <!-- Real App-Style Sidebar -->
+    <aside class="side">
+      <a href="/" target="_top" class="brand" title="TrayBeam Home">
+        <svg width="32" height="32" viewBox="0 0 40 40" fill="none" aria-hidden="true" style="flex-shrink:0">
+          <rect width="40" height="40" rx="7" fill="#111214" />
+          <rect x="4" y="4" width="32" height="4" rx="2" fill="#ff4a1c" />
+          <text x="20" y="29" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" letter-spacing="-1">TB</text>
         </svg>
-        <div>
+        <div style="min-width:0;flex:1">
           <strong>TRAYBEAM</strong>
-          <small>SANDBOX // v1.0.0</small>
+          <small id="sbRoleBadge">OWNER · DEMO</small>
         </div>
       </a>
 
-      <nav class="sb-nav" aria-label="Sandbox modules">
-        <button type="button" class="sb-nbtn active" data-sb-tab="queue">
-          <span>01 ORDERS &amp; QUEUE</span><span class="sb-tag-live">LIVE</span>
-        </button>
-        <button type="button" class="sb-nbtn" data-sb-tab="sheet">
-          <span>02 SHEET STUDIO</span><span class="sb-tag-live">LIVE</span>
-        </button>
-        <button type="button" class="sb-nbtn" data-sb-tab="compress">
-          <span>03 COMPRESS &amp; SCAN</span><span class="sb-tag-live">LIVE</span>
-        </button>
-        <button type="button" class="sb-nbtn" data-sb-tab="revenue">
-          <span>04 BILLING SUMMARY</span><span class="sb-tag-live">LIVE</span>
-        </button>
-        <button type="button" class="sb-nbtn" data-sb-tab="routing">
-          <span>05 TEAM QR ROUTING</span><span class="sb-tag-live">LIVE</span>
-        </button>
-        <button type="button" class="sb-nbtn" data-sb-tab="desktop">
-          <span>06 ULTIMATE TOOLS</span><span class="sb-tag-app">APP</span>
-        </button>
+      <nav class="nav" aria-label="Desk Control Studio modules">
+        <button type="button" class="nbtn active" data-sb-tab="queue"><span>01 ORDERS &amp; QUEUE</span><span class="npill">LIVE</span></button>
+        <button type="button" class="nbtn" data-sb-tab="printers"><span>02 PRINTERS &amp; ROUTE</span><span class="npill npill-app">SIM</span></button>
+        <button type="button" class="nbtn" data-sb-tab="revenue"><span>03 REVENUE / LEDGER</span><span class="npill">LIVE</span></button>
+        <button type="button" class="nbtn" data-sb-tab="sheet"><span>04 SHEET STUDIO</span><span class="npill">LIVE</span></button>
+        <button type="button" class="nbtn" data-sb-tab="compress"><span>05 COMPRESS &amp; TOOLS</span><span class="npill">LIVE</span></button>
+        <button type="button" class="nbtn" data-sb-tab="routing"><span>06 QR ACCESS LINKS</span><span class="npill">LIVE</span></button>
+        <button type="button" class="nbtn" data-sb-tab="health"><span>07 SYSTEM TELEMETRY</span><span class="npill npill-app">SIM</span></button>
+        <button type="button" class="nbtn" data-sb-tab="desktop"><span>08 ULTIMATE TOOLS</span><span class="npill npill-app">APP</span></button>
       </nav>
 
-      <div class="sb-side-foot">
-        <div class="mono" style="color:var(--text-ink);font-weight:700;margin-bottom:6px">BROWSER SIMULATION</div>
-        <p style="margin:0 0 10px;line-height:1.45">All core demos run directly in browser memory. Hardware &amp; OS security engines require the Windows desktop app.</p>
-        <a href="#" data-download-trial class="btn btn-primary btn-sm btn-block">Download Windows App ↓</a>
-        <a href="/#pricing" class="btn btn-sm btn-block" style="margin-top:6px">See Lifetime Plans</a>
+      <div class="side-foot">
+        <div class="live-pill">● DESK LIVE (SANDBOX)</div>
+        <button type="button" class="btn btn-sm btn-block" id="sbLockBtn">🔒 LOCK NOW</button>
+        <a href="#" data-download-trial class="btn btn-hot btn-sm btn-block">Download App ↓</a>
       </div>
     </aside>
 
-    <!-- Main Workbench -->
-    <div class="sb-main">
-      <header class="sb-topbar">
-        <div class="sb-kpis-mini">
-          <div><span>WORKSPACE</span><strong id="sbTopMode">Print Counter</strong></div>
-          <div><span>ACTIVE QUEUE</span><strong id="sbTopPending">3</strong></div>
-          <div><span>TODAY TOTAL</span><strong id="sbTopRev">$0.00</strong></div>
-          <div><span>TEMP DISK</span><strong style="color:var(--status-ok)">0 BYTES</strong></div>
+    <!-- Main Desk Studio Pane -->
+    <main class="main">
+      <!-- Real Top Telemetry Command Strip -->
+      <div class="tele-strip">
+        <div class="tele-cells">
+          <div class="tele-cell"><span class="tele-k">QUEUE</span><strong id="sbTopPending">03 ACTIVE</strong></div>
+          <div class="tele-cell"><span class="tele-k">REV_TODAY</span><strong id="sbTopRev">$0.00</strong></div>
+          <div class="tele-cell tele-hide-sm"><span class="tele-k">SHEETS_MO</span><strong id="sbTopSheets">142 BW / 38 CLR</strong></div>
+          <div class="tele-cell tele-hide-sm"><span class="tele-k">TEMP_DISK</span><strong style="color:var(--green)">0 BYTES</strong></div>
+          <div class="tele-cell tele-hide-sm"><span class="tele-k">WORKSPACE</span><strong id="sbTopMode">Print Counter</strong></div>
         </div>
-        <div class="sb-row">
-          <a href="/" class="btn btn-sm">← Website</a>
-          <button type="button" id="sbResetBtn" class="btn btn-sm">Reset Demo</button>
-          <a href="#" data-download-trial class="btn btn-primary btn-sm">Download Trial ↓</a>
+        <div class="top-right">
+          <button type="button" class="btn btn-sm sb-hide-embed" id="sbNodeBtn">⌂ NODE LAUNCHER</button>
+          <button type="button" class="btn btn-sm" id="sbThemeBtn" title="Toggle Dark Graphite / Stone Light theme">LIGHT | DARK</button>
+          <button type="button" class="btn btn-sm" id="sbResetBtn">↺ RESET</button>
+          <a href="/" target="_top" class="btn btn-sm sb-hide-embed">← Site</a>
         </div>
-      </header>
+      </div>
 
-      <main class="sb-content">
-        <!-- TAB 01: ORDERS & QUEUE -->
-        <section id="pane-queue" class="sb-pane active">
-          <div class="sb-card">
-            <div class="sb-card-h">
+      <div class="content">
+        <!-- 01 ORDERS & QUEUE -->
+        <section id="pane-queue" class="pane active">
+          <div class="card">
+            <div class="card-h">
               <div>
-                <div class="eyebrow" style="margin-bottom:4px">01 // LIVE QUEUE &amp; AUTO-SPLITTER</div>
+                <div class="tag">DISPATCH CENTER // LIVE QUEUE &amp; AUTO-SPLITTER</div>
                 <h2>Orders &amp; Print Queue</h2>
               </div>
-              <div class="sb-row">
-                <button type="button" id="sbAddSampleBtn" class="btn btn-sm">+ Simulate Guest Drop</button>
-                <button type="button" id="sbUploadTriggerBtn" class="btn btn-primary btn-sm">↑ Upload Your Own File</button>
+              <div class="row">
+                <button type="button" class="btn btn-sm" id="sbAddSampleBtn">+ Simulate Drop</button>
+                <button type="button" class="btn btn-hot btn-sm" id="sbUploadTriggerBtn">↑ Upload Your File</button>
                 <input type="file" id="sbFileInput" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" hidden />
               </div>
             </div>
-            <p class="sb-sub">Edit prices inline, switch Color/B&amp;W routing, adjust copies, or click <strong>Approve &amp; Shred</strong> to watch the simulated <code>0x00</code> memory zero-fill. Files stay strictly in your browser tab.</p>
-
-            <div class="sb-table-wrap">
-              <table class="sb-table">
+            <p class="sub">Test inline price edits, Color/B&amp;W printer routing, and copies — or click <strong>Approve &amp; Shred</strong> to simulate zero-fill memory erasure. Everything stays in your browser RAM.</p>
+            <div class="tbl-wrap">
+              <table>
                 <thead>
-                  <tr>
-                    <th>Ticket</th>
-                    <th>Document &amp; Guest</th>
-                    <th>Mode / Copies</th>
-                    <th>Printer Route</th>
-                    <th>Price ($)</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
+                  <tr><th>Ticket</th><th>Document / Guest</th><th>Mode / Copies</th><th>Printer Route</th><th>Price ($)</th><th>Status</th><th>Action</th></tr>
                 </thead>
                 <tbody id="sbQueueBody"></tbody>
               </table>
             </div>
           </div>
 
-          <div class="sb-grid2">
-            <div class="sb-card" style="margin-bottom:0">
-              <div class="sb-card-h"><h3>Volatile Memory &amp; Shred Buffer</h3><span id="sbHexBadge" class="sb-badge sb-b-ok">READY</span></div>
-              <pre id="sbHexView" class="sb-hex">4F 8A 1C 92 D4 0B 77 E3  25 50 44 46 2D 31 2E 37
+          <div class="grid2">
+            <div class="card" style="margin-bottom:0">
+              <div class="card-h"><h3>Volatile Memory &amp; Shred Buffer</h3><span id="sbHexBadge" class="badge b-paid">READY</span></div>
+              <pre id="sbHexView" class="hex">4F 8A 1C 92 D4 0B 77 E3  25 50 44 46 2D 31 2E 37
 B2 09 6F A1 33 C8 54 11  7E 4D 88 22 F0 1A 6C 95
 // Click "Approve &amp; Shred" on any pending order to wipe its temp buffer.</pre>
             </div>
-            <div class="sb-card" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px">
+            <div class="card" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px">
               <div>
-                <div class="sb-card-h"><h3>Want Real Hardware Printing?</h3><span class="sb-badge sb-b-desk">DESKTOP APP</span></div>
-                <p class="sb-sub" style="margin:0">In the Windows desktop app, clicking <strong>Approve</strong> dispatches silently to your USB, LAN, or Wi-Fi printers via bundled <strong>SumatraPDF CLI (300 DPI)</strong>, unlocks password-protected PDFs strictly in RAM, and shreds temp files on disk.</p>
+                <div class="card-h"><h3>Native Silent Print Engine</h3><span class="badge b-desk">DESKTOP APP</span></div>
+                <p class="sub" style="margin:0">In the actual Windows app, Approve prints silently at <strong>300 DPI (SumatraPDF CLI)</strong>, unlocks encrypted PDFs strictly in RAM, and zero-fill shreds temp files on disk.</p>
               </div>
-              <div class="sb-row">
-                <button type="button" class="btn btn-dark btn-sm" data-app-gate="Silent Hardware Printing (300 DPI)">Preview Locked Feature</button>
-                <a href="#" data-download-trial class="btn btn-primary btn-sm">Download Windows App ↓</a>
+              <div class="row">
+                <button type="button" class="btn btn-sm" data-app-gate="Silent 300 DPI Hardware Printing">Download App to Print Real Files →</button>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- TAB 02: 300 DPI SHEET PLACEMENT STUDIO -->
-        <section id="pane-sheet" class="sb-pane">
-          <div class="sb-card">
-            <div class="sb-card-h">
-              <div>
-                <div class="eyebrow" style="margin-bottom:4px">02 // INTERACTIVE WYSIWYG LAYOUT</div>
-                <h2>300 DPI Sheet Placement Studio</h2>
-              </div>
-              <div class="sb-row">
-                <button type="button" id="sbSheetImgBtn" class="btn btn-sm">↑ Load Your Image</button>
+        <!-- 02 PRINTERS & ROUTE -->
+        <section id="pane-printers" class="pane">
+          <div class="card">
+            <div class="card-h">
+              <div><div class="tag">SMART ROUTER // AUTO COLOR / B&amp;W SPLIT</div><h2>Printers &amp; Routing Rules</h2></div>
+              <span class="badge b-desk">SIMULATED HARDWARE</span>
+            </div>
+            <div class="grid3">
+              <div class="kpi"><div class="lbl">Color Queue Printer</div><strong style="display:block;margin-top:4px;font-size:14px">Epson EcoTank L3250</strong><div style="margin-top:6px"><span class="badge b-paid">● READY · USB</span></div></div>
+              <div class="kpi"><div class="lbl">Mono Laser Printer</div><strong style="display:block;margin-top:4px;font-size:14px">HP LaserJet Pro M404</strong><div style="margin-top:6px"><span class="badge b-paid">● READY · LAN</span></div></div>
+              <div class="kpi"><div class="lbl">Watched Folder Auto-Print</div><strong style="display:block;margin-top:4px;font-size:14px">C:\TrayBeam Watched</strong><div style="margin-top:6px"><span class="badge b-unpaid">DESKTOP ONLY</span></div></div>
+            </div>
+            <div style="margin-top:14px" class="row">
+              <button type="button" class="btn btn-hot btn-sm" data-app-gate="Real Windows Printer Detection &amp; Watched Folder Auto-Print">Connect Real Printers in Windows App →</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 03 REVENUE / LEDGER -->
+        <section id="pane-revenue" class="pane">
+          <div class="grid4" style="margin-bottom:14px">
+            <div class="kpi"><div class="lbl">Today Revenue</div><div class="val" id="sbRevToday">$0.00</div></div>
+            <div class="kpi"><div class="lbl">7-Day Total</div><div class="val" id="sbRevWeek">$0.00</div></div>
+            <div class="kpi"><div class="lbl">30-Day Estimate</div><div class="val" id="sbRevMonth">$0.00</div></div>
+            <div class="kpi"><div class="lbl">Approved / Pending</div><div class="val" id="sbRevCount">0 / 3</div></div>
+          </div>
+          <div class="card">
+            <div class="card-h">
+              <div><div class="tag">EXECUTIVE POLISH // DAILY BILLING BREAKDOWN</div><h2>7-Day Revenue Trend</h2></div>
+              <button type="button" id="sbCsvBtn" class="btn btn-sm">↓ Export CSV</button>
+            </div>
+            <p class="sub">Updates instantly whenever you approve orders or change prices in <strong>01 Orders &amp; Queue</strong>.</p>
+            <div id="sbChartWrap" style="width:100%;overflow-x:auto"></div>
+          </div>
+        </section>
+
+        <!-- 04 SHEET STUDIO -->
+        <section id="pane-sheet" class="pane">
+          <div class="card">
+            <div class="card-h">
+              <div><div class="tag">WYSIWYG 300 DPI // INTERACTIVE PLACEMENT</div><h2>A4 Sheet Placement Studio</h2></div>
+              <div class="row">
+                <button type="button" id="sbSheetImgBtn" class="btn btn-sm">↑ Load Image</button>
                 <input type="file" id="sbSheetImgInput" accept="image/*" hidden />
-                <button type="button" id="sbSheetExportBtn" class="btn btn-primary btn-sm">↓ Export Printable PNG</button>
+                <button type="button" id="sbSheetExportBtn" class="btn btn-hot btn-sm">↓ Export PNG</button>
               </div>
             </div>
-            <p class="sb-sub">Drag either card directly on the virtual A4 sheet, snap to exact ISO ID-1 dimensions (85.6 × 54 mm), toggle Portrait/Landscape, and download a ready-to-print sheet.</p>
-
-            <div class="sb-grid2" style="grid-template-columns:1.35fr 0.65fr;align-items:start">
-              <div class="sb-sheet-stage">
-                <canvas id="sbSheetCanvas" class="sb-sheet-canvas" width="420" height="594"></canvas>
-              </div>
-
-              <div class="sb-card" style="margin-bottom:0;background:var(--bg-inset)">
-                <div class="mono" style="color:var(--accent-signal);font-weight:700;margin-bottom:8px">SNAP PRESETS</div>
-                <div class="sb-row" style="margin-bottom:14px">
+            <div class="grid2" style="grid-template-columns:1.35fr 0.65fr;align-items:start">
+              <div class="sheet-stage"><canvas id="sbSheetCanvas" class="sheet-canvas" width="420" height="594"></canvas></div>
+              <div class="card" style="margin-bottom:0;background:var(--surface-recess)">
+                <div class="tag">SNAP PRESETS</div>
+                <div class="row" style="margin-bottom:12px">
                   <button type="button" class="btn btn-sm" data-snap="stacked">ID Stacked</button>
                   <button type="button" class="btn btn-sm" data-snap="side">Side-by-Side</button>
                   <button type="button" class="btn btn-sm" data-snap="top">Top-Half</button>
                   <button type="button" class="btn btn-sm" data-snap="center">Center</button>
                 </div>
-
-                <div class="mono" style="color:var(--accent-signal);font-weight:700;margin-bottom:6px">ORIENTATION</div>
-                <div class="sb-pill-seg" style="margin-bottom:14px">
+                <div class="tag">ORIENTATION</div>
+                <div class="seg" style="margin-bottom:12px">
                   <button type="button" class="active" data-orient="portrait">Portrait</button>
                   <button type="button" data-orient="landscape">Landscape</button>
                 </div>
-
-                <div class="mono" style="color:var(--accent-signal);font-weight:700;margin-bottom:6px">SCALE · <span id="sbScaleVal">100%</span></div>
+                <div class="tag">SCALE · <span id="sbScaleVal">100%</span></div>
                 <input type="range" id="sbScaleSlider" min="50" max="170" value="100" style="width:100%;margin-bottom:12px" />
-
-                <div style="margin-bottom:14px">
-                  <label class="sb-chk"><input type="checkbox" id="sbCutBorderChk" checked /> Dashed cut border (1px)</label>
+                <div style="margin-bottom:12px"><label class="chk"><input type="checkbox" id="sbCutBorderChk" checked /> Dashed cut border (1px)</label></div>
+                <div style="padding:10px;border:1px solid var(--line);background:var(--surface);border-radius:3px;margin-bottom:12px">
+                  <div class="tag" style="margin-bottom:2px">PHYSICAL READOUT</div>
+                  <strong id="sbDimReadout" style="font-family:'JetBrains Mono',monospace;font-size:11.5px">Sheet: 210 × 297 mm · Card: 85.6 × 54.0 mm</strong>
                 </div>
-
-                <div class="sb-card" style="padding:12px;margin-bottom:12px">
-                  <div class="mono" style="color:var(--text-muted)">LIVE PHYSICAL READOUT</div>
-                  <strong id="sbDimReadout" style="font-family:var(--font-mono);font-size:13px;display:block;margin-top:4px">Sheet: 210 × 297 mm · Card: 85.6 × 54.0 mm</strong>
-                </div>
-
-                <button type="button" class="btn btn-dark btn-block btn-sm" data-app-gate="Direct 300 DPI Silent Spool (noscale)">Send Straight to Printer (App Only)</button>
+                <button type="button" class="btn btn-block btn-sm" data-app-gate="Direct 300 DPI Silent Spool (noscale)">Print Directly (Desktop App)</button>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- TAB 03: REAL IMAGE COMPRESSOR & SCAN FILTER LAB -->
-        <section id="pane-compress" class="sb-pane">
-          <div class="sb-card">
-            <div class="sb-card-h">
-              <div>
-                <div class="eyebrow" style="margin-bottom:4px">03 // REAL CLIENT-SIDE PROCESSING</div>
-                <h2>Image Compressor &amp; Scan Filter Lab</h2>
-              </div>
-              <div class="sb-row">
-                <button type="button" id="sbCompSampleBtn" class="btn btn-sm">Load Sample Receipt</button>
-                <button type="button" id="sbCompUploadBtn" class="btn btn-primary btn-sm">↑ Upload JPG / PNG / WEBP</button>
+        <!-- 05 COMPRESS & TOOLS -->
+        <section id="pane-compress" class="pane">
+          <div class="card">
+            <div class="card-h">
+              <div><div class="tag">WORKBENCH // CLIENT-SIDE CANVAS ENGINE</div><h2>Compressor &amp; Scan Filter Lab</h2></div>
+              <div class="row">
+                <button type="button" id="sbCompSampleBtn" class="btn btn-sm">Sample Receipt</button>
+                <button type="button" id="sbCompUploadBtn" class="btn btn-hot btn-sm">↑ Upload Image</button>
                 <input type="file" id="sbCompFileInput" accept="image/*" hidden />
               </div>
             </div>
-            <p class="sb-sub">Runs 100% inside your browser canvas! Apply <strong>Magic Color</strong> or <strong>Crisp B&amp;W</strong> shadow cleanup and compress to an exact KB ceiling before downloading.</p>
-
-            <div class="sb-row" style="margin-bottom:16px">
-              <div class="sb-pill-seg" id="sbFilterSeg">
+            <div class="row" style="margin-bottom:12px">
+              <div class="seg" id="sbFilterSeg">
                 <button type="button" class="active" data-flt="original">Original</button>
                 <button type="button" data-flt="magic">Magic Color</button>
                 <button type="button" data-flt="bw">Crisp B&amp;W</button>
               </div>
-              <label class="mono" style="color:var(--text-muted)">TARGET KB:
-                <select id="sbTargetKb" class="sb-select" style="margin-left:6px">
-                  <option value="20">20 KB (Signature)</option>
-                  <option value="50" selected>50 KB (Portal Photo)</option>
-                  <option value="100">100 KB (Document)</option>
-                  <option value="200">200 KB (High Detail)</option>
-                </select>
-              </label>
-              <button type="button" id="sbCompRunBtn" class="btn btn-primary btn-sm">Compress Now</button>
-              <button type="button" id="sbCompDlBtn" class="btn btn-ok btn-sm" disabled>↓ Download Output</button>
+              <select id="sbTargetKb" class="select">
+                <option value="20">Target: 20 KB</option>
+                <option value="50" selected>Target: 50 KB</option>
+                <option value="100">Target: 100 KB</option>
+                <option value="200">Target: 200 KB</option>
+              </select>
+              <button type="button" id="sbCompRunBtn" class="btn btn-hot btn-sm">Compress</button>
+              <button type="button" id="sbCompDlBtn" class="btn btn-ok btn-sm" disabled>↓ Download JPG</button>
             </div>
-
-            <div class="sb-grid2">
-              <div>
-                <div class="mono" style="color:var(--text-muted);margin-bottom:6px">ORIGINAL · <span id="sbOrigSize">—</span></div>
-                <div class="sb-comp-box"><canvas id="sbCompOrigCanvas"></canvas></div>
-              </div>
-              <div>
-                <div class="mono" style="color:var(--status-ok);margin-bottom:6px">PROCESSED OUTPUT · <span id="sbOutSize">—</span></div>
-                <div class="sb-comp-box"><img id="sbCompOutImg" alt="Compressed preview" class="hidden" /><span id="sbCompPlaceholder" class="mono" style="color:var(--text-muted)">Click &ldquo;Compress Now&rdquo; to preview output</span></div>
-              </div>
-            </div>
-
-            <div class="sb-card" style="margin:16px 0 0;background:var(--bg-inset);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
-              <span style="font-size:13px"><strong>Need PDF Merge, Split, Watermark, Vector Stamps, or Offline OCR?</strong> Included natively inside the Windows desktop app.</span>
-              <button type="button" class="btn btn-dark btn-sm" data-app-gate="Batch PDF Studio &amp; Offline WinRT OCR">Download App to Use →</button>
+            <div class="grid2">
+              <div><div class="tag">ORIGINAL · <span id="sbOrigSize">—</span></div><div class="comp-box"><canvas id="sbCompOrigCanvas"></canvas></div></div>
+              <div><div class="tag" style="color:var(--green)">OUTPUT · <span id="sbOutSize">—</span></div><div class="comp-box"><img id="sbCompOutImg" alt="Output" class="hidden" /><span id="sbCompPlaceholder" style="color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:11px">Click Compress to preview</span></div></div>
             </div>
           </div>
         </section>
 
-        <!-- TAB 04: LIVE BILLING SUMMARY -->
-        <section id="pane-revenue" class="sb-pane">
-          <div class="sb-grid4" style="margin-bottom:16px">
-            <div class="sb-kpi"><div class="lbl">Today Revenue</div><div class="val" id="sbRevToday">$0.00</div></div>
-            <div class="sb-kpi"><div class="lbl">7-Day Total</div><div class="val" id="sbRevWeek">$0.00</div></div>
-            <div class="sb-kpi"><div class="lbl">30-Day Estimate</div><div class="val" id="sbRevMonth">$0.00</div></div>
-            <div class="sb-kpi"><div class="lbl">Approved / Pending</div><div class="val" id="sbRevCount">0 / 3</div></div>
-          </div>
-
-          <div class="sb-card">
-            <div class="sb-card-h">
-              <div>
-                <div class="eyebrow" style="margin-bottom:4px">04 // DAILY BILLING BREAKDOWN</div>
-                <h2>7-Day Revenue Trend</h2>
-              </div>
-              <button type="button" id="sbCsvBtn" class="btn btn-sm">↓ Export Ledger CSV</button>
+        <!-- 06 QR ACCESS LINKS -->
+        <section id="pane-routing" class="pane">
+          <div class="card">
+            <div class="card-h">
+              <div><div class="tag">ACCESS // CENTRAL QR &amp; DEDICATED DESK ROUTING</div><h2>QR Access Links &amp; Staff Visibility</h2></div>
+              <span id="sbDeskBadge" class="badge b-paid">CENTRAL ORG QR · ALL ENABLED STAFF</span>
             </div>
-            <p class="sb-sub">Updates live every time you approve an order or edit a price inside <strong>01 Orders &amp; Queue</strong>.</p>
-            <div id="sbChartWrap" style="width:100%;overflow-x:auto"></div>
-          </div>
-        </section>
-
-        <!-- TAB 05: TEAM QR ROUTING & WORKSPACE PROFILES -->
-        <section id="pane-routing" class="sb-pane">
-          <div class="sb-card">
-            <div class="sb-card-h">
-              <div>
-                <div class="eyebrow" style="margin-bottom:4px">05 // MODULAR WORKSPACE &amp; STAFF ROUTING</div>
-                <h2>Central QR vs Dedicated Desk QR</h2>
-              </div>
-              <span id="sbDeskBadge" class="sb-badge sb-b-ok">CENTRAL ORG QR · ALL ENABLED STAFF</span>
-            </div>
-            <p class="sb-sub">Simulate how TrayBeam routes incoming QR uploads across your team. Turn on <strong>Dedicated Desk QR</strong> or flip a staff member's <code>Receive QR Queue</code> permission to watch visibility update immediately.</p>
-
-            <div class="sb-grid2">
-              <div class="sb-card" style="margin-bottom:0;background:var(--bg-inset)">
-                <div class="mono" style="color:var(--accent-signal);font-weight:700;margin-bottom:8px">1. WORKSPACE PROFILE</div>
-                <div class="sb-row" id="sbProfileBtns" style="margin-bottom:14px">
-                  <button type="button" class="btn btn-sm btn-dark" data-mode-pick="Print Counter">Print Counter</button>
+            <div class="grid2">
+              <div class="card" style="margin-bottom:0;background:var(--surface-recess)">
+                <div class="tag">WORKSPACE PROFILE</div>
+                <div class="row" id="sbProfileBtns" style="margin-bottom:12px">
+                  <button type="button" class="btn btn-sm btn-hot" data-mode-pick="Print Counter">Print Counter</button>
                   <button type="button" class="btn btn-sm" data-mode-pick="Hotel Lobby">Hotel Lobby</button>
                   <button type="button" class="btn btn-sm" data-mode-pick="Clinic / Legal">Clinic / Legal</button>
                   <button type="button" class="btn btn-sm" data-mode-pick="Small Office">Small Office</button>
                 </div>
-
-                <div class="mono" style="color:var(--accent-signal);font-weight:700;margin-bottom:8px">2. QR ROUTING SWITCH</div>
-                <label class="sb-chk" style="margin-bottom:10px">
-                  <input type="checkbox" id="sbDedicatedToggle" /> Dedicated Desk QR (<code>?desk=S101</code>)
-                </label>
-                <div style="font-family:var(--font-mono);font-size:12px;padding:10px 12px;border:1px solid var(--border-strong);background:var(--bg-surface);border-radius:6px;word-break:break-all" id="sbQrUrlPreview">
-                  https://desk.traybeam.in/k/DEMO-9F42
-                </div>
+                <div class="tag">OPTIONAL DESK ISOLATION</div>
+                <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="sbDedicatedToggle" /> Dedicated Desk QR (<code>?desk=S101</code>)</label>
+                <div id="sbQrUrlPreview" style="font-family:'JetBrains Mono',monospace;font-size:11.5px;padding:8px 10px;border:1px solid var(--line);background:var(--surface);border-radius:3px;word-break:break-all">https://desk.traybeam.in/k/DEMO-9F42</div>
               </div>
-
-              <div class="sb-card" style="margin-bottom:0;background:var(--bg-inset)">
-                <div class="mono" style="color:var(--accent-signal);font-weight:700;margin-bottom:8px">3. LIVE STAFF VISIBILITY SIMULATOR</div>
-                <div id="sbStaffSimList" style="display:flex;flex-direction:column;gap:8px"></div>
+              <div class="card" style="margin-bottom:0;background:var(--surface-recess)">
+                <div class="tag">LIVE STAFF QUEUE VISIBILITY</div>
+                <div id="sbStaffSimList" style="display:flex;flex-direction:column;gap:8px;margin-top:6px"></div>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- TAB 06: ULTIMATE DESKTOP-ONLY FEATURES -->
-        <section id="pane-desktop" class="sb-pane">
-          <div class="sb-card">
-            <div class="sb-card-h">
-              <div>
-                <div class="eyebrow" style="margin-bottom:4px">06 // NATIVE WINDOWS ENGINE</div>
-                <h2>Ultimate Features — Download App to Use</h2>
-              </div>
-              <a href="#" data-download-trial class="btn btn-primary btn-sm">Download Windows App (Free 14-Day Trial) ↓</a>
+        <!-- 07 SYSTEM TELEMETRY -->
+        <section id="pane-health" class="pane">
+          <div class="card">
+            <div class="card-h">
+              <div><div class="tag">EXECUTIVE HEALTH // 4-CARD SUMMARY</div><h2>System Telemetry &amp; Spooler Health</h2></div>
+              <span class="badge b-paid">● OPTIMAL (DEMO)</span>
             </div>
-            <p class="sb-sub">These hardware-level and zero-trust OS features cannot run inside a sandboxed web browser. Install TrayBeam on Windows 10/11 to unlock all of them immediately.</p>
-
-            <div class="sb-lock-grid">
-              <article class="sb-lock-card">
-                <div class="sb-row" style="justify-content:space-between"><span class="sb-badge sb-b-desk">DESKTOP ONLY</span><span class="mono">PRT-01</span></div>
-                <h3 class="h3" style="margin:0">Silent Hardware Printing</h3>
-                <p>Zero-popup 300 DPI dispatch via bundled SumatraPDF CLI with exact <code>noscale</code> sizing, duplex control, and auto Color/B&amp;W splitting across physical USB/LAN printers.</p>
-                <button type="button" class="btn btn-dark btn-sm btn-block" data-app-gate="Silent Hardware Printing">Download App to Use →</button>
-              </article>
-
-              <article class="sb-lock-card">
-                <div class="sb-row" style="justify-content:space-between"><span class="sb-badge sb-b-desk">DESKTOP ONLY</span><span class="mono">SEC-01</span></div>
-                <h3 class="h3" style="margin:0">RAM-Only PDF Password Unlock</h3>
-                <p>Opens encrypted bank statements, lab reports, and legal PDFs strictly inside volatile memory. Passwords never touch disk, SQLite, or browser caches.</p>
-                <button type="button" class="btn btn-dark btn-sm btn-block" data-app-gate="RAM-Only PDF Password Unlock">Download App to Use →</button>
-              </article>
-
-              <article class="sb-lock-card">
-                <div class="sb-row" style="justify-content:space-between"><span class="sb-badge sb-b-desk">DESKTOP ONLY</span><span class="mono">PRT-02</span></div>
-                <h3 class="h3" style="margin:0">Isolated 4G/5G QR Tunnel (:8445)</h3>
-                <p>Built-in Cloudflare HTTPS tunnel so walk-in clients drop files from mobile data with zero Wi-Fi password sharing and optional auto-close timers (15m / 1h / 4h).</p>
-                <button type="button" class="btn btn-dark btn-sm btn-block" data-app-gate="Isolated 4G/5G QR Tunnel">Download App to Use →</button>
-              </article>
-
-              <article class="sb-lock-card">
-                <div class="sb-row" style="justify-content:space-between"><span class="sb-badge sb-b-desk">DESKTOP ONLY</span><span class="mono">SEC-03</span></div>
-                <h3 class="h3" style="margin:0">Windows Defender Malware Shield</h3>
-                <p>Executes local <code>MpCmdRun.exe</code> scans plus deep PE/PDF/ZIP structural heuristics on every uploaded document before staff can open or print it.</p>
-                <button type="button" class="btn btn-dark btn-sm btn-block" data-app-gate="Windows Defender Malware Shield">Download App to Use →</button>
-              </article>
-
-              <article class="sb-lock-card">
-                <div class="sb-row" style="justify-content:space-between"><span class="sb-badge sb-b-desk">DESKTOP ONLY</span><span class="mono">TEM-01/02</span></div>
-                <h3 class="h3" style="margin:0">LAN Remote Assist &amp; Clipboard Beam</h3>
-                <p>Push encrypted text snippets and view authorized staff screens across office PCs over TLS <code>:8444</code> with 3-state access policies (OFF / Ask / Always).</p>
-                <button type="button" class="btn btn-dark btn-sm btn-block" data-app-gate="LAN Remote Assist &amp; Clipboard Beam">Download App to Use →</button>
-              </article>
-
-              <article class="sb-lock-card">
-                <div class="sb-row" style="justify-content:space-between"><span class="sb-badge sb-b-desk">DESKTOP ONLY</span><span class="mono">PDF-01/PRT-03</span></div>
-                <h3 class="h3" style="margin:0">Watched Folder &amp; Offline WinRT OCR</h3>
-                <p>Auto-prints CorelDRAW/Photoshop/ERP exports from a watched Windows folder and creates searchable PDFs offline with zero cloud API fees.</p>
-                <button type="button" class="btn btn-dark btn-sm btn-block" data-app-gate="Watched Folder &amp; Offline WinRT OCR">Download App to Use →</button>
-              </article>
+            <div class="grid2">
+              <div class="kpi"><div class="lbl">CPU Load (Demo)</div><div class="val">14%</div><div class="bar-track"><div class="bar-fill acc" style="width:14%"></div></div></div>
+              <div class="kpi"><div class="lbl">Memory Usage (Demo)</div><div class="val">38%</div><div class="bar-track"><div class="bar-fill blue" style="width:38%"></div></div></div>
+              <div class="kpi"><div class="lbl">Temp Shredder Buffer</div><div class="val" style="color:var(--green)">0 BYTES</div><div class="bar-track"><div class="bar-fill" style="width:100%"></div></div></div>
+              <div class="kpi"><div class="lbl">Transport Ports</div><div class="val" style="font-size:15px">LAN :8444 · KIOSK :8445</div><div style="margin-top:6px"><span class="badge b-paid">TLS 1.3 READY</span></div></div>
             </div>
           </div>
         </section>
-      </main>
+
+        <!-- 08 ULTIMATE DESKTOP-ONLY TOOLS -->
+        <section id="pane-desktop" class="pane">
+          <div class="card">
+            <div class="card-h">
+              <div><div class="tag">NATIVE WINDOWS ENGINE // DOWNLOAD APP TO USE</div><h2>Ultimate Desktop-Only Capabilities</h2></div>
+              <a href="#" data-download-trial class="btn btn-hot btn-sm">Download Windows App ↓</a>
+            </div>
+            <div class="grid3">
+              <div class="lock-card"><div class="row" style="justify-content:space-between"><span class="badge b-desk">APP ONLY</span><span class="tag" style="margin:0">PRT-01</span></div><h3>Silent Hardware Printing</h3><p>300 DPI silent spool via SumatraPDF CLI with exact <code>noscale</code> sizing and duplex control.</p><button type="button" class="btn btn-sm btn-block" data-app-gate="Silent Hardware Printing">Download App to Use →</button></div>
+              <div class="lock-card"><div class="row" style="justify-content:space-between"><span class="badge b-desk">APP ONLY</span><span class="tag" style="margin:0">SEC-01</span></div><h3>RAM-Only PDF Unlock</h3><p>Decrypts password-protected PDFs strictly in volatile RAM — zero password traces on disk.</p><button type="button" class="btn btn-sm btn-block" data-app-gate="RAM-Only PDF Password Unlock">Download App to Use →</button></div>
+              <div class="lock-card"><div class="row" style="justify-content:space-between"><span class="badge b-desk">APP ONLY</span><span class="tag" style="margin:0">PRT-02</span></div><h3>4G/5G QR Tunnel (:8445)</h3><p>Isolated Cloudflare HTTPS dropzone with auto-close timers (15m / 1h / 4h) and zero Wi-Fi sharing.</p><button type="button" class="btn btn-sm btn-block" data-app-gate="Isolated 4G/5G QR Tunnel">Download App to Use →</button></div>
+              <div class="lock-card"><div class="row" style="justify-content:space-between"><span class="badge b-desk">APP ONLY</span><span class="tag" style="margin:0">SEC-03</span></div><h3>Defender Malware Shield</h3><p>Runs real-time Windows Defender CLI scans + structural heuristics before opening any file.</p><button type="button" class="btn btn-sm btn-block" data-app-gate="Windows Defender Malware Shield">Download App to Use →</button></div>
+              <div class="lock-card"><div class="row" style="justify-content:space-between"><span class="badge b-desk">APP ONLY</span><span class="tag" style="margin:0">TEM-01/02</span></div><h3>LAN Remote &amp; Clipboard Beam</h3><p>View authorized staff screens &amp; push encrypted text across PCs with 3-state access policies.</p><button type="button" class="btn btn-sm btn-block" data-app-gate="LAN Remote Assist &amp; Clipboard Beam">Download App to Use →</button></div>
+              <div class="lock-card"><div class="row" style="justify-content:space-between"><span class="badge b-desk">APP ONLY</span><span class="tag" style="margin:0">PDF-01</span></div><h3>Offline WinRT OCR &amp; Stamps</h3><p>Creates searchable PDFs offline with zero cloud API fees plus crisp vector rubber stamps.</p><button type="button" class="btn btn-sm btn-block" data-app-gate="Offline WinRT OCR &amp; Vector Stamps">Download App to Use →</button></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Lock Screen Simulation -->
+  <div id="sbLockOverlay" class="modal-bg hidden" role="dialog" aria-modal="true">
+    <div class="modal-box" style="text-align:center;max-width:380px">
+      <div class="tag">INACTIVITY AUTO-LOCK PREVIEW</div>
+      <h3 style="margin:4px 0 8px;font-family:'Space Grotesk',sans-serif">Session Locked</h3>
+      <p class="sub">In the real app, Desk Control Studio auto-locks after 10 min of idle time while background QR drops keep running uninterrupted.</p>
+      <button type="button" id="sbUnlockBtn" class="btn btn-hot btn-block">Unlock Demo Studio →</button>
     </div>
   </div>
 
   <!-- Desktop-Only Feature Modal -->
-  <div id="sbAppModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-box" style="max-width:460px">
-      <div class="modal-head">
+  <div id="sbAppModal" class="modal-bg hidden" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px">
         <div>
-          <div class="mono" style="color:var(--accent-signal)">DESKTOP APPLICATION REQUIRED</div>
-          <h3 id="sbGateTitle" class="h3" style="margin:4px 0 0">Download App to Use This Feature</h3>
+          <div class="tag">DOWNLOAD WINDOWS APP TO USE</div>
+          <h3 style="margin:2px 0 0;font-family:'Space Grotesk',sans-serif">Native Desktop Feature</h3>
         </div>
-        <button type="button" id="sbGateClose" class="modal-close" aria-label="Close">✕</button>
+        <button type="button" id="sbGateClose" class="btn btn-sm">✕</button>
       </div>
-      <p style="font-size:14px;color:var(--text-muted);margin:0 0 18px">
-        <strong id="sbGateFeature" style="color:var(--text-ink)">This ultimate feature</strong> runs directly against local Windows print spoolers, volatile RAM, or encrypted LAN sockets for zero-cloud privacy. Install the free <strong>14-day full trial</strong> to test it on your PC.
-      </p>
+      <p class="sub" style="font-size:13px"><strong id="sbGateFeature" style="color:var(--ink)">This feature</strong> requires local Windows hardware, spooler, or RAM access. Download the free <strong>14-day full trial</strong> to experience the real desktop studio.</p>
       <div style="display:flex;flex-direction:column;gap:8px">
-        <a href="#" data-download-trial class="btn btn-primary btn-block btn-lg">Download Windows App (Free Trial) ↓</a>
-        <a href="/#pricing" class="btn btn-block">View Lifetime Plans (From $29)</a>
+        <a href="#" data-download-trial class="btn btn-hot btn-block">Download Windows App (14-Day Trial) ↓</a>
+        <a href="/#pricing" target="_top" class="btn btn-block">Compare Lifetime Plans</a>
       </div>
     </div>
   </div>

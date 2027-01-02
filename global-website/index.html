@@ -109,101 +109,19 @@
           </aside>
         </div>
 
-        <!-- 100% Interactive Dual-Screen Hardware Simulator -->
-        <div id="demo" class="sim-shell" aria-label="Interactive dual-screen TrayBeam simulator">
+        <!-- Embedded Authentic TrayBeam Desk Control Studio Sandbox -->
+        <div id="demo" class="sim-shell" aria-label="Interactive TrayBeam Desk Control Studio representation sandbox">
           <div class="sim-bar">
-            <div class="sim-dots" aria-hidden="true"><i></i><i></i><i></i><span class="mono" style="margin-left:8px;color:var(--text-muted)">TRAYBEAM HARDWARE SIMULATOR // INTERACTIVE</span></div>
+            <div class="sim-dots" aria-hidden="true"><i></i><i></i><i></i><span class="mono" style="margin-left:8px;color:var(--text-muted)">TRAYBEAM — DESK CONTROL STUDIO // LIVE SANDBOX</span></div>
             <div class="sim-ports">
-              <span class="port-badge ok">● LAN :8444 (TLS 1.3)</span>
-              <span class="port-badge">4G/5G KIOSK :8445 (ISOLATED)</span>
+              <span class="port-badge ok">● INTERACTIVE PREVIEW</span>
+              <a href="/sandbox" target="_blank" rel="noopener" class="port-badge" style="color:var(--accent-signal);font-weight:700">OPEN FULLSCREEN ↗</a>
             </div>
           </div>
-
-          <div class="sim-grid">
-            <!-- Left Pane: Guest Phone Kiosk -->
-            <div class="sim-phone">
-              <div class="sim-pane-head">
-                <span class="mono">GUEST PHONE KIOSK</span>
-                <span class="badge-live">NO WI-FI</span>
-              </div>
-
-              <div class="mono" style="color:var(--text-muted)">1. SELECT SAMPLE DOCUMENT</div>
-              <div id="simPhoneDocs" class="sim-doc-list">
-                <button type="button" class="sim-doc active" data-doc="boarding">
-                  <div>
-                    <strong>Flight_Boarding_Pass.pdf</strong>
-                    <small>2p · 1 Color QR, 1 B&amp;W</small>
-                  </div>
-                  <span class="mono">PDF</span>
-                </button>
-                <button type="button" class="sim-doc" data-doc="dhl">
-                  <div>
-                    <strong>DHL_Shipping_Label.pdf</strong>
-                    <small>1p · Monochrome Barcode</small>
-                  </div>
-                  <span class="mono">PDF</span>
-                </button>
-                <button type="button" class="sim-doc" data-doc="nda">
-                  <div>
-                    <strong>Signed_NDA_Contract.pdf</strong>
-                    <small>6p · 2 Color Seal, 4 B&amp;W</small>
-                  </div>
-                  <span class="mono">PDF</span>
-                </button>
-              </div>
-
-              <div class="mono" style="color:var(--text-muted)">2. PRINT ROUTING MODE</div>
-              <div id="simModeSeg" class="sim-mode-seg">
-                <button type="button" class="active" data-mode="auto">Auto-Split Color/B&amp;W</button>
-                <button type="button" data-mode="bw">Force All B&amp;W</button>
-              </div>
-
-              <button type="button" id="simSendBtn" class="btn btn-primary btn-block">SEND TO COUNTER PC →</button>
-            </div>
-
-            <!-- Right Pane: Windows Desk Control Center -->
-            <div class="sim-desk">
-              <div class="sim-pane-head">
-                <span class="mono">WINDOWS DESK CONTROL CENTER</span>
-                <span class="mono" style="color:var(--text-muted)">SMART PRINTER ROUTER</span>
-              </div>
-
-              <div id="simTicket" class="sim-ticket">
-                <div class="sim-ticket-top">
-                  <span id="simTkId" class="sim-tk-id">#109 · Flight_Boarding_Pass.pdf</span>
-                  <span id="simTkStatus" class="mono" style="color:var(--accent-signal);font-weight:700">AWAITING PRINT</span>
-                </div>
-
-                <div class="sim-route-grid">
-                  <div class="route-box">
-                    <span class="mono">COLOR QUEUE</span>
-                    <strong>Epson EcoTank L3250</strong>
-                    <span id="simColorRoute">1 page(s) · $0.50</span>
-                  </div>
-                  <div class="route-box">
-                    <span class="mono">MONO LASER QUEUE</span>
-                    <strong>HP LaserJet Pro M404</strong>
-                    <span id="simBwRoute">1 page(s) · $0.15</span>
-                  </div>
-                </div>
-
-                <div class="mono" style="color:var(--text-muted);margin-bottom:6px">VOLATILE MEMORY &amp; TEMP FILE BUFFER</div>
-                <pre id="simHexBox" class="sim-hex">4F 8A 1C 92 D4 0B 77 E3  25 50 44 46 2D 31 2E 37
-B2 09 6F A1 33 C8 54 11  7E 4D 88 22 F0 1A 6C 95</pre>
-              </div>
-
-              <div class="sim-desk-foot">
-                <div>
-                  <div class="mono" style="color:var(--text-muted)">CALCULATED SPLIT TOTAL</div>
-                  <div id="simTotalVal" class="sim-total">$0.65</div>
-                </div>
-                <button type="button" id="simShredBtn" class="btn btn-dark">Print &amp; Zero-Shred</button>
-              </div>
-            </div>
-          </div>
-          <div style="padding:14px 20px;background:var(--bg-inset);border-top:1px solid var(--border-line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-            <span class="mono" style="color:var(--text-muted)">WANT TO TRY THE FULL DESK STUDIO WITH YOUR OWN FILES, 300 DPI SHEET LAYOUT &amp; IMAGE COMPRESSOR?</span>
-            <a href="/sandbox" class="btn btn-primary btn-sm">Open Full Live Sandbox →</a>
+          <iframe src="/sandbox?embed=1" title="TrayBeam Desk Control Studio Live Sandbox" style="width:100%;height:700px;border:0;display:block;background:#252932" loading="lazy"></iframe>
+          <div style="padding:10px 18px;background:var(--bg-inset);border-top:1px solid var(--border-line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+            <span class="mono" style="color:var(--text-muted);font-size:10.5px">REPRESENTATION ONLY — ACTUAL WINDOWS DESKTOP APP VARIES SLIGHTLY &amp; IS FASTER WITH NATIVE PRINTING, DEFENDER SCAN &amp; WINRT OCR.</span>
+            <a href="/sandbox" class="btn btn-primary btn-sm">Open Fullscreen Sandbox ↗</a>
           </div>
         </div>
       </div>

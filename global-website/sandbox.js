@@ -23,8 +23,29 @@
     toast._t = setTimeout(() => el.classList.add("hidden"), 2600);
   }
 
-  // Wire all Download Trial links
+  // Wire all Download Trial links & embed mode
   $$("[data-download-trial]").forEach((a) => a.setAttribute("href", TRIAL_DOWNLOAD_URL));
+  if (new URLSearchParams(location.search).get("embed") === "1") {
+    document.body.classList.add("embed-mode");
+    $("#sbOpenFullLink")?.classList.remove("hidden");
+  }
+
+  // Real App Theme Switch (Dark Graphite <-> Stone Light)
+  $("#sbThemeBtn")?.addEventListener("click", () => {
+    const html = document.documentElement;
+    const next = html.getAttribute("data-theme") === "light" ? "dark" : "light";
+    html.setAttribute("data-theme", next);
+    renderRevenue();
+    toast(`Switched theme to ${next === "light" ? "Stone Light" : "Graphite Dark"}`);
+  });
+
+  // Inactivity Lock Preview
+  $("#sbLockBtn")?.addEventListener("click", () => $("#sbLockOverlay")?.classList.remove("hidden"));
+  $("#sbUnlockBtn")?.addEventListener("click", () => {
+    $("#sbLockOverlay")?.classList.add("hidden");
+    toast("Demo Desk Studio unlocked!");
+  });
+  $("#sbNodeBtn")?.addEventListener("click", () => switchTab("routing"));
 
   // ---------- Desktop-Only Feature Gate Modal ----------
   const gateModal = $("#sbAppModal");
@@ -45,13 +66,13 @@
 
   // ---------- Sidebar Navigation ----------
   function switchTab(name) {
-    $$(".sb-nbtn").forEach((b) => b.classList.toggle("active", b.dataset.sbTab === name));
-    $$(".sb-pane").forEach((p) => p.classList.toggle("active", p.id === `pane-${name}`));
+    $$(".nbtn").forEach((b) => b.classList.toggle("active", b.dataset.sbTab === name));
+    $$(".pane").forEach((p) => p.classList.toggle("active", p.id === `pane-${name}`));
     if (name === "sheet") drawSheet();
     if (name === "revenue") renderRevenue();
     if (name === "routing") renderRouting();
   }
-  $$(".sb-nbtn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.sbTab)));
+  $$(".nbtn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.sbTab)));
 
   // ---------- 01. ORDERS & PRINT QUEUE ----------
   const DEFAULT_JOBS = () => [
@@ -113,7 +134,7 @@
   function updateTopBar() {
     const pending = jobs.filter((j) => j.status === "awaiting").length;
     const rev = jobs.filter((j) => j.status === "printed").reduce((s, j) => s + Number(j.price || 0), 0);
-    if ($("#sbTopPending")) $("#sbTopPending").textContent = String(pending);
+    if ($("#sbTopPending")) $("#sbTopPending").textContent = `${String(pending).padStart(2, "0")} ACTIVE`;
     if ($("#sbTopRev")) $("#sbTopRev").textContent = `$${rev.toFixed(2)}`;
   }
 
@@ -134,41 +155,41 @@
     tbody.innerHTML = jobs
       .map((j) => {
         const isDone = j.status === "printed";
-        const deskTag = j.desk ? ` <span class="sb-badge sb-b-desk">${esc(j.desk)}</span>` : "";
+        const deskTag = j.desk ? ` <span class="badge b-desk">${esc(j.desk)}</span>` : "";
         return `
         <tr>
-          <td><strong style="font-family:var(--font-mono)">#${j.id}</strong></td>
+          <td><strong style="font-family:'JetBrains Mono',monospace">#${j.id}</strong></td>
           <td>
             <strong style="display:block">${esc(j.file)}</strong>
-            <span class="mono" style="color:var(--text-muted)">${esc(j.guest)} · ${j.pages}p · ${j.sizeKb} KB</span>${deskTag}
+            <span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted)">${esc(j.guest)} · ${j.pages}p · ${j.sizeKb} KB</span>${deskTag}
           </td>
           <td>
-            <div style="display:flex;gap:6px;align-items:center">
-              <select class="sb-select" style="height:30px;font-size:12px" data-jmode="${j.id}" ${isDone ? "disabled" : ""}>
+            <div style="display:flex;gap:5px;align-items:center">
+              <select class="select" style="height:28px;font-size:11px" data-jmode="${j.id}" ${isDone ? "disabled" : ""}>
                 <option value="bw" ${j.mode === "bw" ? "selected" : ""}>B&amp;W</option>
                 <option value="color" ${j.mode === "color" ? "selected" : ""}>Color</option>
               </select>
-              <input type="number" min="1" max="50" class="sb-input" style="width:52px;height:30px;font-size:12px" value="${j.copies}" data-jcopy="${j.id}" ${isDone ? "disabled" : ""} />
+              <input type="number" min="1" max="50" class="input" style="width:48px;height:28px;font-size:11px" value="${j.copies}" data-jcopy="${j.id}" ${isDone ? "disabled" : ""} />
             </div>
           </td>
           <td>
-            <select class="sb-select" style="height:30px;font-size:12px;max-width:170px" data-jprt="${j.id}" ${isDone ? "disabled" : ""}>
+            <select class="select" style="height:28px;font-size:11px;max-width:165px" data-jprt="${j.id}" ${isDone ? "disabled" : ""}>
               <option ${j.printer === "Auto-Split (Color + Mono)" ? "selected" : ""}>Auto-Split (Color + Mono)</option>
               <option ${j.printer === "Epson EcoTank L3250" ? "selected" : ""}>Epson EcoTank L3250</option>
               <option ${j.printer === "HP LaserJet Pro M404" ? "selected" : ""}>HP LaserJet Pro M404</option>
             </select>
           </td>
           <td>
-            <input type="number" step="0.05" min="0" class="sb-price-inp" value="${Number(j.price).toFixed(2)}" data-jprice="${j.id}" ${isDone ? "disabled" : ""} />
+            <input type="number" step="0.05" min="0" class="price-inp" value="${Number(j.price).toFixed(2)}" data-jprice="${j.id}" ${isDone ? "disabled" : ""} />
           </td>
           <td>
-            <span class="sb-badge ${isDone ? "sb-b-ok" : "sb-b-wait"}">${isDone ? "PRINTED · SHREDDED" : "AWAITING"}</span>
+            <span class="badge ${isDone ? "b-paid" : "b-wait"}">${isDone ? "PRINTED · SHREDDED" : "AWAITING"}</span>
           </td>
           <td>
             ${
               isDone
-                ? `<span class="mono" style="color:var(--status-ok)">0 BYTES</span>`
-                : `<button type="button" class="btn btn-primary btn-sm" data-japprove="${j.id}">Approve &amp; Shred</button>`
+                ? `<span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--green)">0 BYTES</span>`
+                : `<button type="button" class="btn btn-hot btn-sm" data-japprove="${j.id}">Approve &amp; Shred</button>`
             }
           </td>
         </tr>`;
@@ -646,15 +667,20 @@
     const pts = days.map((x, i) => ({ x: padL + i * stepX, y: padT + ph - (x.v / maxV) * ph, d: x.d, v: x.v }));
     const line = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
     const area = `${line} L${pts[pts.length - 1].x.toFixed(1)},${padT + ph} L${pts[0].x.toFixed(1)},${padT + ph} Z`;
+    const isDark = document.documentElement.getAttribute("data-theme") !== "light";
+    const inkCol = isDark ? "#eef0f4" : "#121316";
+    const mutCol = isDark ? "#939cab" : "#5d6168";
+    const gridCol = isDark ? "#3e4554" : "#c9c5bc";
+    const accCol = isDark ? "#ff4a1c" : "#ff3d00";
     wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:760px;height:auto;display:block">
-      <defs><linearGradient id="sbAreaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#EA580C" stop-opacity="0.28"/><stop offset="100%" stop-color="#EA580C" stop-opacity="0.02"/></linearGradient></defs>
+      <defs><linearGradient id="sbAreaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${accCol}" stop-opacity="0.32"/><stop offset="100%" stop-color="${accCol}" stop-opacity="0.02"/></linearGradient></defs>
       ${[0, 0.5, 1].map((t) => {
         const y = padT + ph - t * ph;
-        return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#E2DFD7" stroke-dasharray="${t === 0 ? "" : "3,4"}"/><text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="10" fill="#52555E" font-family="JetBrains Mono, monospace">$${(maxV * t).toFixed(0)}</text>`;
+        return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${gridCol}" stroke-dasharray="${t === 0 ? "" : "3,4"}"/><text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="10" fill="${mutCol}" font-family="JetBrains Mono, monospace">$${(maxV * t).toFixed(0)}</text>`;
       }).join("")}
       <path d="${area}" fill="url(#sbAreaGrad)"/>
-      <path d="${line}" fill="none" stroke="#EA580C" stroke-width="2.5" stroke-linejoin="round"/>
-      ${pts.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="#111214" stroke="#FFFFFF" stroke-width="1.5"/><text x="${p.x}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#52555E" font-family="JetBrains Mono, monospace">${p.d}</text><text x="${p.x}" y="${Math.max(12, p.y - 9)}" text-anchor="middle" font-size="10" fill="#111214" font-family="JetBrains Mono, monospace">$${p.v.toFixed(0)}</text>`).join("")}
+      <path d="${line}" fill="none" stroke="${accCol}" stroke-width="2.5" stroke-linejoin="round"/>
+      ${pts.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="${inkCol}" stroke="${accCol}" stroke-width="1.5"/><text x="${p.x}" y="${H - 8}" text-anchor="middle" font-size="10" fill="${mutCol}" font-family="JetBrains Mono, monospace">${p.d}</text><text x="${p.x}" y="${Math.max(12, p.y - 9)}" text-anchor="middle" font-size="10" fill="${inkCol}" font-family="JetBrains Mono, monospace">$${p.v.toFixed(0)}</text>`).join("")}
     </svg>`;
   }
 
@@ -676,7 +702,7 @@
     const urlBox = $("#sbQrUrlPreview");
     if (badge) {
       badge.textContent = ded ? "DEDICATED TO S101 + OWNER" : "CENTRAL ORG QR · ALL ENABLED STAFF";
-      badge.className = `sb-badge ${ded ? "sb-b-wait" : "sb-b-ok"}`;
+      badge.className = `badge ${ded ? "b-wait" : "b-paid"}`;
     }
     if (urlBox) {
       urlBox.textContent = ded ? "https://desk.traybeam.in/k/DEMO-9F42?desk=S101" : "https://desk.traybeam.in/k/DEMO-9F42";
@@ -691,15 +717,15 @@
           if (j.desk && j.desk !== st.id) return false;
           return true;
         });
-        return `<div style="padding:10px 12px;border:1px solid var(--border-line);background:var(--bg-surface);border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        return `<div style="padding:9px 11px;border:1px solid var(--line);background:var(--surface);border-radius:3px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div>
-            <strong>${esc(st.name)}</strong> <span class="sb-badge sb-b-desk">${esc(st.id)}</span>
-            <div class="mono" style="color:var(--text-muted);margin-top:3px">Sees ${visible.length} / ${jobs.length} order(s)${visible.length ? `: ${visible.map((v) => "#" + v.id).join(", ")}` : ""}</div>
+            <strong>${esc(st.name)}</strong> <span class="badge b-desk">${esc(st.id)}</span>
+            <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);margin-top:3px">Sees ${visible.length} / ${jobs.length} order(s)${visible.length ? `: ${visible.map((v) => "#" + v.id).join(", ")}` : ""}</div>
           </div>
           ${
             st.role === "owner"
-              ? `<span class="sb-badge sb-b-ok">ALWAYS ALL</span>`
-              : `<label class="sb-chk" style="font-size:12px"><input type="checkbox" data-sim-qr="${esc(st.id)}" ${st.qrOn ? "checked" : ""} /> Receive QR Queue</label>`
+              ? `<span class="badge b-paid">ALWAYS ALL</span>`
+              : `<label class="chk" style="font-size:11px"><input type="checkbox" data-sim-qr="${esc(st.id)}" ${st.qrOn ? "checked" : ""} /> Receive QR Queue</label>`
           }
         </div>`;
       })
@@ -716,7 +742,7 @@
   $("#sbDedicatedToggle")?.addEventListener("change", renderRouting);
   $$("[data-mode-pick]").forEach((b) =>
     b.addEventListener("click", () => {
-      $$("[data-mode-pick]").forEach((x) => x.classList.toggle("btn-dark", x === b));
+      $$("[data-mode-pick]").forEach((x) => x.classList.toggle("btn-hot", x === b));
       if ($("#sbTopMode")) $("#sbTopMode").textContent = b.dataset.modePick;
       toast(`Switched sandbox workspace to ${b.dataset.modePick}`);
     })
